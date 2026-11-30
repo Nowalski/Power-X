@@ -155,8 +155,18 @@ internal static class ConfigCommand
             if (bundle is null) { AnsiConsole.MarkupLine("[red]Not a PowerX setup file.[/]"); return 1; }
 
             var plan = ConfigBundleService.Plan(bundle, []);
+            // Tweaks that lower a security protection or are hard to undo are never applied by a
+            // plain --apply: a setup file can come from anyone, so they need their own flag.
+            bool includeRisky = args.Contains("--include-security-tradeoffs");
             AnsiConsole.MarkupLine($"[teal]Would apply[/] {plan.TweaksToApply.Count} tweak{(plan.TweaksToApply.Count == 1 ? "" : "s")}; {plan.TweaksAlreadyApplied.Count} already applied.");
             foreach (var t in plan.TweaksToApply) AnsiConsole.MarkupLine($"  [green]+[/] {Markup.Escape(t.Label)}");
+            if (plan.RiskyTweaks.Count > 0)
+            {
+                AnsiConsole.MarkupLine(includeRisky
+                    ? $"[red]Also applying[/] {plan.RiskyTweaks.Count} that lower a security protection or are hard to undo (--include-security-tradeoffs):"
+                    : $"[yellow]Skipping[/] {plan.RiskyTweaks.Count} that lower a security protection or are hard to undo (add --include-security-tradeoffs to apply them):");
+                foreach (var t in plan.RiskyTweaks) AnsiConsole.MarkupLine($"  [red]![/] {Markup.Escape(t.Label)}");
+            }
             foreach (var w in plan.Warnings) AnsiConsole.MarkupLine($"  [yellow]{Markup.Escape(w)}[/]");
 
             if (!args.Contains("--apply"))
@@ -164,12 +174,12 @@ internal static class ConfigCommand
                 AnsiConsole.MarkupLine("[grey]Add --apply to apply the tweaks.[/]");
                 return 0;
             }
-            var result = ConfigBundleService.ApplyTweaks(plan);
+            var result = ConfigBundleService.ApplyTweaks(plan, includeRisky);
             AnsiConsole.MarkupLine($"[green]{result.Succeeded} applied[/], {result.AlreadyConfigured} already set, {result.Failed} failed.");
             return result.Failed > 0 ? 1 : 0;
         }
 
-        AnsiConsole.MarkupLine("[grey]Usage:[/] powerx config export [path]  |  powerx config import <path> [--apply]");
+        AnsiConsole.MarkupLine("[grey]Usage:[/] powerx config export [path]  |  powerx config import <path> [--apply] [--include-security-tradeoffs]");
         return 1;
     }
 }

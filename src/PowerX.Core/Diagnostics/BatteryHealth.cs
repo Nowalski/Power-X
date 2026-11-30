@@ -62,7 +62,8 @@ public static class BatteryHealth
             string tmp = Path.Combine(Path.GetTempPath(), $"powerx-battery-{Guid.NewGuid():N}.xml");
             try
             {
-                using (var p = Process.Start(new ProcessStartInfo("powercfg.exe", $"/batteryreport /xml /output \"{tmp}\"")
+                // By full path, so Windows never searches PowerX's folder or the current directory first.
+                using (var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "powercfg.exe"), $"/batteryreport /xml /output \"{tmp}\"")
                 {
                     UseShellExecute = false, CreateNoWindow = true,
                 }))

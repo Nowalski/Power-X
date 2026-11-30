@@ -71,7 +71,8 @@ public static partial class PowerPlans
 
     private static (bool ok, string output) Run(string args)
     {
-        var r = ProcessRunner.Run("powercfg.exe", args, 10_000);
+        // By full path, so Windows never searches PowerX's folder or the current directory first.
+        var r = ProcessRunner.Run(Path.Combine(Environment.SystemDirectory, "powercfg.exe"), args, 10_000);
         return (r.Ok, r.Output);
     }
 }

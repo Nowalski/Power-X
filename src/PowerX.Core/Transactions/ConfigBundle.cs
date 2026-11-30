@@ -26,6 +26,13 @@ public sealed record ConfigBundle
 public sealed record BundlePlanItem(string Id, string Label, string Detail, bool Actionable);
 
 /// <summary>What importing a bundle would do on THIS machine, shown before anything is applied.</summary>
+/// <remarks>
+/// <see cref="TweaksToApply"/> holds only the ordinary tweaks. Tweaks that lower a Windows
+/// security protection or are hard to undo (disable UAC, Defender, the firewall, SmartScreen...)
+/// are listed separately in <see cref="RiskyTweaks"/> and are applied only when the caller opts
+/// in explicitly: a setup file can come from anyone, and one click on "Apply" must not be enough
+/// to switch those off.
+/// </remarks>
 public sealed record BundlePlan(
     IReadOnlyList<BundlePlanItem> TweaksToApply,
     IReadOnlyList<BundlePlanItem> TweaksAlreadyApplied,
@@ -33,7 +40,11 @@ public sealed record BundlePlan(
     IReadOnlyList<BundlePlanItem> AppsNotPresent,
     IReadOnlyList<string> Warnings)
 {
-    public bool AnyAction => TweaksToApply.Count > 0 || AppsToRemove.Count > 0;
+    /// <summary>SecurityTradeoff and Destructive tweaks the bundle would apply, kept out of
+    /// <see cref="TweaksToApply"/> until the user opts in.</summary>
+    public IReadOnlyList<BundlePlanItem> RiskyTweaks { get; init; } = [];
+
+    public bool AnyAction => TweaksToApply.Count > 0 || RiskyTweaks.Count > 0 || AppsToRemove.Count > 0;
 }
 
 [SupportedOSPlatform("windows")]
@@ -111,6 +122,7 @@ public static class ConfigBundleService
         var status = engine.GetAllStatus().ToDictionary(s => s.Definition.Id, s => s);
 
         var toApply = new List<BundlePlanItem>();
+        var risky = new List<BundlePlanItem>();
         var already = new List<BundlePlanItem>();
         var warnings = new List<string>();
 
@@ -130,16 +142,17 @@ public static class ConfigBundleService
             if (s.State == TweakState.Applied) already.Add(item with { Actionable = false });
             else if (s.State == TweakState.NotApplicable)
                 warnings.Add($"\"{s.Definition.Name}\" does not apply to this Windows build and was skipped.");
-            else
+            else if (NeedsOptIn(s.Definition.Risk))
             {
-                toApply.Add(item);
-                // A setup file can come from anyone. Spell out the tweaks that weaken a protection
-                // or are hard to undo, since the import dialog otherwise only lists names.
-                if (s.Definition.Risk is TweakRisk.SecurityTradeoff)
-                    warnings.Add($"\"{s.Definition.Name}\" lowers a Windows security protection. {s.Definition.Downside}");
-                else if (s.Definition.Risk is TweakRisk.Destructive)
-                    warnings.Add($"\"{s.Definition.Name}\" is hard to undo. {s.Definition.Downside}");
+                // A setup file can come from anyone. Tweaks that weaken a protection or are hard
+                // to undo go in their own list, applied only on an explicit opt-in, and the
+                // warning spells out what each one costs.
+                risky.Add(item);
+                warnings.Add(s.Definition.Risk is TweakRisk.SecurityTradeoff
+                    ? $"\"{s.Definition.Name}\" lowers a Windows security protection. {s.Definition.Downside}"
+                    : $"\"{s.Definition.Name}\" is hard to undo. {s.Definition.Downside}");
             }
+            else toApply.Add(item);
         }
 
         // Only removable curated debloat entries are honoured: an empty or arbitrary fragment would
@@ -167,15 +180,26 @@ public static class ConfigBundleService
                     "Installed here; import can remove it.", true));
         }
 
-        return new BundlePlan(toApply, already, toRemove, notPresent, warnings);
+        return new BundlePlan(toApply, already, toRemove, notPresent, warnings) { RiskyTweaks = risky };
     }
 
+    /// <summary>Risk levels an imported setup may not apply without a separate, explicit yes.</summary>
+    internal static bool NeedsOptIn(TweakRisk risk) => risk is TweakRisk.SecurityTradeoff or TweakRisk.Destructive;
+
+    /// <summary>The tweak IDs an import applies: the ordinary ones, plus the risky ones only when
+    /// <paramref name="includeRiskyTweaks"/> is set.</summary>
+    internal static IReadOnlyList<string> IdsToApply(BundlePlan plan, bool includeRiskyTweaks) =>
+        (includeRiskyTweaks ? plan.TweaksToApply.Concat(plan.RiskyTweaks) : plan.TweaksToApply)
+            .Select(t => t.Id).ToList();
+
     /// <summary>Apply the tweak half of a plan. App removal is done by the caller through the
-    /// existing debloat flow so its own confirmation and undo apply.</summary>
-    public static TransactionResult ApplyTweaks(BundlePlan plan)
+    /// existing debloat flow so its own confirmation and undo apply. <see cref="BundlePlan.RiskyTweaks"/>
+    /// are left alone unless <paramref name="includeRiskyTweaks"/> is true, which callers set only
+    /// after the user has seen those tweaks by name and agreed to them separately.</summary>
+    public static TransactionResult ApplyTweaks(BundlePlan plan, bool includeRiskyTweaks = false)
     {
         var engine = new TweakEngine(TweakCatalog.Default);
-        return engine.ApplyMany(plan.TweaksToApply.Select(t => t.Id), ChangeAction.Apply);
+        return engine.ApplyMany(IdsToApply(plan, includeRiskyTweaks), ChangeAction.Apply);
     }
 }
 

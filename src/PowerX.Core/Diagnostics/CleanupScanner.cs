@@ -17,6 +17,19 @@ public sealed record CleanupTarget
 
     public long SizeBytes { get; set; }
     public int FileCount { get; set; }
+
+    /// <summary>
+    /// Why some or all of this target was left alone, e.g. "Skipped C:\...\DXCache: folder is a
+    /// link". Null when nothing was refused. Set by <see cref="CleanupScanner.Measure"/> and
+    /// <see cref="CleanupScanner.Clean"/>; the refused folders count as neither freed nor failed.
+    /// </summary>
+    public string? SkipReason { get; set; }
+
+    public bool Skipped => SkipReason is not null;
+
+    /// <summary>Set when the target could not even be built safely (per-user folders whose
+    /// AppData points outside the profile); its Paths are then empty.</summary>
+    internal string? PresetSkipReason { get; init; }
 }
 
 /// <summary>
@@ -27,9 +40,17 @@ public static partial class CleanupScanner
 {
     public static IReadOnlyList<CleanupTarget> BuildTargets()
     {
-        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        // Per-user folders come from the shell's LocalAppData, accepted only inside the real
+        // profile folder (see SafeFolder.UserLocalAppData). Not the TEMP variable or
+        // Path.GetTempPath(): HKCU\Environment can point TEMP anywhere, and this cleanup runs
+        // elevated. The user's temp folder is LocalAppData\Temp, as Windows sets it up.
+        string? local = SafeFolder.UserLocalAppData();
+        string? userSkip = local is null ? $"Skipped: {SafeFolder.OutsideProfile}" : null;
+        string[] User(params string[] relative) =>
+            local is null ? [] : relative.Select(r => Path.Combine(local, r)).ToArray();
+
+        // The Windows folder comes from GetWindowsDirectory, which no user setting can move.
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
 
         return
         [
@@ -43,7 +64,7 @@ public static partial class CleanupScanner
             {
                 Id = "user-temp", Name = "Temporary files (your account)", RecommendedDefault = true,
                 Description = "The per-user %TEMP% folder. Anything an app still needs is skipped (locked).",
-                Paths = [Path.GetTempPath()],
+                Paths = User("Temp"), PresetSkipReason = userSkip,
             },
             new CleanupTarget
             {
@@ -67,7 +88,7 @@ public static partial class CleanupScanner
             {
                 Id = "thumb-cache", Name = "Thumbnail cache", RecommendedDefault = false,
                 Description = "Explorer's thumbnail database. Rebuilds automatically (first browse of a folder is slower).",
-                Paths = [Path.Combine(local, "Microsoft", "Windows", "Explorer")],
+                Paths = User(@"Microsoft\Windows\Explorer"), PresetSkipReason = userSkip,
             },
             new CleanupTarget
             {
@@ -77,21 +98,16 @@ public static partial class CleanupScanner
                 Description = "WER queued/archived reports and local minidumps. Crash insights reads these, so keep them until a crash is understood.",
                 Paths =
                 [
-                    Path.Combine(local, "CrashDumps"),
-                    Path.Combine(local, "Microsoft", "Windows", "WER"),
+                    ..User("CrashDumps", @"Microsoft\Windows\WER"),
                     Path.Combine(win, "Minidump"),
                 ],
+                PresetSkipReason = userSkip,
             },
             new CleanupTarget
             {
                 Id = "dx-shader", Name = "DirectX / GPU shader cache", RecommendedDefault = false,
                 Description = "Compiled shader caches. Rebuild automatically; first launch of a game/app is slower.",
-                Paths =
-                [
-                    Path.Combine(local, "D3DSCache"),
-                    Path.Combine(local, "NVIDIA", "DXCache"),
-                    Path.Combine(local, "AMD", "DxCache"),
-                ],
+                Paths = User("D3DSCache", @"NVIDIA\DXCache", @"AMD\DxCache"), PresetSkipReason = userSkip,
             },
             new CleanupTarget
             {
@@ -119,27 +135,21 @@ public static partial class CleanupScanner
             {
                 Id = "inet-cache", Name = "Legacy internet cache", RecommendedDefault = false,
                 Description = "The old WinINet / Internet Explorer cache still used by some apps and installers.",
-                Paths = [Path.Combine(local, "Microsoft", "Windows", "INetCache")],
+                Paths = User(@"Microsoft\Windows\INetCache"), PresetSkipReason = userSkip,
             },
             new CleanupTarget
             {
                 Id = "edge-cache", Name = "Microsoft Edge cache", RecommendedDefault = false,
                 Description = "Edge's browser cache (not history, cookies or passwords). Close Edge first or locked files are skipped.",
-                Paths =
-                [
-                    Path.Combine(local, "Microsoft", "Edge", "User Data", "Default", "Cache"),
-                    Path.Combine(local, "Microsoft", "Edge", "User Data", "Default", "Code Cache"),
-                ],
+                Paths = User(@"Microsoft\Edge\User Data\Default\Cache", @"Microsoft\Edge\User Data\Default\Code Cache"),
+                PresetSkipReason = userSkip,
             },
             new CleanupTarget
             {
                 Id = "chrome-cache", Name = "Google Chrome cache", RecommendedDefault = false,
                 Description = "Chrome's browser cache (not history, cookies or passwords). Close Chrome first.",
-                Paths =
-                [
-                    Path.Combine(local, "Google", "Chrome", "User Data", "Default", "Cache"),
-                    Path.Combine(local, "Google", "Chrome", "User Data", "Default", "Code Cache"),
-                ],
+                Paths = User(@"Google\Chrome\User Data\Default\Cache", @"Google\Chrome\User Data\Default\Code Cache"),
+                PresetSkipReason = userSkip,
             },
         ];
     }
@@ -180,8 +190,16 @@ public static partial class CleanupScanner
 
         long size = 0;
         int count = 0;
+        target.SkipReason = target.PresetSkipReason;
         foreach (var root in target.Paths)
         {
+            // Same refusal as Clean, so the list shows up front what will be left alone.
+            if (RefuseRoot(root, out _) is { } why)
+            {
+                Skip(target, root, why);
+                continue;
+            }
+
             if (File.Exists(root))
             {
                 // A single well-known file (e.g. MEMORY.DMP) rather than a folder.
@@ -225,29 +243,31 @@ public static partial class CleanupScanner
         long freed = 0;
         int deleted = 0, failed = 0;
         long sinceReport = 0;
+        target.SkipReason = target.PresetSkipReason;
         foreach (var root in target.Paths)
         {
             if (ct.IsCancellationRequested) break;
 
+            // Resolve the root once, and only accept it when it is the real folder it is named
+            // as. Everything deleted below must then still resolve to a path inside it at the
+            // moment it is deleted (see TryDeleteContained).
+            if (RefuseRoot(root, out string? rootFinal) is { } why)
+            {
+                Skip(target, root, why);
+                continue;
+            }
+            if (rootFinal is null) continue;   // nothing there
+
             if (File.Exists(root))
             {
-                // A single well-known file (e.g. MEMORY.DMP): it must still be where we expect it.
-                string? parent = Path.GetDirectoryName(root);
-                string? parentFinal = parent is null ? null : FinalDirectoryPath(parent);
-                if (parentFinal is not null && TryDeleteContained(root, isDirectory: false, parentFinal, out long one))
+                // A single well-known file (e.g. MEMORY.DMP): rootFinal is its checked parent.
+                if (TryDeleteContained(root, isDirectory: false, rootFinal, out long one))
                 {
                     freed += one; deleted++;
                 }
                 else failed++;
                 continue;
             }
-
-            if (!Directory.Exists(root)) continue;
-
-            // Resolve the root once. Everything deleted below must still resolve to a path inside
-            // it at the moment it is deleted (see TryDeleteContained).
-            string? rootFinal = FinalDirectoryPath(root);
-            if (rootFinal is null) continue;
 
             foreach (var file in SafeEnumerate(root))
             {
@@ -272,6 +292,35 @@ public static partial class CleanupScanner
         }
         progress?.Report(freed);
         return (freed, deleted, failed);
+    }
+
+    /// <summary>
+    /// Why <paramref name="root"/> must not be measured or cleaned, or null. A planted junction
+    /// at a cleanup root (say %LOCALAPPDATA%\NVIDIA\DXCache pointing at C:\ProgramData) would
+    /// otherwise become the containment root itself, and the elevated cleanup would empty
+    /// whatever it points at. So the root (for a single file, its folder) and every folder above
+    /// it must be a real folder, not a link, at exactly the path it is named by.
+    /// <paramref name="containmentRoot"/> is its final path with a trailing separator, or null
+    /// when the root does not exist.
+    /// </summary>
+    internal static string? RefuseRoot(string root, out string? containmentRoot)
+    {
+        containmentRoot = null;
+        string dir;
+        if (File.Exists(root)) dir = Path.GetDirectoryName(Path.GetFullPath(root)) ?? "";
+        else if (Directory.Exists(root)) dir = root;
+        else return null;
+
+        if (dir.Length == 0) return SafeFolder.CannotOpen;
+        if (SafeFolder.Check(dir, out string? final) is { } why) return why;
+        containmentRoot = WithTrailingSeparator(final!);
+        return null;
+    }
+
+    private static void Skip(CleanupTarget target, string root, string why)
+    {
+        string line = $"Skipped {root}: {why}";
+        target.SkipReason = target.SkipReason is null ? line : target.SkipReason + "\n" + line;
     }
 
     // ---------------------------------------------------------------- containment-checked delete
@@ -307,14 +356,6 @@ public static partial class CleanupScanner
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetFileInformationByHandle(SafeFileHandle file, int infoClass, ref byte info, uint size);
 
-    /// <summary>The fully resolved path of an existing directory, with a trailing separator.</summary>
-    private static string? FinalDirectoryPath(string dir)
-    {
-        using var h = CreateFile(dir, FILE_READ_ATTRIBUTES, FILE_SHARE_ALL, 0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
-        if (h.IsInvalid) return null;
-        string? p = FinalPath(h);
-        return p is null ? null : WithTrailingSeparator(p);
-    }
 
     private static unsafe string? FinalPath(SafeFileHandle h)
     {
@@ -338,7 +379,8 @@ public static partial class CleanupScanner
         finalPath.Length > rootFinalWithSeparator.Length &&
         finalPath.StartsWith(rootFinalWithSeparator, StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryDeleteContained(string path, bool isDirectory, string rootFinal, out long length)
+    /// <summary>Delete one item through a handle that never follows a link, only when its final path is inside <paramref name="rootFinal"/>.</summary>
+    internal static bool TryDeleteContained(string path, bool isDirectory, string rootFinal, out long length)
     {
         length = 0;
         try

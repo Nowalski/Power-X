@@ -76,8 +76,14 @@ public partial class App : Application
         if (ex is null) return;
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PowerX");
-            Directory.CreateDirectory(dir);
+            // PowerX runs elevated and this folder belongs to the user, so it is only written
+            // after checking it is not a link planted to redirect the write (DataFolder).
+            var dir = PowerX.Core.Diagnostics.DataFolder.Writable();
+            if (dir is null)
+            {
+                Debug.WriteLine($"{source}: {ex} (not logged: the PowerX data folder failed its safety check)");
+                return;
+            }
             string file = Path.Combine(dir, "crash.log");
             // Keep the log bounded: once it passes 1 MB, the previous copy becomes crash.log.old.
             var info = new FileInfo(file);

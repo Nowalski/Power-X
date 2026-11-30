@@ -28,14 +28,22 @@ public static partial class ShellLauncher
 
     /// <summary>
     /// Open a web address or document the way double-clicking it in Explorer would, unelevated.
-    /// Falls back to an ordinary start when there is no unelevated process to borrow, so a link
-    /// still opens.
+    /// When there is no unelevated process to borrow, a web address or a Settings page still
+    /// opens the ordinary way; anything else (a file, another protocol) fails instead.
     /// </summary>
     public static ActionResult Open(string target)
     {
         if (string.IsNullOrWhiteSpace(target)) return ActionResult.Fail("Nothing to open.");
         string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-        if (TryStart(explorer, Quote(target), out _) is null) return ActionResult.Ok;
+        string? unelevatedError = TryStart(explorer, Quote(target), out _);
+        if (unelevatedError is null) return ActionResult.Ok;
+
+        // The fallback runs with PowerX's administrator rights. For a web page or a Settings page
+        // that is an elevated browser or Settings window at worst. For a file or any other
+        // protocol it would start whatever program is registered for it (which any program of
+        // the user can change in HKCU) as administrator, so those are not opened at all.
+        if (!MayOpenElevated(target))
+            return ActionResult.Fail($"It could not be opened with your normal rights ({unelevatedError}), and PowerX does not open files as administrator.");
         try
         {
             Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
@@ -46,6 +54,12 @@ public static partial class ShellLauncher
             return ActionResult.Fail(ex.Message);
         }
     }
+
+    /// <summary>Targets <see cref="Open"/> may still start the ordinary, elevated way: http(s) links and ms-settings: pages.</summary>
+    internal static bool MayOpenElevated(string target) =>
+        Uri.TryCreate(target.Trim(), UriKind.Absolute, out var u) &&
+        (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp ||
+         u.Scheme.Equals("ms-settings", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Start <paramref name="file"/> with <paramref name="arguments"/> unelevated. Never falls

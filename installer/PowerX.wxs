@@ -81,7 +81,13 @@
       <ComponentRef Id="DesktopShortcut" />
     </Feature>
 
-    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <!-- No folder picker: PowerX always runs as administrator, so its files must sit where only
+         administrators can change them. A folder the user picked (C:\Tools, say) is usually
+         writable by the user, and any program they run could then swap PowerX.App.exe or drop a
+         DLL next to it and get silent elevation the next time PowerX starts. WixUI_Minimal
+         shows the license and installs to Program Files\PowerX. An install made earlier into a
+         custom folder is removed by the major upgrade, and the new version goes to Program Files. -->
+    <ui:WixUI Id="WixUI_Minimal" />
     <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
   </Package>
 </Wix>

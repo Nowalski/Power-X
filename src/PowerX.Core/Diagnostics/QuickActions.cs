@@ -61,7 +61,8 @@ public static partial class QuickActions
         return found;
     }
 
-    public static ActionResult FlushDns() => RunHidden("ipconfig.exe", "/flushdns");
+    // By full path, so Windows never searches PowerX's folder or the current directory first.
+    public static ActionResult FlushDns() => RunHidden(Path.Combine(Environment.SystemDirectory, "ipconfig.exe"), "/flushdns");
 
     public static ActionResult EmptyRecycleBin()
     {

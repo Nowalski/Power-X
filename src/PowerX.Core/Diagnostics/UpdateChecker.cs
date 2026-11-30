@@ -12,7 +12,11 @@ public sealed record ReleaseManifest
     [JsonPropertyName("url")] public string Url { get; init; } = "";
     [JsonPropertyName("minimumWindowsBuild")] public int MinimumWindowsBuild { get; init; }
 
-    // Optional: a signed-by-git MSI on the project's own Releases. Absent until there is one.
+    // Optional: an MSI on the project's own GitHub Releases. Absent until there is one. The MSI
+    // is not Authenticode-signed. What vouches for it is this manifest: version.json on the
+    // repo's main branch, fetched over HTTPS from raw.githubusercontent.com, pins the file's
+    // SHA-256 and size, and the installer is refused unless both match. Anyone who can push to
+    // main (or compromise the GitHub account) can therefore ship an update; nothing else can.
     [JsonPropertyName("installerUrl")] public string InstallerUrl { get; init; } = "";
     [JsonPropertyName("installerSha256")] public string InstallerSha256 { get; init; } = "";
     [JsonPropertyName("installerBytes")] public long InstallerBytes { get; init; }
@@ -39,13 +43,8 @@ public sealed record UpdateCheckResult(
         InstallerSha256 is { Length: 64 } &&
         InstallerBytes > 0 &&
         IsHex(InstallerSha256) &&
-        Uri.TryCreate(InstallerUrl, UriKind.Absolute, out var u) &&
-        u.Scheme == Uri.UriSchemeHttps &&
-        u.IsDefaultPort &&
-        string.IsNullOrEmpty(u.UserInfo) &&
-        u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) &&
         // Only this project's own release assets, not any file anywhere on github.com.
-        u.AbsolutePath.StartsWith(ReleaseDownloadPath, StringComparison.OrdinalIgnoreCase) &&
+        UpdateChecker.IsProjectGitHubUrl(InstallerUrl, ReleaseDownloadPath, out var u) &&
         u.AbsolutePath.EndsWith(".msi", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Path prefix of the project's GitHub release assets.</summary>
@@ -67,6 +66,39 @@ public sealed record UpdateCheckResult(
 public static class UpdateChecker
 {
     public const string ManifestUrl = "https://raw.githubusercontent.com/Nowalski/Power-X/main/version.json";
+
+    /// <summary>The project's releases page: where "open" goes when the manifest's link is not trusted.</summary>
+    public const string ReleasesUrl = "https://github.com/Nowalski/Power-X/releases";
+
+    /// <summary>Path prefix of every page that belongs to the project on github.com.</summary>
+    public const string ProjectPath = "/Nowalski/Power-X/";
+
+    /// <summary>
+    /// True when <paramref name="url"/> is https://github.com on the default port, with no user
+    /// info, and a path under <paramref name="pathPrefix"/>. The manifest is fetched over HTTPS,
+    /// but whatever it names is opened or downloaded by an elevated program, so its links are
+    /// held to the project's own pages rather than trusted as given.
+    /// </summary>
+    public static bool IsProjectGitHubUrl(string? url, string pathPrefix, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Uri? uri)
+    {
+        uri = null;
+        if (string.IsNullOrWhiteSpace(url) ||
+            !Uri.TryCreate(url, UriKind.Absolute, out var u) ||
+            u.Scheme != Uri.UriSchemeHttps ||
+            !u.IsDefaultPort ||
+            !string.IsNullOrEmpty(u.UserInfo) ||
+            !u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
+            // AbsolutePath has "." and ".." segments already resolved, so they cannot climb out.
+            !(u.AbsolutePath + "/").StartsWith(pathPrefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+        uri = u;
+        return true;
+    }
+
+    /// <summary>The manifest's release page when it is one of the project's own pages on
+    /// github.com, otherwise the fixed releases page.</summary>
+    public static string SafeReleasePage(string? url) =>
+        IsProjectGitHubUrl(url, ProjectPath, out var u) ? u.AbsoluteUri : ReleasesUrl;
 
     public static async Task<UpdateCheckResult> CheckAsync(Version currentVersion, CancellationToken ct = default)
     {

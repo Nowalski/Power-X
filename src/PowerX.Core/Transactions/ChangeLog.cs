@@ -18,13 +18,19 @@ public sealed class ChangeLog
 
     public ChangeLog(string? path = null)
     {
-        _path = Path.GetFullPath(path ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "PowerX", "change-history.jsonl"));
+        _path = Path.GetFullPath(path ?? Path.Combine(Diagnostics.DataFolder.ReadPath, "change-history.jsonl"));
         string pathHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_path.ToUpperInvariant())));
         _mutexName = $"Local\\PowerX.ChangeLog.{pathHash}";
-        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        Diagnostics.SafeFolder.EnsureDirectory(Path.GetDirectoryName(_path)!);
     }
+
+    /// <summary>
+    /// PowerX writes this file elevated, and its folder (normally %LOCALAPPDATA%\PowerX) can be
+    /// replaced by any program of the user with a junction that sends the write elsewhere. So
+    /// every write first checks the folder is still a real folder at the expected path, and is
+    /// skipped when it is not. Reading carries on either way.
+    /// </summary>
+    private bool FolderIsSafe() => Diagnostics.SafeFolder.EnsureDirectory(Path.GetDirectoryName(_path)!);
 
     public void Append(ChangeRecord record)
     {
@@ -32,6 +38,7 @@ public sealed class ChangeLog
         {
             WithCrossProcessLock(() =>
             {
+                if (!FolderIsSafe()) return;
                 File.AppendAllText(_path, JsonSerializer.Serialize(record, Json) + Environment.NewLine);
                 RotateIfLarge();
             });
@@ -46,7 +53,7 @@ public sealed class ChangeLog
         try
         {
             var info = new FileInfo(_path);
-            if (!info.Exists || info.Length < 2_097_152) return;
+            if (!info.Exists || info.Length < 2_097_152 || !FolderIsSafe()) return;
             string tmp = _path + ".tmp";
             using var source = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             using var reader = new StreamReader(source, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);

@@ -10,13 +10,25 @@ public sealed record DownloadResult(bool Ok, string? Path, string? Error);
 /// <summary>
 /// Downloads the update MSI named in <c>version.json</c>, verifies its size and SHA-256 against
 /// the manifest, and launches it. It will only fetch from the project's own GitHub Releases over
-/// HTTPS, and refuses to run anything whose hash or length does not match — so this is not
-/// "download and run a mystery binary", it is the project's own hash-pinned release.
+/// HTTPS, into an admin-only folder, and refuses to run anything whose hash or length does not
+/// match — so this is not "download and run a mystery binary", it is the project's own
+/// hash-pinned release.
 /// </summary>
 public static class UpdateInstaller
 {
-    private static string CacheDir => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PowerX", "update");
+    /// <summary>
+    /// %ProgramData%\PowerX\update, writable by SYSTEM and Administrators only. It used to live
+    /// in %LOCALAPPDATA%, where any program of the user could swap the folder for a junction and
+    /// steer PowerX's elevated deletes and writes, or replace the MSI between the hash check and
+    /// msiexec opening it. Null when the folder is a link or cannot be secured.
+    /// </summary>
+    private static string? SecureCacheDir() => DataFolder.MachineFolder("update");
+
+    /// <summary>Only names this class writes are ever deleted from the cache folder.</summary>
+    internal static bool IsCacheFileName(string name) =>
+        (name.StartsWith("PowerX-Setup-", StringComparison.OrdinalIgnoreCase) &&
+         name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)) ||
+        name.EndsWith(".partial", StringComparison.OrdinalIgnoreCase);
 
     public static async Task<DownloadResult> DownloadVerifiedAsync(
         UpdateCheckResult update, IProgress<double>? progress = null, CancellationToken ct = default)
@@ -26,17 +38,20 @@ public static class UpdateInstaller
 
         try
         {
-            Directory.CreateDirectory(CacheDir);
-            string dest = Path.Combine(CacheDir, $"PowerX-Setup-{update.Latest}.msi");
+            string? cacheDir = SecureCacheDir();
+            if (cacheDir is null || SafeFolder.Check(cacheDir, out string? cacheFinal) is not null)
+                return new DownloadResult(false, null,
+                    $"The update folder {Path.Combine(DataFolder.MachineRoot, "update")} is a link or could not be secured, so nothing was downloaded.");
+            string root = CleanupScanner.WithTrailingSeparator(cacheFinal!);
+            string dest = Path.Combine(cacheDir, $"PowerX-Setup-{update.Latest}.msi");
+            string tmp = dest + ".partial";
 
-            // Drop any installer we cached for a different version — it's dead weight now.
-            foreach (var stale in Directory.EnumerateFiles(CacheDir, "*.*"))
-                if (!stale.Equals(dest, StringComparison.OrdinalIgnoreCase)) TryDelete(stale);
-
-            // Reuse a previously verified download.
-            if (File.Exists(dest) && new FileInfo(dest).Length == update.InstallerBytes &&
-                await HashMatchesAsync(dest, update.InstallerSha256, ct))
-                return new DownloadResult(true, dest, null);
+            // Clear out earlier downloads, this version's included, through handles that delete
+            // a link as a link. A previous copy is not reused: it is cheaper to fetch it again
+            // than to prove nobody had a write handle on it in the meantime.
+            foreach (var stale in Directory.EnumerateFiles(cacheDir))
+                if (IsCacheFileName(Path.GetFileName(stale)))
+                    CleanupScanner.TryDeleteContained(stale, isDirectory: false, root, out _);
 
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("PowerX-Updater");
@@ -48,15 +63,24 @@ public static class UpdateInstaller
             if (total > 0 && total != update.InstallerBytes)
                 return new DownloadResult(false, null, $"The download is {total} bytes but the manifest expects {update.InstallerBytes}. Aborting.");
 
-            string tmp = dest + ".partial";
+            // CreateNew: the stale copy was deleted above, so anything already at this name was
+            // put there since, and is not ours to write into.
             await using (var src = await resp.Content.ReadAsStreamAsync(ct))
-            await using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            await using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 var buffer = new byte[81920];
                 long read = 0;
                 int n;
                 while ((n = await src.ReadAsync(buffer, ct)) > 0)
                 {
+                    // Stop at the manifest's size even when the server sent no Content-Length,
+                    // so a bad mirror or proxy cannot stream an endless file onto the disk.
+                    if (read + n > update.InstallerBytes)
+                    {
+                        await fs.DisposeAsync();
+                        CleanupScanner.TryDeleteContained(tmp, isDirectory: false, root, out _);
+                        return new DownloadResult(false, null, $"The download is larger than the {update.InstallerBytes} bytes the manifest expects. Aborting.");
+                    }
                     await fs.WriteAsync(buffer.AsMemory(0, n), ct);
                     read += n;
                     if (total > 0) progress?.Report(Math.Clamp((double)read / total, 0, 1));
@@ -65,16 +89,15 @@ public static class UpdateInstaller
 
             if (new FileInfo(tmp).Length != update.InstallerBytes)
             {
-                TryDelete(tmp);
+                CleanupScanner.TryDeleteContained(tmp, isDirectory: false, root, out _);
                 return new DownloadResult(false, null, "The downloaded file's size does not match the manifest.");
             }
             if (!await HashMatchesAsync(tmp, update.InstallerSha256, ct))
             {
-                TryDelete(tmp);
+                CleanupScanner.TryDeleteContained(tmp, isDirectory: false, root, out _);
                 return new DownloadResult(false, null, "The downloaded file's SHA-256 does not match the manifest. It was NOT run.");
             }
 
-            TryDelete(dest);
             File.Move(tmp, dest);
             progress?.Report(1);
             return new DownloadResult(true, dest, null);
@@ -94,9 +117,9 @@ public static class UpdateInstaller
     /// in-place major upgrade (and prompts for elevation itself). The caller should close PowerX
     /// right after — the running exe would otherwise block the file replace.
     ///
-    /// The file's SHA-256 is checked again here, immediately before it runs: the download was
-    /// verified earlier, but it sits in a user-writable folder in between. The file stays locked
-    /// against writes from that check until Windows Installer has had time to open it.
+    /// The file's SHA-256 is checked again here, immediately before it runs. The download folder
+    /// is admin-only now, so this is a second line of defence rather than the only one. The file
+    /// stays locked against writes from that check for as long as PowerX runs (see below).
     /// </summary>
     public static ActionResult Launch(string msiPath, string expectedSha256)
     {
@@ -115,33 +138,48 @@ public static class UpdateInstaller
             return ActionResult.Fail("Could not open the installer to verify it: " + ex.Message);
         }
 
-        using (locked)
+        try
         {
-            try
+            string actual = Convert.ToHexString(SHA256.HashData(locked));
+            if (!actual.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
             {
-                string actual = Convert.ToHexString(SHA256.HashData(locked));
-                if (!actual.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
-                    return ActionResult.Fail("The installer on disk no longer matches the verified hash. It was NOT run.");
-            }
-            catch (Exception ex)
-            {
-                return ActionResult.Fail("Could not re-verify the installer: " + ex.Message);
-            }
-
-            try
-            {
-                using var msi = Process.Start(new ProcessStartInfo("msiexec.exe", $"/i \"{msiPath}\"") { UseShellExecute = true });
-                // Give Windows Installer a moment to open (and cache) the package before the lock
-                // is released; the caller exits PowerX straight after this returns.
-                msi?.WaitForExit(4000);
-                return ActionResult.Ok;
-            }
-            catch (Exception ex)
-            {
-                return ActionResult.Fail(ex.Message);
+                locked.Dispose();
+                return ActionResult.Fail("The installer on disk no longer matches the verified hash. It was NOT run.");
             }
         }
+        catch (Exception ex)
+        {
+            locked.Dispose();
+            return ActionResult.Fail("Could not re-verify the installer: " + ex.Message);
+        }
+
+        try
+        {
+            // By full path: started by bare name, Windows would look in PowerX's own folder and
+            // the current directory before System32.
+            string msiexec = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
+            using var msi = Process.Start(new ProcessStartInfo(msiexec, $"/i \"{msiPath}\"") { UseShellExecute = true });
+            msi?.WaitForExit(4000);
+
+            // Keep the read-only lock instead of releasing it here. Waiting for msiexec to exit is
+            // not possible: the upgrade has to replace PowerX's own files, so it waits for PowerX
+            // to close, and the caller exits PowerX right after this returns. Holding the handle
+            // until then (Windows closes it when the process ends) keeps the MSI unwritable for
+            // as long as PowerX can vouch for it, which covers the whole time msiexec is reading
+            // it from this folder while PowerX is still running.
+            HeldInstaller?.Dispose();
+            HeldInstaller = locked;
+            return ActionResult.Ok;
+        }
+        catch (Exception ex)
+        {
+            locked.Dispose();
+            return ActionResult.Fail(ex.Message);
+        }
     }
+
+    /// <summary>The launched MSI, held open read-only until PowerX exits (see <see cref="Launch"/>).</summary>
+    private static FileStream? HeldInstaller;
 
     private static async Task<bool> HashMatchesAsync(string path, string expectedHex, CancellationToken ct)
     {
@@ -150,8 +188,4 @@ public static class UpdateInstaller
         return Convert.ToHexString(hash).Equals(expectedHex, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void TryDelete(string path)
-    {
-        try { if (File.Exists(path)) File.Delete(path); } catch (Exception) { /* best effort */ }
-    }
 }
