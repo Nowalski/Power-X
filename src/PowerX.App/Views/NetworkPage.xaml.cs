@@ -30,6 +30,28 @@ public sealed partial class NetworkPage : Page
         DownSpark.Accent = Color.FromArgb(0xFF, 0x33, 0xB0, 0xA6);
         UpSpark.Accent = Color.FromArgb(0xFF, 0xE0, 0x9B, 0x3A);
         PageLayout.LeftCap(this, Root, 1500);
+        Range.RangeChanged += (_, _) => DrawCharts();
+        ProcNetList.ItemsSource = _procNet;
+        ListenList.ItemsSource = _listen;
+        Connections.ItemsSource = _conns;
+    }
+
+    private readonly System.Collections.ObjectModel.ObservableCollection<ProcNetVm> _procNet = [];
+    private readonly System.Collections.ObjectModel.ObservableCollection<ListenVm> _listen = [];
+    private readonly System.Collections.ObjectModel.ObservableCollection<ConnVm> _conns = [];
+
+    private void DrawCharts()
+    {
+        var hub = TelemetryHub.Instance;
+        var (down, slots) = Controls.ChartToolbar.Series(hub.NetDownHistory, hub.NetDownHour);
+        var (up, _) = Controls.ChartToolbar.Series(hub.NetUpHistory, hub.NetUpHour);
+        // Both charts share one scale so download and upload can be compared by eye.
+        double scale = 64 * 1024;
+        foreach (var v in down) if (v > scale) scale = v;
+        foreach (var v in up) if (v > scale) scale = v;
+        DownSpark.Slots = UpSpark.Slots = slots;
+        DownSpark.SetData(down, scale);
+        UpSpark.SetData(up, scale);
     }
 
     private PowerX.Core.Telemetry.NetworkUsageEtw? _netUsage;
@@ -44,18 +66,9 @@ public sealed partial class NetworkPage : Page
 
         if (!Services.DemoData.Active)
         {
-            _ = Task.Run(() =>
-            {
-                var etw = new PowerX.Core.Telemetry.NetworkUsageEtw();
-                bool ok = etw.Start();
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (!_onPage) { etw.Dispose(); return; }
-                    _netUsage = ok ? etw : null;
-                    if (!ok) { etw.Dispose(); ProcNetCard.Visibility = Visibility.Collapsed; }
-                    else { _lastNetTotals = new(); _lastNetAt = DateTimeOffset.UtcNow; ProcNetCard.Visibility = Visibility.Visible; }
-                });
-            });
+            // One shared session for the app (see NetworkUsageSession); this page is one user of it.
+            _holdsNetUsage = true;
+            _ = AttachNetUsageAsync();
         }
         else
         {
@@ -69,9 +82,32 @@ public sealed partial class NetworkPage : Page
         _subscription?.Dispose();
         _diagCts?.Cancel();
         _resolveCts?.Cancel();
-        var etw = _netUsage;
         _netUsage = null;
-        if (etw is not null) _ = Task.Run(etw.Dispose);
+        if (_holdsNetUsage)
+        {
+            _holdsNetUsage = false;
+            NetworkUsageSession.Release();
+        }
+    }
+
+    /// <summary>This page counts as a user of the shared ETW session.</summary>
+    private bool _holdsNetUsage;
+
+    private async Task AttachNetUsageAsync()
+    {
+        PowerX.Core.Telemetry.NetworkUsageEtw? etw;
+        try { etw = await NetworkUsageSession.AcquireAsync(); }
+        catch (Exception ex) { App.Log("Network.Etw", ex); etw = null; }
+        if (!_onPage) return;
+        _netUsage = etw;
+        if (etw is null) { ProcNetCard.Visibility = Visibility.Collapsed; return; }
+
+        // The session may have been running since an earlier visit, and its totals count from
+        // when it started: start the rates from what it has now, or the first tick would show
+        // everything since then as one second's traffic.
+        _lastNetTotals = etw.Totals().ToDictionary(t => t.Pid, t => (t.BytesSent, t.BytesReceived));
+        _lastNetAt = DateTimeOffset.UtcNow;
+        ProcNetCard.Visibility = Visibility.Visible;
     }
 
     // ---------------------------------------------------------------- diagnostics
@@ -127,13 +163,13 @@ public sealed partial class NetworkPage : Page
     {
         if (TelemetryHub.Instance.LastNetwork?.Value is not { } net) return;
 
-        var down = TelemetryHub.Instance.NetDownHistory;
-        var up = TelemetryHub.Instance.NetUpHistory;
-        double scale = Math.Max(down.Max(), Math.Max(up.Max(), 64 * 1024));
         DownValue.Text = Fmt.Rate(net.TotalReceiveBytesPerSec);
         UpValue.Text = Fmt.Rate(net.TotalSendBytesPerSec);
-        DownSpark.SetData(down.ToArray(), scale);
-        UpSpark.SetData(up.ToArray(), scale);
+        DrawCharts();
+        var hub = TelemetryHub.Instance;
+        Range.SetStatsText(hub.NetDownSession.Count == 0 ? "" :
+            $"Since {hub.NetDownSession.Since:HH:mm}   down avg {Fmt.Rate(hub.NetDownSession.Mean)}, peak {Fmt.Rate(hub.NetDownSession.Max)}"
+            + $"  ·  up avg {Fmt.Rate(hub.NetUpSession.Mean)}, peak {Fmt.Rate(hub.NetUpSession.Max)}");
 
         RefreshProcNet();
 
@@ -146,7 +182,7 @@ public sealed partial class NetworkPage : Page
     {
         if (Services.DemoData.Active)
         {
-            ProcNetList.ItemsSource = DemoData.ProcNet();
+            ListSync.Sync(_procNet, DemoData.ProcNet().ToList());
             ProcNetSummary.Text = "Live per-process throughput from an ETW session (needs administrator rights).";
             return;
         }
@@ -173,8 +209,8 @@ public sealed partial class NetworkPage : Page
         _lastNetAt = now;
 
         var top = rows.OrderByDescending(r => r.down + r.up).ThenByDescending(r => r.total).Take(15).ToList();
-        ProcNetList.ItemsSource = top.Select(r => new ProcNetVm(
-            r.name, Fmt.Rate(r.down), Fmt.Rate(r.up), Fmt.Bytes((ulong)r.total))).ToList();
+        ListSync.Sync(_procNet, top.Select(r => new ProcNetVm(
+            r.name, Fmt.Rate(r.down), Fmt.Rate(r.up), Fmt.Bytes((ulong)r.total))).ToList());
         ProcNetSummary.Text = top.Count == 0
             ? "No process has sent or received anything yet."
             : $"Top {top.Count} by current rate. Totals are since you opened this page.";
@@ -228,13 +264,13 @@ public sealed partial class NetworkPage : Page
 
         var caution = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
         var muted = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"];
-        ListenList.ItemsSource = ports.Select(p => new ListenVm(
+        ListSync.Sync(_listen, ports.Select(p => new ListenVm(
             p.LocalPort.ToString(),
             p.Protocol,
             p.ProcessName,
             p.LocalAddress switch { "0.0.0.0" => "any (IPv4)", "::" => "any (IPv6)", var a => a },
             p.Exposed ? "network" : "local only",
-            p.Exposed ? caution : muted)).ToList();
+            p.Exposed ? caution : muted)).ToList());
     }
 
     private void ConnFilter_Changed(object sender, TextChangedEventArgs e)
@@ -298,9 +334,9 @@ public sealed partial class NetworkPage : Page
     }
 
     private void RenderConnections() =>
-        Connections.ItemsSource = FilteredConnections().Take(400)
+        ListSync.Sync(_conns, FilteredConnections().Take(400)
             .Select(c => new ConnVm(c.ProcessName, c.Protocol, c.LocalEndpoint, RemoteText(c), c.State))
-            .ToList();
+            .ToList());
 
     private void CopyConn_Click(object sender, RoutedEventArgs e)
     {
@@ -394,37 +430,37 @@ public sealed partial class NetworkPage : Page
         if (sender is not ToggleSwitch { Tag: NetworkAdapterState a } sw) return;
         if (sw.IsOn == a.Enabled) return;
 
+        // Off before the question, so flicking the switch again cannot open a second one.
+        sw.IsEnabled = false;
         if (!sw.IsOn)
         {
-            var confirm = new ContentDialog
-            {
-                Title = $"Disable {a.Name}?",
-                Content = $"\"{a.Name}\" will stop passing any network traffic until you turn it back on here or in "
-                          + "Network Connections. If this is the adapter carrying your only connection to this PC "
-                          + "(a remote session, for example), you could lose that connection.",
-                PrimaryButtonText = "Disable", CloseButtonText = "Cancel",
-                DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
-            };
-            if (await confirm.ShowAsync() != ContentDialogResult.Primary)
+            bool disable = await Dialogs.ConfirmAsync($"Disable {a.Name}?",
+                $"\"{a.Name}\" will stop passing any network traffic until you turn it back on here or in "
+                + "Network Connections. If this is the adapter carrying your only connection to this PC "
+                + "(a remote session, for example), you could lose that connection.",
+                "Disable", destructive: true, XamlRoot);
+            if (!disable)
             {
                 sw.Toggled -= AdapterToggle_Toggled; sw.IsOn = true; sw.Toggled += AdapterToggle_Toggled;
+                sw.IsEnabled = true;
                 return;
             }
         }
 
-        sw.IsEnabled = false;
-        var result = DemoData.Active
-            ? ActionResult.Ok
-            : await Task.Run(() => NetworkAdapterControl.SetEnabled(a.Id, sw.IsOn));
+        bool on = sw.IsOn;
+        ActionResult result;
+        try
+        {
+            result = DemoData.Active
+                ? ActionResult.Ok
+                : await Task.Run(() => NetworkAdapterControl.SetEnabled(a.Id, on));
+        }
+        catch (Exception ex) { result = ActionResult.Fail(ex.Message); }
         sw.IsEnabled = true;
         if (!result.Success)
         {
             sw.Toggled -= AdapterToggle_Toggled; sw.IsOn = a.Enabled; sw.Toggled += AdapterToggle_Toggled;
-            await new ContentDialog
-            {
-                Title = "Could not change this adapter", Content = result.Message ?? "Unknown error.",
-                CloseButtonText = "Close", XamlRoot = XamlRoot,
-            }.ShowAsync();
+            await Dialogs.InfoAsync("Could not change this adapter", result.Message ?? "Unknown error.", XamlRoot);
             return;
         }
         await LoadAdaptersAsync();

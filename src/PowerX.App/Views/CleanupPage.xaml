@@ -1,0 +1,88 @@
+<Page
+    x:Class="PowerX.App.Views.CleanupPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ctl="using:PowerX.App.Controls">
+    <ScrollViewer Style="{StaticResource PageScrollStyle}">
+        <StackPanel x:Name="Root" Spacing="16" Padding="0,0,0,24">
+
+            <Grid Style="{StaticResource PageHeaderGridStyle}" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Cleanup" Style="{StaticResource PageTitleStyle}" />
+                    <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                               Text="Temporary files, caches and leftovers you can safely remove, what each one is, and what a cleanup actually freed." />
+                </StackPanel>
+                <Button x:Name="RescanButton" Grid.Column="1" VerticalAlignment="Bottom" Content="Rescan" Click="Rescan_Click" />
+            </Grid>
+
+            <!-- Summary: the stacked bar of everything reclaimable, the selection total, and the run. -->
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Name="TotalText" Text="Scanning…" FontSize="20" FontWeight="SemiBold" />
+                            <TextBlock x:Name="SelectedText" Style="{StaticResource MutedStyle}" />
+                        </StackPanel>
+                        <Button x:Name="CleanButton" Grid.Column="1" Content="Clean selected" MinWidth="128"
+                                Style="{StaticResource AccentButtonStyle}" IsEnabled="False" Click="Clean_Click"
+                                VerticalAlignment="Center" />
+                    </Grid>
+                    <ctl:SegmentBar x:Name="Bar" />
+                    <StackPanel x:Name="RunPanel" Spacing="4" Visibility="Collapsed">
+                        <ProgressBar x:Name="RunProgress" Minimum="0" Maximum="100" ShowPaused="False" />
+                        <TextBlock x:Name="RunText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <InfoBar x:Name="ResultBar" IsClosable="True" Severity="Success" Title="Cleanup finished" />
+                </StackPanel>
+            </Border>
+
+            <!-- One card per group, filled in code. -->
+            <StackPanel x:Name="Groups" Spacing="16" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="10">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="Component store (WinSxS)" Style="{StaticResource SectionHeaderStyle}" />
+                        <ctl:InfoButton Title="The component store"
+                                        Body="WinSxS holds every version of every Windows component, so updates can be uninstalled and system files repaired. It looks huge in Explorer because most of it is hard links shared with the live system, not a second copy. The part that is safe to reclaim is superseded components and backups. PowerX runs the Microsoft-recommended cleanup only, never /ResetBase (which would permanently block uninstalling installed updates)." />
+                    </StackPanel>
+                    <Border Style="{StaticResource CardDividerStyle}" />
+                    <TextBlock x:Name="WinSxsText" Style="{StaticResource MutedStyle}" Text="Not analyzed yet." TextWrapping="Wrap" />
+                    <StackPanel x:Name="WinSxsRun" Spacing="4" Visibility="Collapsed">
+                        <ProgressBar x:Name="WinSxsProgress" Minimum="0" Maximum="100" IsIndeterminate="True" Visibility="Collapsed" />
+                        <TextBlock x:Name="WinSxsStatus" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="WinSxsAnalyzeButton" Content="Analyze" Click="WinSxsAnalyze_Click" />
+                        <Button x:Name="WinSxsCleanButton" Content="Run component cleanup" Click="WinSxsClean_Click" IsEnabled="False" />
+                        <Button x:Name="WinSxsStopButton" Content="Stop" Click="WinSxsStop_Click" IsEnabled="False" />
+                    </StackPanel>
+                    <TextBox x:Name="WinSxsOut" IsReadOnly="True" TextWrapping="NoWrap" FontFamily="Consolas, Cascadia Mono, monospace"
+                             MaxHeight="160" Visibility="Collapsed"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="Cleanup history" Style="{StaticResource SectionHeaderStyle}" />
+                        <ctl:InfoButton Title="Estimated and freed"
+                                        Body="The estimate is the size of the files when the folders were scanned. What a cleanup actually frees is usually a little less: files a program still has open are skipped, and caches refill while you use the PC. A folder that turns out to be a link to somewhere else is never followed or emptied." />
+                    </StackPanel>
+                    <Border Style="{StaticResource CardDividerStyle}" />
+                    <TextBlock x:Name="HistoryEmpty" Style="{StaticResource MutedStyle}" Text="No cleanups recorded yet." />
+                    <StackPanel x:Name="HistoryList" Spacing="0" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

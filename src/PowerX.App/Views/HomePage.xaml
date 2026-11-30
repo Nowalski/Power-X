@@ -46,12 +46,53 @@
                 </VisualStateGroup>
             </VisualStateManager.VisualStateGroups>
 
-            <StackPanel Style="{StaticResource PageHeaderStyle}">
-                <TextBlock Text="Overview" Style="{StaticResource PageTitleStyle}" />
-                <TextBlock x:Name="SubHeadline" Style="{StaticResource MutedStyle}" />
-            </StackPanel>
+            <Grid Style="{StaticResource PageHeaderGridStyle}" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Overview" Style="{StaticResource PageTitleStyle}" />
+                    <TextBlock x:Name="SubHeadline" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="Glance" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button x:Name="CustomizeButton" Grid.Column="1" VerticalAlignment="Bottom" Padding="10,5"
+                        ToolTipService.ToolTip="Choose which cards this page shows">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE771;" FontSize="13" />
+                        <TextBlock Text="Customize" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight">
+                            <StackPanel x:Name="CustomizePanel" Spacing="2" MinWidth="220">
+                                <TextBlock Text="Show on Home" Style="{StaticResource SectionHeaderStyle}" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
 
-            <Border Style="{StaticResource CardStyle}">
+            <InfoBar x:Name="WelcomeBar" Severity="Informational" IsOpen="False" Title="Welcome to PowerX"
+                     Message="Everything here starts read-only. Nothing on your PC changes until you press a button that says what it will do, and every tweak can be undone from Change history. Press Ctrl+K to find any page, setting or action, and pin the ones you use to this page."
+                     CloseButtonClick="Welcome_Close">
+                <InfoBar.ActionButton>
+                    <Button Content="Run a health check" Click="WelcomeHealth_Click" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+
+            <Border x:Name="PinnedCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                <StackPanel Spacing="10">
+                    <Grid>
+                        <TextBlock Text="Pinned" Style="{StaticResource SectionHeaderStyle}" />
+                        <TextBlock HorizontalAlignment="Right" Style="{StaticResource MutedStyle}" VerticalAlignment="Center"
+                                   Text="Pin more with the star in Ctrl+K" />
+                    </Grid>
+                    <Border Style="{StaticResource CardDividerStyle}" />
+                    <ctl:WrapPanel x:Name="PinnedPanel" HorizontalSpacing="8" VerticalSpacing="8" />
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="ActionsCard" Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="10">
                     <TextBlock Text="Quick actions" Style="{StaticResource SectionHeaderStyle}" />
                     <Border Style="{StaticResource CardDividerStyle}" />
@@ -60,7 +101,7 @@
                 </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource CardStyle}">
+            <Border x:Name="CpuCard" Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="10">
                     <TextBlock Text="CPU" Style="{StaticResource SectionHeaderStyle}" />
                     <Border Style="{StaticResource CardDividerStyle}" />
@@ -127,7 +168,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}">
+                <Border x:Name="TopCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}">
                     <StackPanel Spacing="8">
                         <TextBlock Text="Top processes by CPU" Style="{StaticResource SectionHeaderStyle}" />
                         <Border Style="{StaticResource CardDividerStyle}" />

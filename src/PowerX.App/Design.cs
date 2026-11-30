@@ -15,6 +15,36 @@ internal static class Design
 
     private static readonly SolidColorBrush Transparent = new(Colors.Transparent);
 
+    private static readonly Windows.UI.ViewManagement.UISettings UiSettings = new();
+
+    /// <summary>Windows' Settings > Accessibility > Visual effects > Animation effects.</summary>
+    public static bool AnimationsEnabled
+    {
+        get
+        {
+            try { return UiSettings.AnimationsEnabled; }
+            catch (Exception) { return true; }
+        }
+    }
+
+    // Load-level colours (blue, amber at 40, orange at 70, red at 90) shared by the gauges and
+    // bars, so a value change swaps a reference instead of allocating a brush.
+    private static readonly SolidColorBrush[] LoadBrushes =
+    [
+        new(Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5)),
+        new(Color.FromArgb(0xFF, 0xD9, 0xC0, 0x40)),
+        new(Color.FromArgb(0xFF, 0xE0, 0x8A, 0x3A)),
+        new(Color.FromArgb(0xFF, 0xE0, 0x4F, 0x4F)),
+    ];
+
+    public static SolidColorBrush LoadBrush(double pct) => LoadBrushes[pct switch
+    {
+        >= 90 => 3,
+        >= 70 => 2,
+        >= 40 => 1,
+        _ => 0,
+    }];
+
     // The brushes are cached and shared, never made per call. The process list asks for three
     // brushes per process on every refresh; a new brush each time is a new object for x:Bind to
     // push into the row (the old value never compares equal) and garbage for the collector, while

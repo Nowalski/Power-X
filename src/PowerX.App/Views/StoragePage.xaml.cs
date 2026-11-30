@@ -72,6 +72,7 @@ public sealed partial class StoragePage : Page
         ScanButton.IsEnabled = false;
         StopButton.IsEnabled = true;
         _entries.Clear();
+        _largest = new LargestFiles(50);
         _dirsDone = 0;
 
         // Draw the child folders straightaway as "measuring", so the page is never blank.
@@ -104,7 +105,7 @@ public sealed partial class StoragePage : Page
                     _dirsDone = p.Done; _dirsTotal = p.Total;
                     Summary.Text = $"Measured {p.Done} of {p.Total} folder{Fmt.S(p.Total)}...  {Fmt.Bytes((ulong)MeasuredTotal())} so far";
                 });
-                await FolderSizer.ScanAsync(target, onEntry, onProgress, cts.Token);
+                await FolderSizer.ScanAsync(target, onEntry, onProgress, cts.Token, _largest);
             }
         }
         catch (OperationCanceledException) { cancelled = true; }
@@ -146,14 +147,23 @@ public sealed partial class StoragePage : Page
         });
     }
 
+    private LargestFiles _largest = new(50);
+
+    private void Largest_Click(object sender, RoutedEventArgs e) => RenderNow();
+
     private void RenderNow()
     {
-        var ordered = _entries.Values
-            .OrderBy(e => e.Pending)                       // measured first
-            .ThenByDescending(e => e.SizeBytes)
-            .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
-            .Take(400)
-            .ToList();
+        bool largestView = LargestToggle.IsChecked == true;
+        var ordered = largestView
+            ? (DemoData.Active
+                ? _entries.Values.Where(e => !e.IsDirectory).OrderByDescending(e => e.SizeBytes).ToList()
+                : _largest.Snapshot().ToList())
+            : _entries.Values
+                .OrderBy(e => e.Pending)                       // measured first
+                .ThenByDescending(e => e.SizeBytes)
+                .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+                .Take(400)
+                .ToList();
 
         long max = ordered.Where(e => !e.Pending).Select(e => e.SizeBytes).DefaultIfEmpty(1).Max();
 
@@ -185,6 +195,18 @@ public sealed partial class StoragePage : Page
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
             });
+            // In the largest-files view the files come from anywhere below the scanned folder, so
+            // say where each one lives (relative to it).
+            if (largestView && _current is { } baseDir && System.IO.Path.GetDirectoryName(entry.Path) is { } dir)
+            {
+                string rel = System.IO.Path.GetRelativePath(baseDir, dir);
+                title.Children.Add(new TextBlock
+                {
+                    Text = rel == "." ? "" : rel,
+                    FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+                    Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                });
+            }
             if (!entry.Pending && entry.IsDirectory && entry.FileCount > 0)
                 title.Children.Add(new TextBlock
                 {
@@ -265,15 +287,13 @@ public sealed partial class StoragePage : Page
         {
             var psi = System.IO.Directory.Exists(path)
                 ? new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }
-                : new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true };
+                : new System.Diagnostics.ProcessStartInfo(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),$"/select,\"{path}\"") { UseShellExecute = true };
             System.Diagnostics.Process.Start(psi);
         }
         catch (Exception ex) { App.Log("Storage.Open", ex); }
     }
 
-    protected override void OnNavigatingFrom(Microsoft.UI.Xaml.Navigation.NavigatingCancelEventArgs e)
-    {
-        _cts?.Cancel();
-        base.OnNavigatingFrom(e);
-    }
+    // The page is cached (NavigationCacheMode), so a scan keeps going while another page is open
+    // and its result is here on return. It used to be cancelled on navigate-away, which left a
+    // half-measured drive behind for anyone who glanced at another page during a long scan.
 }

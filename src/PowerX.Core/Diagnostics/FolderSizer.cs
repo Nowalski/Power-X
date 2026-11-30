@@ -69,7 +69,8 @@ public static class FolderSizer
         string path,
         IProgress<FolderEntry>? onEntry,
         IProgress<(int Done, int Total)>? onProgress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        LargestFiles? largest = null)
     {
         if (!Directory.Exists(path)) return;
 
@@ -82,6 +83,7 @@ public static class FolderSizer
                 long len;
                 try { len = file.Length; } catch { continue; }
                 onEntry?.Report(new FolderEntry(file.FullName, file.Name, false, len, 1));
+                largest?.Offer(file, len);
             }
         }
         catch (Exception) when (!ct.IsCancellationRequested) { }
@@ -94,7 +96,7 @@ public static class FolderSizer
             new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = Math.Min(6, Environment.ProcessorCount) },
             (dir, token) =>
             {
-                var (size, count) = Measure(dir, token);
+                var (size, count) = Measure(dir, token, largest);
                 onEntry?.Report(new FolderEntry(dir, System.IO.Path.GetFileName(dir), true, size, count));
                 onProgress?.Report((Interlocked.Increment(ref done), total));
                 return ValueTask.CompletedTask;
@@ -105,13 +107,19 @@ public static class FolderSizer
     public static async Task<IReadOnlyList<FolderEntry>> ScanAsync(string path, CancellationToken ct = default)
     {
         var bag = new ConcurrentBag<FolderEntry>();
-        await ScanAsync(path, new Progress<FolderEntry>(bag.Add), null, ct);
-        // Progress<T> marshals asynchronously; give the last callbacks a beat to land.
-        await Task.Delay(30, ct);
+        // A synchronous IProgress: Progress<T> posts each report to the thread pool, and the old
+        // version waited 30 ms and hoped every report had landed, so on a busy machine a folder
+        // could be missing from the result.
+        await ScanAsync(path, new SyncProgress<FolderEntry>(bag.Add), null, ct);
         return bag.OrderByDescending(e => e.SizeBytes).ToList();
     }
 
-    private static (long Size, long Files) Measure(string dir, CancellationToken ct)
+    private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
+    }
+
+    private static (long Size, long Files) Measure(string dir, CancellationToken ct, LargestFiles? largest = null)
     {
         long total = 0, files = 0;
         int tick = 0;
@@ -120,12 +128,45 @@ public static class FolderSizer
             foreach (var file in new DirectoryInfo(dir).EnumerateFiles("*", Recurse))
             {
                 if ((++tick & 0x1FFF) == 0) ct.ThrowIfCancellationRequested();
-                try { total += file.Length; files++; }
+                try { long len = file.Length; total += len; files++; largest?.Offer(file, len); }
                 catch { /* vanished or denied mid-walk */ }
             }
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception) { /* denied at the top of this subtree */ }
         return (total, files);
+    }
+}
+
+/// <summary>
+/// The N largest files seen during a Storage explorer scan, collected while the folders are being
+/// measured (no second pass over the disk). Thread-safe: the scan sizes sub-folders in parallel.
+/// Cheap for the common case, a file smaller than the current smallest kept one, which is one
+/// comparison and no lock.
+/// </summary>
+public sealed class LargestFiles(int capacity = 50)
+{
+    private readonly PriorityQueue<FolderEntry, long> _heap = new();
+    private readonly Lock _gate = new();
+    private long _floor;   // the smallest size kept once full; read without the lock as a filter
+
+    public int Capacity { get; } = Math.Max(1, capacity);
+
+    public void Offer(FileInfo file, long length)
+    {
+        if (length <= Volatile.Read(ref _floor)) return;
+        lock (_gate)
+        {
+            var entry = new FolderEntry(file.FullName, file.Name, false, length, 1);
+            if (_heap.Count < Capacity) _heap.Enqueue(entry, length);
+            else if (length > _floor) _heap.EnqueueDequeue(entry, length);
+            if (_heap.Count == Capacity && _heap.TryPeek(out _, out long min)) Volatile.Write(ref _floor, min);
+        }
+    }
+
+    /// <summary>The files kept so far, largest first.</summary>
+    public IReadOnlyList<FolderEntry> Snapshot()
+    {
+        lock (_gate) return _heap.UnorderedItems.Select(i => i.Element).OrderByDescending(e => e.SizeBytes).ToList();
     }
 }

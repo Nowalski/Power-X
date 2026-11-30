@@ -7,6 +7,14 @@
     <Grid KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="Palette_Invoked" />
+            <KeyboardAccelerator Key="P" Modifiers="Control,Shift" Invoked="Palette_Invoked" />
+            <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="Find_Invoked" />
+            <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="Jump_Invoked" />
+            <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="Jump_Invoked" />
+            <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="Jump_Invoked" />
+            <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="Jump_Invoked" />
+            <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="Jump_Invoked" />
+            <KeyboardAccelerator Key="Number6" Modifiers="Control" Invoked="Jump_Invoked" />
         </Grid.KeyboardAccelerators>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -66,18 +74,27 @@
                 <muxc:NavigationViewItem Content="Network" Tag="network">
                     <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE968;" /></muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
-                <muxc:NavigationViewItem Content="Firewall" Tag="firewall">
-                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xEA18;" /></muxc:NavigationViewItem.Icon>
+
+                <muxc:NavigationViewItemSeparator />
+                <muxc:NavigationViewItemHeader Content="Diagnose" />
+                <muxc:NavigationViewItem Content="Reliability" Tag="reliability">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE9F9;" /></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="Crash insights" Tag="crashes">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE7BA;" /></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="Event log" Tag="events">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE7C3;" /></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="Drivers" Tag="drivers">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE772;" /></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="What changed" Tag="changes">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE7BC;" /></muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
 
                 <muxc:NavigationViewItemSeparator />
-                <muxc:NavigationViewItemHeader Content="Software" />
-                <muxc:NavigationViewItem Content="Programs" Tag="programs">
-                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE7B8;" /></muxc:NavigationViewItem.Icon>
-                </muxc:NavigationViewItem>
-                <muxc:NavigationViewItem Content="Debloat" Tag="debloat">
-                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE74D;" /></muxc:NavigationViewItem.Icon>
-                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItemHeader Content="Optimize" />
                 <muxc:NavigationViewItem Content="Startup" Tag="startup">
                     <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE7B5;" /></muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
@@ -87,38 +104,41 @@
                 <muxc:NavigationViewItem Content="Services" Tag="services">
                     <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xF0E3;" /></muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
-                <muxc:NavigationViewItem Content="Drivers" Tag="drivers">
-                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE950;" /></muxc:NavigationViewItem.Icon>
-                </muxc:NavigationViewItem>
-
-                <muxc:NavigationViewItemSeparator />
-                <muxc:NavigationViewItemHeader Content="Optimize &amp; fix" />
                 <muxc:NavigationViewItem Content="Tweaks" Tag="tweaks">
                     <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE713;" /></muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="Debloat" Tag="debloat">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE74D;" /></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="Change history" Tag="history">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE81C;" /></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+
+                <muxc:NavigationViewItemSeparator />
+                <muxc:NavigationViewItemHeader Content="Configure" />
+                <muxc:NavigationViewItem Content="Programs" Tag="programs">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE7B8;" /></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="Firewall" Tag="firewall">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xEA18;" /></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="Security" Tag="security">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE72E;" /></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
                 <muxc:NavigationViewItem Content="Tools" Tag="tools">
                     <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xEC7A;" /></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
+
+                <muxc:NavigationViewItemSeparator />
+                <muxc:NavigationViewItemHeader Content="Clean &amp; repair" />
+                <muxc:NavigationViewItem Content="Cleanup" Tag="cleanup">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xEA99;" /></muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
                 <muxc:NavigationViewItem Content="Storage explorer" Tag="storage">
                     <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xEDA2;" /></muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
                 <muxc:NavigationViewItem Content="Repair" Tag="repair">
                     <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE90F;" /></muxc:NavigationViewItem.Icon>
-                </muxc:NavigationViewItem>
-                <muxc:NavigationViewItem Content="Crash insights" Tag="crashes">
-                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE7BA;" /></muxc:NavigationViewItem.Icon>
-                </muxc:NavigationViewItem>
-                <muxc:NavigationViewItem Content="Event log" Tag="events">
-                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE7C3;" /></muxc:NavigationViewItem.Icon>
-                </muxc:NavigationViewItem>
-                <muxc:NavigationViewItem Content="Security" Tag="security">
-                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE72E;" /></muxc:NavigationViewItem.Icon>
-                </muxc:NavigationViewItem>
-                <muxc:NavigationViewItem Content="What changed" Tag="changes">
-                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE7BC;" /></muxc:NavigationViewItem.Icon>
-                </muxc:NavigationViewItem>
-                <muxc:NavigationViewItem Content="Change history" Tag="history">
-                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE81C;" /></muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
             </muxc:NavigationView.MenuItems>
 
@@ -144,7 +164,7 @@
                         <Button x:Name="UpdateReleasesButton" Content="Open releases" Click="UpdateBar_Open" />
                     </StackPanel>
                 </InfoBar>
-                <Frame x:Name="ContentFrame" Grid.Row="1" Padding="28,20,28,0">
+                <Frame x:Name="ContentFrame" Grid.Row="1" Padding="28,20,28,0" CacheSize="24">
                     <Frame.ContentTransitions>
                         <TransitionCollection>
                             <NavigationThemeTransition>
@@ -177,18 +197,26 @@
                               IsItemClickEnabled="True" ItemClick="PaletteList_ItemClick" MaxHeight="360">
                         <ListView.ItemTemplate>
                             <DataTemplate>
-                                <Grid Padding="6,4">
+                                <Grid Padding="6,2" ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding Title}" FontSize="13" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Category}" FontSize="11"
+                                    <TextBlock Text="{Binding Title}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Shown}" FontSize="11"
                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
+                                    <Button Grid.Column="2" Tag="{Binding Key}" Click="PalettePin_Click" Padding="6,4"
+                                            Background="Transparent" BorderThickness="0" IsTabStop="False"
+                                            ToolTipService.ToolTip="{Binding PinTip}">
+                                        <FontIcon Glyph="{Binding PinGlyph}" FontSize="12" />
+                                    </Button>
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
+                    <TextBlock x:Name="PaletteEmpty" Grid.Row="1" Margin="16,4,16,16" Visibility="Collapsed"
+                               Style="{StaticResource MutedStyle}" Text="Nothing matches. Try a page name, a setting or a word like 'disk'." />
                 </Grid>
             </Border>
         </Grid>

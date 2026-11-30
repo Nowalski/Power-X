@@ -8,13 +8,13 @@
             <StackPanel Style="{StaticResource PageHeaderStyle}">
                 <TextBlock Text="Tools" Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                           Text="Power plans, Windows Update, disk cleanup, restore points and shortcuts to the Windows consoles you would otherwise dig for." />
+                           Text="Power plans, Windows Update, battery health, disks, restore points, environment variables and shortcuts to the Windows consoles you would otherwise dig for. Disk cleanup is on the Cleanup page." />
             </StackPanel>
 
             <InfoBar x:Name="RebootBar" IsOpen="False" IsClosable="False" Severity="Warning"
                      Title="A restart is pending">
                 <StackPanel Spacing="4" Margin="0,4,0,4">
-                    <TextBlock x:Name="RebootReasons" TextWrapping="Wrap" />
+                    <TextBlock x:Name="RebootReasons" TextWrapping="Wrap" Margin="0,0,16,0" />
                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
                         <Button Content="Restart now" Click="RestartNow_Click" />
                         <Button Content="Re-check" Click="RebootRecheck_Click" />
@@ -67,60 +67,6 @@
                     </StackPanel>
                     <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                Text="Disable completely stops the update services, tasks and policy, so the machine stops getting security patches. It is a security trade-off. Use Restore to undo it. Windows caps Pause at 35 days." />
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="14">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="Disk cleanup" Style="{StaticResource SectionHeaderStyle}" />
-                            <TextBlock x:Name="CleanupTotal" Style="{StaticResource MutedStyle}" Text="Scanning…" />
-                        </StackPanel>
-                        <Button x:Name="CleanButton" Grid.Column="1" Content="Clean selected"
-                                Style="{StaticResource AccentButtonStyle}" IsEnabled="False" Click="Clean_Click"
-                                VerticalAlignment="Center" />
-                    </Grid>
-                    <Border Style="{StaticResource CardDividerStyle}" />
-
-                    <StackPanel Spacing="6">
-                        <ctl:SegmentBar x:Name="CleanupBar" />
-                        <ProgressBar x:Name="CleanProgress" Minimum="0" Maximum="100" Visibility="Collapsed" ShowPaused="False" />
-                        <TextBlock x:Name="CleanProgressText" Style="{StaticResource MutedStyle}" Visibility="Collapsed" />
-                    </StackPanel>
-
-                    <StackPanel x:Name="CleanupList" Spacing="2" />
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="10">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Component store (WinSxS)" Style="{StaticResource SectionHeaderStyle}" />
-                        <ctl:InfoButton Title="The component store"
-                                        Body="WinSxS holds every version of every Windows component, so updates can be uninstalled and system files repaired. It looks huge in Explorer because most of it is hard links shared with the live system, not a second copy. The part that is safe to reclaim is superseded components and backups. PowerX runs the Microsoft-recommended cleanup only, never /ResetBase (which would permanently block uninstalling installed updates)." />
-                    </StackPanel>
-                    <Border Style="{StaticResource CardDividerStyle}" />
-                    <TextBlock x:Name="WinSxsText" Style="{StaticResource MutedStyle}" Text="Not analyzed yet." TextWrapping="Wrap" />
-                    <!-- While DISM runs: indeterminate until it reports its first percentage, then
-                         determinate. The status line under it says what is running, how far and
-                         for how long, or how long ago the result on the card was measured. -->
-                    <StackPanel x:Name="WinSxsRun" Spacing="4" Visibility="Collapsed">
-                        <ProgressBar x:Name="WinSxsProgress" Minimum="0" Maximum="100" IsIndeterminate="True" Visibility="Collapsed" />
-                        <TextBlock x:Name="WinSxsStatus" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="WinSxsAnalyzeButton" Content="Analyze" Click="WinSxsAnalyze_Click" />
-                        <Button x:Name="WinSxsCleanButton" Content="Run component cleanup" Click="WinSxsClean_Click" IsEnabled="False" />
-                        <Button x:Name="WinSxsStopButton" Content="Stop" Click="WinSxsStop_Click" IsEnabled="False" />
-                    </StackPanel>
-                    <TextBox x:Name="WinSxsOut" IsReadOnly="True" TextWrapping="NoWrap" FontFamily="Consolas, Cascadia Mono, monospace"
-                             MaxHeight="160" Visibility="Collapsed"
-                             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
                 </StackPanel>
             </Border>
 

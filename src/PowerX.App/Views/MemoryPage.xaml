@@ -25,7 +25,10 @@
                         <TextBlock x:Name="Sub" Style="{StaticResource MutedStyle}" HorizontalAlignment="Center"
                                    TextWrapping="Wrap" TextAlignment="Center" />
                     </StackPanel>
-                    <ctl:AreaChart x:Name="Spark" Grid.Column="1" Height="120" />
+                    <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                        <ctl:AreaChart x:Name="Spark" Height="120" />
+                        <ctl:ChartToolbar x:Name="Range" />
+                    </StackPanel>
                 </Grid>
             </Border>
 

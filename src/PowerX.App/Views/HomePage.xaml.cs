@@ -37,8 +37,131 @@ public sealed partial class HomePage : Page
 
         BuildQuickActions();
         LoadRecommendations();
+        BuildCustomize();
+        ApplyCardVisibility();
         PageLayout.LeftCap(this, Root, 1480);
+        WelcomeBar.IsOpen = !AppSettings.Current.WelcomeDone;
+        _ = LoadGlanceAsync();
+        // The first Home page is built inside MainWindow's constructor, before App.Window is set,
+        // so the pinned card and its subscription are (re)done once the page is on screen.
+        Loaded += (_, _) =>
+        {
+            if (App.Window is { } w) { w.PinsChanged -= Pins_Changed; w.PinsChanged += Pins_Changed; }
+            ApplyCardVisibility();
+        };
     }
+
+    // ---------------------------------------------------------------- at a glance
+
+    /// <summary>One line under the title with what is worth knowing before anything else: how
+    /// long since the last restart, whether one is pending, and how full the system drive is.</summary>
+    private async Task LoadGlanceAsync()
+    {
+        try
+        {
+            var (pending, sysVol) = DemoData.Active
+                ? (false, (VolumeInfo?)new VolumeInfo { Drive = @"C:\", Label = "Local Disk", FileSystem = "NTFS", TotalBytes = 1_000_000_000_000, FreeBytes = 412_000_000_000 })
+                : await Task.Run(() =>
+                {
+                    bool p = PendingReboot.Check().Pending;
+                    string sysDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\";
+                    var v = StorageInfo.Volumes().FirstOrDefault(x => x.Drive.Equals(sysDrive, StringComparison.OrdinalIgnoreCase));
+                    return (p, v);
+                });
+            var parts = new List<string> { $"Up {Fmt.Duration(TimeSpan.FromMilliseconds(Environment.TickCount64))}" };
+            if (sysVol is { } vol)
+                parts.Add($"{vol.Drive.TrimEnd('\\')} {Fmt.Bytes(vol.FreeBytes)} free of {Fmt.Bytes(vol.TotalBytes)}"
+                          + (vol.UsedPercent >= 90 ? " (nearly full, see Cleanup)" : ""));
+            if (pending) parts.Add("a restart is pending (see Reliability)");
+            Glance.Text = string.Join("  ·  ", parts);
+        }
+        catch (Exception ex) { App.Log("Home.Glance", ex); }
+    }
+
+    // ---------------------------------------------------------------- welcome
+
+    private void Welcome_Close(InfoBar sender, object args)
+    {
+        AppSettings.Current.WelcomeDone = true;
+        AppSettings.Current.Save();
+    }
+
+    private void WelcomeHealth_Click(object sender, RoutedEventArgs e)
+    {
+        WelcomeBar.IsOpen = false;
+        Welcome_Close(WelcomeBar, e);
+        App.Window?.Navigate("health");
+    }
+
+    // ---------------------------------------------------------------- customizable cards
+
+    private static readonly (string Key, string Label)[] CardKeys =
+    [
+        ("pinned", "Pinned"), ("actions", "Quick actions"), ("cpu", "CPU"),
+        ("tiles", "Memory and GPU"), ("bottom", "Top processes and recommendations"),
+    ];
+
+    private FrameworkElement CardFor(string key) => key switch
+    {
+        "pinned" => PinnedCard,
+        "actions" => ActionsCard,
+        "cpu" => CpuCard,
+        "tiles" => TileGrid,
+        _ => BottomGrid,
+    };
+
+    private void BuildCustomize()
+    {
+        foreach (var (key, label) in CardKeys)
+        {
+            var box = new CheckBox { Content = label, IsChecked = !AppSettings.Current.HiddenHomeCards.Contains(key), MinWidth = 0 };
+            box.Click += (_, _) =>
+            {
+                var hidden = AppSettings.Current.HiddenHomeCards;
+                hidden.Remove(key);
+                if (box.IsChecked != true) hidden.Add(key);
+                AppSettings.Current.Save();
+                ApplyCardVisibility();
+            };
+            CustomizePanel.Children.Add(box);
+        }
+    }
+
+    private void ApplyCardVisibility()
+    {
+        var hidden = AppSettings.Current.HiddenHomeCards;
+        foreach (var (key, _) in CardKeys)
+        {
+            bool show = !hidden.Contains(key);
+            if (key == "pinned") show = show && RenderPinned() > 0;
+            CardFor(key).Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>Buttons for the palette commands the user pinned. Returns how many.</summary>
+    private int RenderPinned()
+    {
+        PinnedPanel.Children.Clear();
+        if (App.Window is not { } w) return 0;
+        foreach (var c in w.PinnedCommands())
+        {
+            string text = c.Title.StartsWith("Go to ", StringComparison.Ordinal) ? c.Title[6..] : c.Title;
+            var btn = new Button { Content = text, Tag = c.Key };
+            btn.Click += async (_, _) =>
+            {
+                btn.IsEnabled = false;
+                try { await w.RunCommand(c.Key); }
+                finally { btn.IsEnabled = true; }
+            };
+            var unpin = new MenuFlyoutItem { Text = "Unpin", Icon = new FontIcon { Glyph = "\uE77A" } };
+            unpin.Click += (_, _) => w.TogglePin(c.Key);
+            btn.ContextFlyout = new MenuFlyout { Items = { unpin } };
+            PinnedPanel.Children.Add(btn);
+        }
+        return PinnedPanel.Children.Count;
+    }
+
+    private void Pins_Changed(object? sender, EventArgs e) => ApplyCardVisibility();
 
     private void BuildQuickActions()
     {
@@ -98,34 +221,49 @@ public sealed partial class HomePage : Page
         var btn = new Button { Content = label };
         btn.Click += async (_, _) =>
         {
-            if (confirm is not null)
-            {
-                var ok = await new ContentDialog
-                {
-                    Title = label, Content = confirm,
-                    PrimaryButtonText = "Continue", CloseButtonText = "Cancel",
-                    DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
-                }.ShowAsync();
-                if (ok != ContentDialogResult.Primary) return;
-            }
-
+            // Disabled before the confirmation, so a double-click cannot open two dialogs or run
+            // the action twice.
             btn.IsEnabled = false;
-            var result = await Task.Run(run);
-            btn.IsEnabled = true;
-            if (!result.Success)
-                await new ContentDialog
+            try
+            {
+                if (confirm is not null)
                 {
-                    Title = $"{label} failed", Content = result.Message ?? "Unknown error.",
-                    CloseButtonText = "Close", XamlRoot = XamlRoot,
-                }.ShowAsync();
+                    var ok = await Dialogs.ShowAsync(new ContentDialog
+                    {
+                        Title = label, Content = confirm,
+                        PrimaryButtonText = "Continue", CloseButtonText = "Cancel",
+                        DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
+                    });
+                    if (ok != ContentDialogResult.Primary) return;
+                }
+
+                var result = await Task.Run(run);
+                if (!result.Success)
+                    await Dialogs.ShowAsync(new ContentDialog
+                    {
+                        Title = $"{label} failed", Content = result.Message ?? "Unknown error.",
+                        CloseButtonText = "Close", XamlRoot = XamlRoot,
+                    });
+            }
+            finally { btn.IsEnabled = true; }
         };
         QuickActions.Children.Add(btn);
     }
 
     private void OpenTweaks_Click(object sender, RoutedEventArgs e) => App.Window?.Navigate("tweaks");
 
-    protected override void OnNavigatedTo(NavigationEventArgs e) => _subscription = TelemetryHub.Instance.Subscribe(OnTick);
-    protected override void OnNavigatedFrom(NavigationEventArgs e) => _subscription?.Dispose();
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        _subscription = TelemetryHub.Instance.Subscribe(OnTick);
+        if (App.Window is { } w) w.PinsChanged += Pins_Changed;
+        ApplyCardVisibility();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        _subscription?.Dispose();
+        if (App.Window is { } w) w.PinsChanged -= Pins_Changed;
+    }
 
     private void OnTick(object? sender, EventArgs e)
     {

@@ -72,8 +72,19 @@ public sealed class RingGauge : Grid
         get => _pct;
         set
         {
-            _pct = Math.Clamp(value, 0, 100);
-            if (!IsLoaded) { _display = _pct; Render(); return; }
+            double next = Math.Clamp(value, 0, 100);
+            if (next == _pct && IsLoaded) return;
+            _pct = next;
+            // The sweep is a dependent animation: every frame rebuilds the arc on the UI thread and
+            // re-renders the window. At a 0.5 s sampling rate that kept PowerX drawing at 60 fps
+            // most of the time while idle. Small moves (idle noise) now snap; only a visible jump
+            // animates, and never when Windows' "Animation effects" setting is off.
+            if (!IsLoaded || Math.Abs(_pct - _display) < 3 || !Design.AnimationsEnabled)
+            {
+                _display = _pct;
+                Render();
+                return;
+            }
             var anim = new DoubleAnimation
             {
                 To = _pct,

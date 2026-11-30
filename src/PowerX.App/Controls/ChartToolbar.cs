@@ -1,0 +1,106 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using PowerX.App.Services;
+using PowerX.Core.Telemetry;
+
+namespace PowerX.App.Controls;
+
+/// <summary>
+/// The strip under a history chart: the session's minimum, average and peak on the left, and the
+/// time range the chart shows (recent samples or the last hour) on the right. The range is one
+/// app-wide preference, so every chart switches together and the choice survives a restart.
+/// </summary>
+public sealed class ChartToolbar : Grid
+{
+    private readonly TextBlock _stats = new()
+    {
+        FontSize = 12,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+    private readonly ToggleButton _recent = new() { Padding = new Thickness(10, 3, 10, 4), FontSize = 12, MinWidth = 0 };
+    private readonly ToggleButton _hour = new() { Content = "1 hour", Padding = new Thickness(10, 3, 10, 4), FontSize = 12, MinWidth = 0 };
+    private readonly HyperlinkButton _reset = new() { Content = "Reset", Padding = new Thickness(6, 2, 6, 3), FontSize = 12 };
+
+    /// <summary>Raised when the range changes, here or on another page's toolbar.</summary>
+    public event EventHandler? RangeChanged;
+
+    private static event EventHandler? AnyRangeChanged;
+
+    public ChartToolbar()
+    {
+        ColumnSpacing = 8;
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        _stats.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        Children.Add(_stats);
+
+        ToolTipService.SetToolTip(_reset, "Start the session minimum, average and peak over from now");
+        _reset.Click += (_, _) => TelemetryHub.Instance.ResetSession();
+        SetColumn(_reset, 1);
+        Children.Add(_reset);
+
+        var seg = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        seg.Children.Add(_recent);
+        seg.Children.Add(_hour);
+        SetColumn(seg, 2);
+        Children.Add(seg);
+
+        _recent.Click += (_, _) => SetRange(hour: false);
+        _hour.Click += (_, _) => SetRange(hour: true);
+        ToolTipService.SetToolTip(_hour, "Ten-second averages over the last hour");
+
+        Loaded += (_, _) => { AnyRangeChanged += OnAnyRangeChanged; Sync(); };
+        Unloaded += (_, _) => AnyRangeChanged -= OnAnyRangeChanged;
+    }
+
+    /// <summary>True when the chart should draw the hour-long history.</summary>
+    public static bool ShowHour => AppSettings.Current.ChartRange == "hour";
+
+    /// <summary>Text for the recent range, which depends on the sampling interval
+    /// (300 samples at 2 s is 10 minutes).</summary>
+    public static string RecentLabel()
+    {
+        double minutes = TelemetryHub.HistoryCapacity * TelemetryHub.Instance.Interval.TotalSeconds / 60;
+        return minutes >= 1 ? $"{minutes:0.#} min" : $"{minutes * 60:0} s";
+    }
+
+    private static void SetRange(bool hour)
+    {
+        var s = AppSettings.Current;
+        string v = hour ? "hour" : "recent";
+        if (s.ChartRange != v) { s.ChartRange = v; s.Save(); }
+        AnyRangeChanged?.Invoke(null, EventArgs.Empty);
+    }
+
+    private void OnAnyRangeChanged(object? sender, EventArgs e)
+    {
+        Sync();
+        RangeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Sync()
+    {
+        _recent.Content = RecentLabel();
+        _recent.IsChecked = !ShowHour;
+        _hour.IsChecked = ShowHour;
+    }
+
+    /// <summary>Show the session statistics, each value formatted by <paramref name="fmt"/>.</summary>
+    public void SetStats(SessionStats s, Func<double, string> fmt)
+    {
+        _stats.Text = s.Count == 0
+            ? "Session statistics start with the first sample"
+            : $"Since {s.Since:HH:mm}   min {fmt(s.Min)}  ·  avg {fmt(s.Mean)}  ·  peak {fmt(s.Max)}";
+    }
+
+    /// <summary>Show a custom statistics line (for charts with two series, like Network).</summary>
+    public void SetStatsText(string text) => _stats.Text = text;
+
+    /// <summary>The data for a chart: the recent ring or the hour buckets, per the range.</summary>
+    public static (double[] Data, int Slots) Series(MetricRing recent, BucketedRing hour) =>
+        ShowHour ? (hour.ToArray(), hour.Capacity) : (recent.ToArray(), recent.Capacity);
+}

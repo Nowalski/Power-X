@@ -5,7 +5,9 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <RootNamespace>PowerX.Benchmarks</RootNamespace>
     <Optimize>true</Optimize>
-    <!-- not part of PowerX.sln; run with: dotnet run -c Release --project bench/PowerX.Benchmarks -->
+    <!-- Not part of PowerX.sln. Run with: dotnet run -c Release (double-dash)project bench/PowerX.Benchmarks
+         and add (double-dash) (double-dash)cpu-cost for the per-sample CPU cost table. XML comments
+         cannot contain two hyphens in a row, which is why they are spelled out. -->
   </PropertyGroup>
 
   <ItemGroup>

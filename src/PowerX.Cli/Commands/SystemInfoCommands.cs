@@ -20,6 +20,20 @@ internal static class RebootCommand
     }
 }
 
+internal static class ReliabilityCommand
+{
+    public static int Run(string[] args)
+    {
+        int days = 30;
+        int i = Array.IndexOf(args, "--days");
+        if (i >= 0 && i + 1 < args.Length && int.TryParse(args[i + 1], out int d)) days = Math.Clamp(d, 1, 365);
+        var summary = ReliabilityHistory.Collect(days);
+        // Plain text, not markup: the report is meant to be copied into a support chat as it is.
+        Console.WriteLine(ReliabilityHistory.FormatReport(summary));
+        return 0;
+    }
+}
+
 internal static class BatteryCommand
 {
     public static int Run(string[] args)
@@ -85,6 +99,18 @@ internal static class StorageCommand
         }
 
         AnsiConsole.MarkupLineInterpolated($"[grey]Sizing[/] {path} [grey]...[/]");
+        if (args.Contains("--files"))
+        {
+            var largest = new LargestFiles(50);
+            FolderSizer.ScanAsync(path, null, null, default, largest).GetAwaiter().GetResult();
+            var files = new Table().Border(TableBorder.Rounded);
+            files.AddColumn("Size");
+            files.AddColumn("File");
+            foreach (var f in largest.Snapshot())
+                files.AddRow(Markup.Escape(Bytes(f.SizeBytes)), Markup.Escape(Path.GetRelativePath(path, f.Path)));
+            AnsiConsole.Write(files);
+            return 0;
+        }
         var entries = FolderSizer.ScanAsync(path).GetAwaiter().GetResult();
         long total = entries.Sum(e => e.SizeBytes);
 

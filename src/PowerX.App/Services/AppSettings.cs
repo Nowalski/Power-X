@@ -34,6 +34,16 @@ public sealed class AppSettings
     public DateTimeOffset LastUpdateFailure { get; set; } = DateTimeOffset.MinValue;
     public string LastUpdateError { get; set; } = "";
     public string DismissedUpdateVersion { get; set; } = "";
+    /// <summary>What the history charts show: "recent" (the last HistoryCapacity samples) or "hour".</summary>
+    public string ChartRange { get; set; } = "recent";
+    /// <summary>Command palette entries the user pinned, by title, in pin order.</summary>
+    public List<string> PinnedCommands { get; set; } = [];
+    /// <summary>Command palette entries run most recently, newest first, by title.</summary>
+    public List<string> RecentCommands { get; set; } = [];
+    /// <summary>Home page cards the user switched off (by key: actions, cpu, tiles, top, recs, pinned).</summary>
+    public List<string> HiddenHomeCards { get; set; } = [];
+    /// <summary>True once the first-run welcome has been shown or dismissed.</summary>
+    public bool WelcomeDone { get; set; }
 
     // Main window placement in physical pixels (AppWindow coordinates), as it was when PowerX
     // last closed. Width 0 = never saved. X/Y/Width/Height are the restored (not maximized)
@@ -68,7 +78,17 @@ public sealed class AppSettings
     {
         try
         {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
+            // Written elevated into a folder the user owns: only after checking it is still a
+            // real folder at the expected place, not a junction planted to redirect the write.
+            // Reading (Load) needs no such check.
+            string? dir = PowerX.Core.Diagnostics.DataFolder.Writable();
+            if (dir is null || !System.IO.Path.GetFullPath(dir).Equals(
+                    System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path)), StringComparison.OrdinalIgnoreCase))
+            {
+                PowerX.App.App.Log("Settings", new IOException(
+                    $"Settings were not saved: {System.IO.Path.GetDirectoryName(Path)} failed its safety check (a link, or outside your profile)."));
+                return;
+            }
             string json = JsonSerializer.Serialize(this, JsonOpts);
             lock (SaveGate)
             {
@@ -81,7 +101,7 @@ public sealed class AppSettings
             }
             Current = this;
         }
-        catch (Exception) { /* best effort */ }
+        catch (Exception ex) { PowerX.App.App.Log("Settings", ex); }
     }
 
     public static string LogFolder => System.IO.Path.Combine(

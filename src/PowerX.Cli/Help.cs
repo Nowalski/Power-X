@@ -32,14 +32,15 @@ internal static class Help
         Row("powerx report", "Write a system report for support  [--out PATH] [--no-redact] [--print]");
         Row("powerx changes", "What changed since the last snapshot  [--snapshot to take one now]");
         Row("powerx reboot", "Whether a restart is pending, and why");
+        Row("powerx reliability", "Restarts, crashes, failed updates and the stability index  [--days N]");
         Row("powerx battery", "Battery wear, cycle count and runtime");
         Row("powerx temps", "Every temperature reading Windows exposes (ACPI thermal zones, disk sensors)");
-        Row("powerx storage <path>", "Size the folders under a path, largest first");
+        Row("powerx storage <path>", "Size the folders under a path, largest first  [--files for the 50 largest files]");
         Row("powerx drivers", "Driver inventory with an age flag  [--old]");
         Row("powerx tasks", "Scheduled tasks with a curated stance  [--telemetry] [--reviewed]");
         Row("powerx firewall", "Firewall status and broad inbound rules  [--all]");
         Row("powerx events", "Recent event-log errors, grouped and explained  [--24h] [--30d] [--warnings]");
-        Row("powerx config export|import", "Save or apply a shareable tweak setup  (import --apply)");
+        Row("powerx config export|import", "Save or apply a shareable tweak setup  (import --apply [--include-security-tradeoffs])");
         Row("powerx doctor", "Scan the PC and list what is worth doing, most impactful first  [--deep]");
         Row("powerx update", "Check the public repo for a newer version");
         Row("powerx history", "Change history timeline  [--revertable]");

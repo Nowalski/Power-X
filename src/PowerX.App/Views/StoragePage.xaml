@@ -28,13 +28,16 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <ComboBox x:Name="RootBox" Grid.Column="0" MinWidth="120" SelectionChanged="Root_Changed" />
             <Button x:Name="UpButton" Grid.Column="1" Content="Up" Click="Up_Click" IsEnabled="False" />
             <TextBlock x:Name="PathText" Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        Style="{StaticResource MonoStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <Button x:Name="ScanButton" Grid.Column="3" Content="Scan" Style="{StaticResource AccentButtonStyle}" Click="Scan_Click" />
-            <Button x:Name="StopButton" Grid.Column="4" Content="Stop" Click="Stop_Click" IsEnabled="False" />
+            <ToggleButton x:Name="LargestToggle" Grid.Column="3" Content="Largest files" Click="Largest_Click"
+                          ToolTipService.ToolTip="Show the 50 biggest files anywhere under this folder instead of its folders" />
+            <Button x:Name="ScanButton" Grid.Column="4" Content="Scan" Style="{StaticResource AccentButtonStyle}" Click="Scan_Click" />
+            <Button x:Name="StopButton" Grid.Column="5" Content="Stop" Click="Stop_Click" IsEnabled="False" />
         </Grid>
 
         <ProgressBar Grid.Row="2" x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed" />

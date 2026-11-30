@@ -46,15 +46,10 @@ public sealed class LoadBar : Grid
     private void Render()
     {
         double target = Math.Clamp(Value, 0, 100) / 100.0;
-        _fill.Fill = new SolidColorBrush(Value switch
-        {
-            >= 90 => Color.FromArgb(0xFF, 0xE0, 0x4F, 0x4F),
-            >= 70 => Color.FromArgb(0xFF, 0xE0, 0x8A, 0x3A),
-            >= 40 => Color.FromArgb(0xFF, 0xD9, 0xC0, 0x40),
-            _ => Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5),
-        });
+        var brush = PowerX.App.Design.LoadBrush(Value);
+        if (!ReferenceEquals(_fill.Fill, brush)) _fill.Fill = brush;
 
-        if (!Animated || !IsLoaded)
+        if (!Animated || !IsLoaded || !PowerX.App.Design.AnimationsEnabled)
         {
             _scale.ScaleX = target;
             return;

@@ -41,8 +41,10 @@ Resource cells get a background wash whose alpha rises with intensity; the numer
 
 ## Charts
 - Y axis: fixed 0 to 100 for percentages, auto-scaled for bytes and rates with the unit in the axis label.
-- History windows: 30 s, 60 s, 5 min, longer where the ring buffer allows. Older data is discarded.
-- Sampling once a second; the render interpolates to 60 fps. Both back off when the window is hidden.
+- History windows: the recent view holds the last 300 samples (10 min at the default 2 s sampling, shown on the toggle as "10 min"), and "1 hour" shows 10-second averages from TelemetryHub's BucketedRings. The choice is one app-wide setting (ChartRange) behind ChartToolbar, so every chart switches together. Older data is discarded.
+- Under every big history chart, ChartToolbar: the session's min / average / peak (from SessionStats, with a Reset link) on the left and the range toggle on the right. A chart that has not filled up yet is drawn against its right edge (AreaChart.Slots) so the time axis means the same thing from the first minute.
+- Values update in place. Gauges snap for moves under 3 points and only animate a visible jump, and never when Windows' "Animation effects" is off (Design.AnimationsEnabled): a dependent animation redraws the window every frame. Lists that refresh update their rows through ListSync (equal rows are left alone) instead of replacing ItemsSource, and long lists inside a scroller use ItemsRepeater so only visible rows exist.
+- Sampling follows Settings (2 s by default). While the window is minimised or hidden the hub keeps sampling (more slowly with background throttling on) so history stays complete, but it does not raise Updated, so no page redraws for nobody.
 - Sparklines in tables share the row's heat hue. No axis, no labels, hover for the value.
 
 ## States

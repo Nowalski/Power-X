@@ -10,7 +10,18 @@ using QuickActionsCore = PowerX.Core.Diagnostics.QuickActions;
 
 namespace PowerX.App;
 
-public sealed record PaletteCommand(string Title, string Category, Func<Task> Run);
+/// <summary>One entry in the command palette. <paramref name="Key"/> is stable across sessions
+/// (a tweak's title flips between Apply and Revert, its key does not), so pins and recents are
+/// stored by key.</summary>
+public sealed record PaletteCommand(string Key, string Title, string Category, Func<Task> Run, string Keywords = "")
+{
+    public bool Pinned => AppSettings.Current.PinnedCommands.Contains(Key);
+    public string PinGlyph => Pinned ? "" : "";   // filled / outline star
+    public string PinTip => Pinned ? "Unpin" : "Pin to the top of this list and to Home";
+    /// <summary>The group label shown on the right: Pinned / Recent win over the category.</summary>
+    public string Badge { get; init; } = "";
+    public string Shown => Badge.Length > 0 ? Badge : Category;
+}
 
 public sealed partial class MainWindow
 {
@@ -18,37 +29,63 @@ public sealed partial class MainWindow
 
     private List<PaletteCommand> Commands => _commands ??= BuildCommands();
 
+    /// <summary>Every page, as (title, tag, extra search words). Also used for the Home page's pins.</summary>
+    internal static readonly (string Title, string Tag, string Keywords)[] Pages =
+    [
+        ("Home", "home", "overview dashboard"), ("Health check", "health", "scan problems"),
+        ("Processes", "processes", "task manager kill end"), ("CPU", "cpu", "processor cores"),
+        ("Memory", "memory", "ram"), ("GPU", "gpu", "graphics video vram"),
+        ("Temperatures", "temps", "thermal heat"), ("Network", "network", "ping dns connections adapters"),
+        ("Reliability", "reliability", "stability uptime restarts shutdowns updates reliability monitor"),
+        ("Crash insights", "crashes", "bsod blue screen dump"), ("Event log", "events", "errors warnings"),
+        ("Drivers", "drivers", "devices"), ("What changed", "changes", "snapshot diff"),
+        ("Startup", "startup", "boot autostart"), ("Scheduled tasks", "tasks", "task scheduler"),
+        ("Services", "services", "service"), ("Tweaks", "tweaks", "optimize privacy"),
+        ("Debloat", "debloat", "remove apps"), ("Change history", "history", "undo revert log"),
+        ("Programs", "programs", "uninstall installed apps"), ("Firewall", "firewall", "rules ports"),
+        ("Security", "security", "defender antivirus"), ("Tools", "tools", "power plan windows update restore point battery"),
+        ("Cleanup", "cleanup", "disk temp cache free space winsxs junk"), ("Storage explorer", "storage", "disk space large files"),
+        ("Repair", "repair", "sfc dism chkdsk fix memory test"), ("Settings", "settings", "preferences theme"),
+    ];
+
     private List<PaletteCommand> BuildCommands()
     {
         var list = new List<PaletteCommand>();
 
-        void Nav(string title, string tag) => list.Add(new($"Go to {title}", "Page", () => { Navigate(tag); return Task.CompletedTask; }));
-        Nav("Home", "home"); Nav("Health check", "health"); Nav("Processes", "processes"); Nav("CPU", "cpu"); Nav("Memory", "memory");
-        Nav("GPU", "gpu"); Nav("Temperatures", "temps"); Nav("Network", "network"); Nav("Firewall", "firewall");
-        Nav("Programs", "programs"); Nav("Startup", "startup"); Nav("Scheduled tasks", "tasks");
-        Nav("Services", "services"); Nav("Drivers", "drivers");
-        Nav("Tweaks", "tweaks"); Nav("Debloat", "debloat"); Nav("Repair", "repair"); Nav("Tools", "tools");
-        Nav("Storage explorer", "storage"); Nav("What changed", "changes"); Nav("Event log", "events");
-        Nav("Crash insights", "crashes"); Nav("Change history", "history"); Nav("Security", "security");
-        Nav("Settings", "settings");
+        foreach (var (title, tag, keywords) in Pages)
+            list.Add(new("nav:" + tag, $"Go to {title}", "Page", () => { Navigate(tag); return Task.CompletedTask; }, keywords));
 
-        void Act(string title, Func<PowerX.Core.Processes.ActionResult> run) =>
-            list.Add(new(title, "Action", async () =>
+        void Act(string key, string title, Func<PowerX.Core.Processes.ActionResult> run, string keywords = "") =>
+            list.Add(new("act:" + key, title, "Action", async () =>
             {
                 var r = await Task.Run(run);
                 if (!r.Success) await Toast($"{title} failed", r.Message);
-            }));
+            }, keywords));
 
-        Act("Restart Explorer", QuickActionsCore.RestartExplorer);
-        Act("Flush DNS cache", QuickActionsCore.FlushDns);
-        Act("Empty Recycle Bin", QuickActionsCore.EmptyRecycleBin);
-        list.Add(new("Open Windows Update", "Action", () => { QuickActionsCore.OpenSettings("ms-settings:windowsupdate"); return Task.CompletedTask; }));
-        list.Add(new("Open Startup apps settings", "Action", () => { QuickActionsCore.OpenSettings("ms-settings:startupapps"); return Task.CompletedTask; }));
-        list.Add(new("Copy system info", "Action", async () =>
+        Act("explorer", "Restart Explorer", QuickActionsCore.RestartExplorer, "taskbar frozen");
+        Act("dns", "Flush DNS cache", QuickActionsCore.FlushDns, "network");
+        list.Add(new("act:recycle", "Empty Recycle Bin", "Action", async () =>
+        {
+            if (!await Confirm("Empty Recycle Bin?", "Everything in the Recycle Bin is deleted permanently.", "Empty")) return;
+            var r = await Task.Run(QuickActionsCore.EmptyRecycleBin);
+            if (!r.Success) await Toast("Empty Recycle Bin failed", r.Message);
+        }, "trash delete"));
+        void Settings(string key, string title, string uri, string keywords = "") =>
+            list.Add(new("set:" + key, title, "Windows settings", () => { QuickActionsCore.OpenSettings(uri); return Task.CompletedTask; }, keywords));
+        Settings("wu", "Open Windows Update", "ms-settings:windowsupdate", "patch");
+        Settings("startup", "Open Startup apps settings", "ms-settings:startupapps", "boot");
+        Settings("apps", "Open Installed apps", "ms-settings:appsfeatures", "uninstall programs");
+        Settings("power", "Open Power & battery settings", "ms-settings:powersleep", "sleep energy");
+        Settings("storage", "Open Storage settings", "ms-settings:storagesense", "disk space storage sense");
+        Settings("display", "Open Display settings", "ms-settings:display", "monitor resolution scale");
+        Settings("sound", "Open Sound settings", "ms-settings:sound", "audio");
+        Settings("defender", "Open Windows Security", "windowsdefender:", "antivirus");
+        list.Add(new("act:sysinfo", "Copy system info", "Action", async () =>
         {
             if (!Services.Clip.SetText(Views.HomePage.SystemInfoText()))
                 await Toast("Copy system info failed", "Another app is holding the clipboard. Try again.");
-        }));
+        }, "specs clipboard"));
+        list.Add(new("act:updates", "Check for PowerX updates", "Action", () => CheckForUpdatesAsync(silent: false), "version"));
 
         // toggle recommended tweaks straight from the palette
         var engine = new TweakEngine(TweakCatalog.Default);
@@ -56,17 +93,38 @@ public sealed partial class MainWindow
         {
             var def = s.Definition;
             bool on = s.State == TweakState.Applied;
-            list.Add(new($"{(on ? "Revert" : "Apply")} tweak: {def.Name}", "Tweak", async () =>
+            list.Add(new("tweak:" + def.Id, $"{(on ? "Revert" : "Apply")} tweak: {def.Name}", "Tweak", async () =>
             {
-                var rec = await Task.Run(() => new TweakEngine(TweakCatalog.Default)
-                    .Execute(def.Id, on ? ChangeAction.Revert : ChangeAction.Apply));
-                if (!rec.Success) await Toast("Tweak failed", rec.Message);
+                // One tweak change at a time across the app (a profile may be applying on Tweaks).
+                if (!TweakSession.TryBegin($"{(on ? "Reverting" : "Applying")} {def.Name}"))
+                {
+                    await Toast("A tweak change is still running", "Wait for it to finish on the Tweaks page, then try again.");
+                    return;
+                }
+                try
+                {
+                    var rec = await Task.Run(() => new TweakEngine(TweakCatalog.Default)
+                        .Execute(def.Id, on ? ChangeAction.Revert : ChangeAction.Apply));
+                    if (!rec.Success) await Toast("Tweak failed", rec.Message);
+                }
+                finally { TweakSession.End(); }
                 _commands = null; // rebuild so the label flips
             }));
         }
 
         return list;
     }
+
+    /// <summary>The pinned commands, in pin order, for the Home page.</summary>
+    internal IReadOnlyList<PaletteCommand> PinnedCommands()
+    {
+        var byKey = Commands.ToDictionary(c => c.Key);
+        return AppSettings.Current.PinnedCommands.Where(byKey.ContainsKey).Select(k => byKey[k]).ToList();
+    }
+
+    /// <summary>Run a command by key (Home's pinned buttons).</summary>
+    internal Task RunCommand(string key) =>
+        Commands.FirstOrDefault(c => c.Key == key) is { } c ? Execute(c) : Task.CompletedTask;
 
     private void Palette_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -75,6 +133,52 @@ public sealed partial class MainWindow
     }
 
     private void Palette_Click(object sender, RoutedEventArgs e) => TogglePalette();
+
+    /// <summary>Ctrl+F: put the cursor in the page's own search or filter box, the way Explorer
+    /// and Task Manager do. Pages name that box "Filter" (or "ConnFilter", "EnvFilter").</summary>
+    private void Find_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (PaletteOverlay.Visibility == Visibility.Visible) return;
+        if (ContentFrame.Content is not FrameworkElement page) return;
+        if (FindFilterBox(page) is { } box)
+        {
+            box.Focus(FocusState.Keyboard);
+            box.SelectAll();
+            args.Handled = true;
+        }
+    }
+
+    private static TextBox? FindFilterBox(DependencyObject root)
+    {
+        int n = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < n; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is TextBox { IsEnabled: true, Visibility: Visibility.Visible } tb &&
+                (tb.Name.EndsWith("Filter", StringComparison.Ordinal) || tb.Name == "Search"))
+                return tb;
+            if (FindFilterBox(child) is { } found) return found;
+        }
+        return null;
+    }
+
+    /// <summary>Ctrl+1 to Ctrl+6: the first page of each sidebar group.</summary>
+    private void Jump_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        string? tag = sender.Key switch
+        {
+            VirtualKey.Number1 => "home",
+            VirtualKey.Number2 => "processes",
+            VirtualKey.Number3 => "reliability",
+            VirtualKey.Number4 => "startup",
+            VirtualKey.Number5 => "programs",
+            VirtualKey.Number6 => "cleanup",
+            _ => null,
+        };
+        if (tag is null) return;
+        args.Handled = true;
+        Navigate(tag);
+    }
 
     private void PaletteEntry_GotFocus(object sender, RoutedEventArgs e)
     {
@@ -102,13 +206,32 @@ public sealed partial class MainWindow
     private void FilterPalette(string term)
     {
         term = term.Trim();
-        IEnumerable<PaletteCommand> src = Commands;
-        if (term.Length > 0)
-            src = Commands
-                .Where(c => c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
-                         || c.Category.Contains(term, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(c => c.Title.StartsWith(term, StringComparison.OrdinalIgnoreCase));
-        PaletteList.ItemsSource = src.Take(40).ToList();
+        var s = AppSettings.Current;
+        List<PaletteCommand> shown;
+        if (term.Length == 0)
+        {
+            // Empty box: pinned first, then recently used, then everything else in its usual order.
+            var byKey = Commands.ToDictionary(c => c.Key);
+            var pinned = s.PinnedCommands.Where(byKey.ContainsKey).Select(k => byKey[k] with { Badge = "Pinned" });
+            var recent = s.RecentCommands.Where(k => byKey.ContainsKey(k) && !s.PinnedCommands.Contains(k))
+                .Take(5).Select(k => byKey[k] with { Badge = "Recent" });
+            var head = pinned.Concat(recent).ToList();
+            var headKeys = head.Select(c => c.Key).ToHashSet();
+            shown = head.Concat(Commands.Where(c => !headKeys.Contains(c.Key))).Take(60).ToList();
+        }
+        else
+        {
+            shown = Commands
+                .Select(c => (c, score: PaletteMatch.Score(term, c.Title, c.Category + " " + c.Keywords)
+                                     + (c.Pinned ? 3 : 0) + (s.RecentCommands.Contains(c.Key) ? 2 : 0)))
+                .Where(x => x.score > 0)
+                .OrderByDescending(x => x.score)
+                .Take(40)
+                .Select(x => x.c)
+                .ToList();
+        }
+        PaletteList.ItemsSource = shown;
+        PaletteEmpty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (PaletteList.Items.Count > 0) PaletteList.SelectedIndex = 0;
     }
 
@@ -126,10 +249,12 @@ public sealed partial class MainWindow
                 break;
             case VirtualKey.Down:
                 PaletteList.SelectedIndex = Math.Min(PaletteList.SelectedIndex + 1, PaletteList.Items.Count - 1);
+                PaletteList.ScrollIntoView(PaletteList.SelectedItem);
                 e.Handled = true;
                 break;
             case VirtualKey.Up:
                 PaletteList.SelectedIndex = Math.Max(PaletteList.SelectedIndex - 1, 0);
+                PaletteList.ScrollIntoView(PaletteList.SelectedItem);
                 e.Handled = true;
                 break;
         }
@@ -140,15 +265,82 @@ public sealed partial class MainWindow
         if (e.ClickedItem is PaletteCommand c) _ = Execute(c);
     }
 
+    private void PalettePin_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string key }) return;
+        TogglePin(key);
+        FilterPalette(PaletteBox.Text);
+        PaletteBox.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>Pin or unpin a command (Home's pinned card listens through <see cref="PinsChanged"/>).</summary>
+    internal void TogglePin(string key)
+    {
+        var s = AppSettings.Current;
+        if (!s.PinnedCommands.Remove(key)) s.PinnedCommands.Add(key);
+        s.Save();
+        PinsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal event EventHandler? PinsChanged;
+
     private async Task Execute(PaletteCommand c)
     {
         PaletteOverlay.Visibility = Visibility.Collapsed;
+        var s = AppSettings.Current;
+        s.RecentCommands.Remove(c.Key);
+        s.RecentCommands.Insert(0, c.Key);
+        if (s.RecentCommands.Count > 12) s.RecentCommands.RemoveRange(12, s.RecentCommands.Count - 12);
+        s.Save();
         try { await c.Run(); }
         catch (Exception ex) { App.Log("Palette", ex); }
     }
 
-    private async Task Toast(string title, string? body) => await new ContentDialog
+    private async Task Toast(string title, string? body) => await Dialogs.ShowAsync(new ContentDialog
     {
         Title = title, Content = body ?? "", CloseButtonText = "OK", XamlRoot = Content.XamlRoot,
-    }.ShowAsync();
+    });
+
+    private async Task<bool> Confirm(string title, string body, string primary) =>
+        await Dialogs.ShowAsync(new ContentDialog
+        {
+            Title = title, Content = body, PrimaryButtonText = primary, CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close, XamlRoot = Content.XamlRoot,
+        }) == ContentDialogResult.Primary;
+}
+
+/// <summary>
+/// Palette matching: a forgiving score so "rel mon", "wupd" or "temps" find what you mean.
+/// Exact prefix beats word prefix beats substring beats letters-in-order; every word of the
+/// query must match the title or the keywords. 0 means no match.
+/// </summary>
+internal static class PaletteMatch
+{
+    public static int Score(string query, string title, string keywords)
+    {
+        int total = 0;
+        foreach (var word in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int s = ScoreWord(word, title);
+            if (s == 0) s = ScoreWord(word, keywords) > 0 ? 3 : 0;
+            if (s == 0) return 0;
+            total += s;
+        }
+        return total;
+    }
+
+    private static int ScoreWord(string w, string text)
+    {
+        if (text.Length == 0) return 0;
+        // "Go to " is the same on every page entry; match against what follows it.
+        string t = text.StartsWith("Go to ", StringComparison.Ordinal) ? text[6..] : text;
+        if (t.StartsWith(w, StringComparison.OrdinalIgnoreCase)) return 10;
+        if (t.Contains(" " + w, StringComparison.OrdinalIgnoreCase)) return 8;
+        if (t.Contains(w, StringComparison.OrdinalIgnoreCase)) return 6;
+        // letters in order ("wupd" -> "Windows Update")
+        int i = 0;
+        foreach (char ch in t)
+            if (i < w.Length && char.ToLowerInvariant(ch) == char.ToLowerInvariant(w[i])) i++;
+        return i == w.Length && w.Length >= 3 ? 2 : 0;
+    }
 }

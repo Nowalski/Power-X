@@ -24,7 +24,15 @@ public sealed partial class MemoryPage : Page
         foreach (var r in Rows) _breakdown.Add(new NameValueVm { Name = r });
         Breakdown.ItemsSource = _breakdown;
         PageLayout.LeftCap(this, Root, 1120);
+        Range.RangeChanged += (_, _) => DrawChart();
         _ = LoadHardwareAsync();
+    }
+
+    private void DrawChart()
+    {
+        var (data, slots) = Controls.ChartToolbar.Series(TelemetryHub.Instance.MemHistory, TelemetryHub.Instance.MemHour);
+        Spark.Slots = slots;
+        Spark.SetData(data, 100);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e) => _subscription = TelemetryHub.Instance.Subscribe(OnTick);
@@ -73,7 +81,8 @@ public sealed partial class MemoryPage : Page
         Gauge.Value = m.UsedPercent;
         Gauge.ValueText = $"{m.UsedPercent:0}%";
         Sub.Text = $"{Fmt.Bytes(m.InUsePhysical)}\nof {Fmt.Bytes(m.TotalPhysical)}";
-        Spark.SetData(TelemetryHub.Instance.MemHistory.ToArray(), 100);
+        DrawChart();
+        Range.SetStats(TelemetryHub.Instance.MemSession, v => $"{v:0}%");
 
         _breakdown[0].Value = Fmt.Bytes(m.InUsePhysical);
         _breakdown[1].Value = Fmt.Bytes(m.AvailablePhysical);

@@ -158,13 +158,7 @@ public sealed partial class SettingsPage : Page
         AppSettings.Current.Accent = hex;
         AppSettings.Current.Save();
         BuildAccentSwatches(hex);
-        await new ContentDialog
-        {
-            Title = "Accent colour saved",
-            Content = "Restart PowerX to apply the new accent everywhere.",
-            CloseButtonText = "OK",
-            XamlRoot = XamlRoot,
-        }.ShowAsync();
+        await Services.Dialogs.InfoAsync("Accent colour saved", "Restart PowerX to apply the new accent everywhere.", XamlRoot);
     }
 
     private static Windows.UI.Color Hex(string hex)
@@ -261,7 +255,7 @@ public sealed partial class SettingsPage : Page
 
         while (true)
         {
-            var result = await dialog.ShowAsync();
+            var result = await Services.Dialogs.ShowAsync(dialog);
             if (result == ContentDialogResult.Secondary)
             {
                 Services.Clip.SetText(md);
@@ -291,10 +285,7 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private async Task Info(string title, string body) => await new ContentDialog
-    {
-        Title = title, Content = body, CloseButtonText = "OK", XamlRoot = XamlRoot,
-    }.ShowAsync();
+    private Task Info(string title, string body) => Services.Dialogs.InfoAsync(title, body, XamlRoot);
 
     private void OpenLogs_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
@@ -308,37 +299,52 @@ public sealed partial class SettingsPage : Page
 
     private async void RestoreTweaks_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
-        var engine = new TweakEngine(TweakCatalog.Default);
-        var applied = engine.GetAllStatus().Where(t => t.State == TweakState.Applied).Select(t => t.Definition.Id).ToList();
-        if (applied.Count == 0)
+        // The same one-at-a-time rule as the Tweaks page: a profile still applying there would
+        // otherwise race this restore over the same registry values. Taken before the question
+        // is asked, so a double click cannot run the restore twice either.
+        if (!Services.TweakSession.TryBegin("Restoring all PowerX tweaks…"))
         {
-            await new ContentDialog { Title = "Nothing to restore", Content = "No PowerX tweaks are currently applied.", CloseButtonText = "OK", XamlRoot = XamlRoot }.ShowAsync();
+            await Info("A tweak change is still running", "Wait for it to finish (see the Tweaks page), then try again.");
             return;
         }
-
-        var confirm = await new ContentDialog
+        var trigger = sender as Control;
+        if (trigger is not null) trigger.IsEnabled = false;
+        try
         {
-            Title = "Restore Windows defaults",
-            Content = $"Revert {applied.Count} applied tweak{Fmt.S(applied.Count)} back to the Windows default?",
-            PrimaryButtonText = "Restore", CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
-        }.ShowAsync();
-        if (confirm != ContentDialogResult.Primary) return;
+            var engine = new TweakEngine(TweakCatalog.Default);
+            var applied = engine.GetAllStatus().Where(t => t.State == TweakState.Applied).Select(t => t.Definition.Id).ToList();
+            if (applied.Count == 0)
+            {
+                await Info("Nothing to restore", "No PowerX tweaks are currently applied.");
+                return;
+            }
 
-        var result = await Task.Run(() => engine.ApplyMany(applied, ChangeAction.Revert));
-        string failureDetails = result.Failed > 0
-            ? "\n\n" + string.Join("\n", result.Records
-                .Where(r => !r.Success)
-                .Select(r => $"{r.TweakName}: {r.Message ?? "Unknown error."}"))
-            : "";
-        await new ContentDialog
+            if (!await Services.Dialogs.ConfirmAsync("Restore Windows defaults",
+                    $"Revert {applied.Count} applied tweak{Fmt.S(applied.Count)} back to the Windows default?",
+                    "Restore", destructive: true, XamlRoot)) return;
+
+            var result = await Task.Run(() => engine.ApplyMany(applied, ChangeAction.Revert));
+            string failureDetails = result.Failed > 0
+                ? "\n\n" + string.Join("\n", result.Records
+                    .Where(r => !r.Success)
+                    .Select(r => $"{r.TweakName}: {r.Message ?? "Unknown error."}"))
+                : "";
+            // No page XamlRoot: the user may be somewhere else by the time it finishes.
+            await Services.Dialogs.InfoAsync(result.Failed > 0 ? "Restore finished with failures" : "Restore complete",
+                $"{result.Succeeded} reverted, {result.AlreadyConfigured} already default, {result.Failed} failed."
+                + (result.Restart.Any ? "\n\nSome changes need Explorer or a sign-out to take effect." : "")
+                + failureDetails);
+        }
+        catch (Exception ex)
         {
-            Title = result.Failed > 0 ? "Restore finished with failures" : "Restore complete",
-            Content = $"{result.Succeeded} reverted, {result.AlreadyConfigured} already default, {result.Failed} failed."
-                      + (result.Restart.Any ? "\n\nSome changes need Explorer or a sign-out to take effect." : "")
-                      + failureDetails,
-            CloseButtonText = "OK", XamlRoot = XamlRoot,
-        }.ShowAsync();
+            App.Log("Settings.RestoreTweaks", ex);
+            await Info("Could not restore the tweaks", ex.Message);
+        }
+        finally
+        {
+            Services.TweakSession.End();
+            if (trigger is not null) trigger.IsEnabled = true;
+        }
     }
 
     // ---------------------------------------------------------------- share this setup
@@ -403,7 +409,9 @@ public sealed partial class SettingsPage : Page
                     body.Children.Add(new TextBlock { Text = "  " + it.Label, FontSize = 12, TextWrapping = TextWrapping.Wrap });
                 if (items.Count > 20) body.Children.Add(new TextBlock { Text = $"  and {items.Count - 20} more", FontSize = 12 });
             }
-            Section($"Apply {plan.TweaksToApply.Count} tweak{Fmt.S(plan.TweaksToApply.Count)}", plan.TweaksToApply);
+            int normal = plan.TweaksToApply.Count, risky = plan.RiskyTweaks.Count;
+            Section($"Apply {normal} tweak{Fmt.S(normal)}", plan.TweaksToApply);
+            Section($"Need a separate yes ({risky}): lower a security protection or hard to undo", plan.RiskyTweaks);
             Section($"Already applied ({plan.TweaksAlreadyApplied.Count})", plan.TweaksAlreadyApplied);
             Section($"Remove {plan.AppsToRemove.Count} app{Fmt.S(plan.AppsToRemove.Count)}, using the Debloat page", plan.AppsToRemove);
             foreach (var w in plan.Warnings)
@@ -414,15 +422,59 @@ public sealed partial class SettingsPage : Page
             {
                 Title = "Import setup",
                 Content = new ScrollViewer { Content = body, MaxHeight = 380 },
-                PrimaryButtonText = plan.TweaksToApply.Count > 0 ? $"Apply {plan.TweaksToApply.Count} tweak{Fmt.S(plan.TweaksToApply.Count)}" : "Close",
+                PrimaryButtonText = normal > 0 ? $"Apply {normal} tweak{Fmt.S(normal)}" : risky > 0 ? "Continue" : "Close",
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
             };
-            if (await dlg.ShowAsync() != ContentDialogResult.Primary || plan.TweaksToApply.Count == 0) return;
+            if (await dlg.ShowAsync() != ContentDialogResult.Primary || normal + risky == 0) return;
 
-            var result = await Task.Run(() => ConfigBundleService.ApplyTweaks(plan));
+            // A setup file can come from anyone, so the tweaks that switch off a protection (UAC,
+            // Defender, the firewall, SmartScreen...) or are hard to undo get their own dialog:
+            // listed by name, applied only when the box is ticked, and Cancel is the default.
+            bool includeRisky = false;
+            if (risky > 0)
+            {
+                var list = new StackPanel { Spacing = 6 };
+                list.Children.Add(new TextBlock
+                {
+                    TextWrapping = TextWrapping.Wrap,
+                    Text = $"This setup file also turns on {risky} tweak{Fmt.S(risky)} that lower{(risky == 1 ? "s" : "")} a Windows security protection or {(risky == 1 ? "is" : "are")} hard to undo. "
+                         + "They are skipped unless you tick the box below. Only apply them if you trust whoever made this file.",
+                });
+                foreach (var it in plan.RiskyTweaks)
+                {
+                    list.Children.Add(new TextBlock { Text = it.Label, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                    list.Children.Add(new TextBlock { Text = it.Detail, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+                }
+                var agree = new CheckBox { Content = $"Also apply {(risky == 1 ? "this tweak" : $"these {risky} tweaks")}" };
+                list.Children.Add(agree);
+
+                var riskDlg = new ContentDialog
+                {
+                    Title = "Lower Windows protections too?",
+                    Content = new ScrollViewer { Content = list, MaxHeight = 380 },
+                    PrimaryButtonText = $"Apply {risky} more",
+                    IsPrimaryButtonEnabled = false,
+                    CloseButtonText = normal > 0 ? "Skip them" : "Cancel",
+                    DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
+                };
+                agree.Checked += (_, _) => riskDlg.IsPrimaryButtonEnabled = true;
+                agree.Unchecked += (_, _) => riskDlg.IsPrimaryButtonEnabled = false;
+                includeRisky = await riskDlg.ShowAsync() == ContentDialogResult.Primary && agree.IsChecked == true;
+                if (!includeRisky && normal == 0) return;
+            }
+
+            if (!Services.TweakSession.TryBegin("Applying an imported setup…"))
+            {
+                await Info("A tweak change is still running", "Wait for it to finish, then import again.");
+                return;
+            }
+            PowerX.Core.Transactions.TransactionResult result;
+            try { result = await Task.Run(() => ConfigBundleService.ApplyTweaks(plan, includeRisky)); }
+            finally { Services.TweakSession.End(); }
             await Info("Import complete",
                 $"{result.Succeeded} applied, {result.AlreadyConfigured} already set, {result.Failed} failed."
+                + (risky > 0 && !includeRisky ? $"\n\n{risky} tweak{Fmt.S(risky)} that lower{(risky == 1 ? "s" : "")} a protection or {(risky == 1 ? "is" : "are")} hard to undo {(risky == 1 ? "was" : "were")} skipped." : "")
                 + (result.Restart.Any ? "\n\nSome changes need Explorer or a sign-out to take effect." : "")
                 + (plan.AppsToRemove.Count > 0 ? $"\n\n{plan.AppsToRemove.Count} app{Fmt.S(plan.AppsToRemove.Count)} can be removed on the Debloat page." : ""));
         }

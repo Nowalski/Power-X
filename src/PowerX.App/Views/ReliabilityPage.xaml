@@ -1,0 +1,173 @@
+<Page NavigationCacheMode="Enabled"
+    x:Class="PowerX.App.Views.ReliabilityPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ctl="using:PowerX.App.Controls"
+    xmlns:local="using:PowerX.App.Views">
+    <ScrollViewer Style="{StaticResource PageScrollStyle}">
+        <StackPanel x:Name="Root" Spacing="16" Padding="0,0,0,24">
+
+            <Grid Style="{StaticResource PageHeaderGridStyle}" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Reliability" Style="{StaticResource PageTitleStyle}" />
+                    <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                               Text="Restarts, crashes, failed updates and Windows' own stability score for the last 30 days." />
+                </StackPanel>
+                <ComboBox x:Name="DaysBox" Grid.Column="1" VerticalAlignment="Bottom" MinWidth="120"
+                          SelectionChanged="Days_Changed">
+                    <ComboBoxItem Content="Last 7 days" Tag="7" />
+                    <ComboBoxItem Content="Last 30 days" Tag="30" IsSelected="True" />
+                    <ComboBoxItem Content="Last 90 days" Tag="90" />
+                </ComboBox>
+                <Button x:Name="CopyButton" Grid.Column="2" VerticalAlignment="Bottom" Content="Copy report"
+                        Click="Copy_Click" IsEnabled="False"
+                        ToolTipService.ToolTip="Copy everything on this page as plain text, for a support chat or forum post" />
+                <Button x:Name="RefreshButton" Grid.Column="3" VerticalAlignment="Bottom" Content="Refresh" Click="Refresh_Click" />
+            </Grid>
+
+            <ProgressBar x:Name="Busy" IsIndeterminate="True" Visibility="Collapsed" />
+
+            <InfoBar x:Name="RebootBar" Severity="Warning" IsClosable="False" Title="A restart is pending" />
+
+            <!-- At-a-glance figures. WrapPanel so a narrow window stacks them instead of squeezing. -->
+            <ctl:WrapPanel x:Name="Tiles" HorizontalSpacing="12" VerticalSpacing="12" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="Stability index" Style="{StaticResource SectionHeaderStyle}" />
+                        <ctl:InfoButton Title="Stability index"
+                                        Body="Windows' Reliability Monitor scores every day from 1 (unstable) to 10 (stable). App crashes, Windows failures and failed updates pull it down; days without problems slowly bring it back up. It is a trend, not a grade: one bad day after a driver update matters less than a slide over weeks." />
+                    </StackPanel>
+                    <Border Style="{StaticResource CardDividerStyle}" />
+                    <ctl:AreaChart x:Name="StabilityChart" Height="90" MaxLabel="10" />
+                    <TextBlock x:Name="StabilityText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Grid x:Name="Lists" ColumnSpacing="16" RowSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="SecondCol" Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup>
+                        <VisualState>
+                            <VisualState.StateTriggers>
+                                <AdaptiveTrigger MinWindowWidth="0" />
+                            </VisualState.StateTriggers>
+                            <VisualState.Setters>
+                                <Setter Target="SecondCol.Width" Value="0" />
+                                <Setter Target="RecordsCard.(Grid.Row)" Value="1" />
+                                <Setter Target="RecordsCard.(Grid.Column)" Value="0" />
+                            </VisualState.Setters>
+                        </VisualState>
+                        <VisualState>
+                            <VisualState.StateTriggers>
+                                <AdaptiveTrigger MinWindowWidth="1240" />
+                            </VisualState.StateTriggers>
+                            <VisualState.Setters>
+                                <Setter Target="SecondCol.Width" Value="*" />
+                                <Setter Target="RecordsCard.(Grid.Row)" Value="0" />
+                                <Setter Target="RecordsCard.(Grid.Column)" Value="1" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+
+                <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                    <StackPanel Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Starts, shutdowns and restarts" Style="{StaticResource SectionHeaderStyle}" />
+                            <ctl:InfoButton Title="Reading this list"
+                                            Body="From the System event log. 'Unexpected shutdown' and 'Restarted without shutting down cleanly' mean Windows did not get to shut down: power loss, a hard freeze, a blue screen or holding the power button. A requested restart names the program that asked, which tells you whether it was you, Windows Update or an installer." />
+                        </StackPanel>
+                        <Border Style="{StaticResource CardDividerStyle}" />
+                        <TextBlock x:Name="PowerEmpty" Style="{StaticResource MutedStyle}" Visibility="Collapsed" TextWrapping="Wrap" />
+                        <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                            <ItemsRepeater x:Name="PowerList">
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="local:ReliabilityRowVm">
+                                        <Grid ColumnSpacing="12" Padding="0,5,12,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="Auto" MinWidth="112" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{x:Bind Dot}" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{StaticResource MonoStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Top" />
+                                            <TextBlock Grid.Column="2" Text="{x:Bind Title}" FontSize="13" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="RecordsCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="Reliability Monitor" Style="{StaticResource SectionHeaderStyle}" />
+                                <ctl:InfoButton Title="Reliability Monitor"
+                                                Body="The records Windows keeps for its Reliability Monitor (perfmon /rel): programs that crashed or stopped responding, Windows failures, and every app, driver and update install, successful or not. Open the full monitor for the technical details of a record." />
+                            </StackPanel>
+                            <ComboBox x:Name="KindBox" Grid.Column="1" MinWidth="140" SelectionChanged="Kind_Changed">
+                                <ComboBoxItem Content="Problems" Tag="problems" IsSelected="True" />
+                                <ComboBoxItem Content="Updates" Tag="updates" />
+                                <ComboBoxItem Content="Installs and drivers" Tag="installs" />
+                                <ComboBoxItem Content="Everything" Tag="all" />
+                            </ComboBox>
+                        </Grid>
+                        <Border Style="{StaticResource CardDividerStyle}" />
+                        <TextBlock x:Name="RecordsEmpty" Style="{StaticResource MutedStyle}" Visibility="Collapsed" TextWrapping="Wrap" />
+                        <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                            <ItemsRepeater x:Name="RecordList">
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="local:ReliabilityRowVm">
+                                        <Grid ColumnSpacing="12" Padding="0,5,12,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="Auto" MinWidth="112" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,5,0,0" Fill="{x:Bind Dot}" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{StaticResource MonoStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Top" />
+                                            <StackPanel Grid.Column="2" Spacing="1">
+                                                <TextBlock Text="{x:Bind Title}" FontSize="13" TextWrapping="Wrap" />
+                                                <TextBlock Text="{x:Bind Detail}" FontSize="12" TextWrapping="Wrap" MaxLines="2"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                        </ScrollViewer>
+                        <HyperlinkButton Content="Open Reliability Monitor" Padding="0,4,0,0" Click="OpenMonitor_Click" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <TextBlock x:Name="NotesText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

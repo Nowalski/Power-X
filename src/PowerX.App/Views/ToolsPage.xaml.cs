@@ -13,7 +13,6 @@ namespace PowerX.App.Views;
 
 public sealed partial class ToolsPage : Page
 {
-    private readonly List<(CleanupTarget target, CheckBox check, TextBlock size, PowerX.App.Controls.LoadBar bar, Windows.UI.Color color)> _cleanup = [];
 
     private List<EnvVar> _env = [];
     private string _envFilter = "";
@@ -38,7 +37,6 @@ public sealed partial class ToolsPage : Page
         // process spawn + WMI — off the UI thread so navigating to Tools stays snappy
         try { await RefreshPowerAsync(); } catch (Exception ex) { App.Log("Tools.Power", ex); }
         try { await BuildDisksAsync(); } catch (Exception ex) { App.Log("Tools.Disks", ex); }
-        try { await ScanCleanupAsync(); } catch (Exception ex) { App.Log("Tools.Cleanup", ex); }
         try { await RefreshBatteryAsync(); } catch (Exception ex) { App.Log("Tools.Battery", ex); }
     }
 
@@ -64,156 +62,15 @@ public sealed partial class ToolsPage : Page
             PrimaryButtonText = "Restart", CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
         };
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Dialogs.ShowAsync(confirm) != ContentDialogResult.Primary) return;
         try
         {
-            Process.Start(new ProcessStartInfo("shutdown.exe", "/r /t 5 /d p:0:0") { UseShellExecute = false, CreateNoWindow = true });
+            // By full path, so Windows never searches PowerX's folder or the current directory first.
+            Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/r /t 5 /d p:0:0")
+            { UseShellExecute = false, CreateNoWindow = true });
         }
         catch (Exception ex) { App.Log("Tools.Restart", ex); }
     }
-
-    // ---------------------------------------------------------------- component store
-    //
-    // The analysis and the cleanup run in ComponentStoreSession, which outlives this page: DISM
-    // takes minutes, and this page is rebuilt on every visit. The page shows the session's state
-    // while it is on screen and lets go of it when navigated away from.
-
-    private DispatcherQueueTimer? _winsxsTimer;
-
-    protected override void OnNavigatedTo(NavigationEventArgs e)
-    {
-        base.OnNavigatedTo(e);
-        ComponentStoreSession.Changed += WinSxs_Changed;
-        RenderWinSxs();
-    }
-
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
-    {
-        base.OnNavigatedFrom(e);
-        // Detach so the session neither updates nor keeps alive a page that is gone.
-        ComponentStoreSession.Changed -= WinSxs_Changed;
-        _winsxsTimer?.Stop();
-    }
-
-    private void WinSxs_Changed(object? sender, EventArgs e) => RenderWinSxs();
-
-    private void WinSxsAnalyze_Click(object sender, RoutedEventArgs e) => ComponentStoreSession.Analyze();
-
-    private void WinSxsClean_Click(object sender, RoutedEventArgs e) => ComponentStoreSession.StartCleanup();
-
-    private void WinSxsStop_Click(object sender, RoutedEventArgs e) => ComponentStoreSession.Stop();
-
-    /// <summary>Show the session's state: running (bar, percentage, elapsed time), the last
-    /// result and how long ago it was measured, and the cleanup's output.</summary>
-    private void RenderWinSxs()
-    {
-        bool analyzing = ComponentStoreSession.Analyzing, cleaning = ComponentStoreSession.Cleaning;
-        var result = ComponentStoreSession.LastResult;
-        var now = DateTimeOffset.Now;
-
-        if (analyzing)
-            SetText(WinSxsText, "Analyzing the component store. DISM usually needs one to several minutes, "
-                + "and it keeps going if you leave this page.");
-        else if (result is null)
-            SetText(WinSxsText, "Not analyzed yet.");
-        else
-            SetText(WinSxsText, Describe(result));
-
-        string status = "";
-        double? pct = null;
-        if (analyzing)
-        {
-            pct = ComponentStoreSession.Percent;
-            // DISM can work for a while before it draws its first progress bar, so until then
-            // the bar is indeterminate and the elapsed time is what shows it is alive.
-            status = (pct is { } p ? $"{p:0}% done, " : "Running, ")
-                + $"{Fmt.Clock(now - ComponentStoreSession.AnalysisStartedAt)} elapsed";
-        }
-        else if (cleaning)
-        {
-            pct = ComponentStoreSession.CleanupPercent;
-            status = "Cleaning up: " + (pct is { } p ? $"{p:0}% done, " : "running, ")
-                + $"{Fmt.Clock(now - ComponentStoreSession.CleanupStartedAt)} elapsed";
-        }
-        else if (ComponentStoreSession.AnalysisStopped)
-        {
-            status = "The analysis was stopped."
-                + (result is null ? "" : $" The figures above are from the one before, {Fmt.Ago(now - ComponentStoreSession.LastResultAt)}.");
-        }
-        else if (result is { Error: not null })
-        {
-            status = $"Last tried {Fmt.Ago(now - ComponentStoreSession.LastResultAt)}.";
-        }
-        else if (result is not null)
-        {
-            status = $"Analyzed {Fmt.Ago(now - ComponentStoreSession.LastResultAt)}"
-                + (ComponentStoreSession.CleanedSinceAnalysis ? ", before the last cleanup. Analyze again for current figures." : ".");
-        }
-
-        bool running = analyzing || cleaning;
-        WinSxsProgress.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-        WinSxsProgress.IsIndeterminate = running && pct is null;
-        if (pct is { } v) WinSxsProgress.Value = v;
-        SetText(WinSxsStatus, status);
-        WinSxsStatus.Visibility = status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        WinSxsRun.Visibility = running || status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        WinSxsAnalyzeButton.IsEnabled = !running;
-        WinSxsCleanButton.IsEnabled = !running && !ComponentStoreSession.CleanedSinceAnalysis
-            && result is { Error: null } r && (r.ReclaimablePackages > 0 || r.CleanupRecommended);
-        WinSxsStopButton.IsEnabled = running;
-
-        if (ComponentStoreSession.HasCleanupOutput)
-        {
-            WinSxsOut.Visibility = Visibility.Visible;
-            string text = ComponentStoreSession.CleanupOutput;
-            if (WinSxsOut.Text != text)
-            {
-                WinSxsOut.Text = text;
-                WinSxsOut.Select(text.Length, 0);
-            }
-        }
-        else WinSxsOut.Visibility = Visibility.Collapsed;
-
-        // Tick every second while something runs (elapsed time), otherwise now and then so that
-        // "analyzed N minutes ago" stays true while the page is open.
-        if (running || result is not null)
-        {
-            _winsxsTimer ??= CreateWinSxsTimer();
-            // Only when it differs: progress reports re-render often, and setting the interval
-            // restarts the countdown, so the elapsed time would never tick between them.
-            var interval = TimeSpan.FromSeconds(running ? 1 : 20);
-            if (_winsxsTimer.Interval != interval) _winsxsTimer.Interval = interval;
-            if (!_winsxsTimer.IsRunning) _winsxsTimer.Start();
-        }
-        else _winsxsTimer?.Stop();
-
-        static void SetText(TextBlock block, string text)
-        {
-            if (block.Text != text) block.Text = text;
-        }
-    }
-
-    private DispatcherQueueTimer CreateWinSxsTimer()
-    {
-        var timer = DispatcherQueue.CreateTimer();
-        timer.IsRepeating = true;
-        timer.Tick += (_, _) => RenderWinSxs();
-        return timer;
-    }
-
-    private static string Describe(ComponentStoreInfo info) =>
-        info.Error is not null
-            ? "Could not analyze the component store: " + info.Error
-            : $"Actual size on disk: {Fmt.Bytes((ulong)info.ActualSizeBytes)}   "
-              + $"(shared with Windows: {Fmt.Bytes((ulong)info.SharedWithWindowsBytes)}).\n"
-              + $"Reclaimable: backups and disabled features {Fmt.Bytes((ulong)info.BackupsAndDisabledBytes)}, "
-              + $"cache and temp {Fmt.Bytes((ulong)info.CacheAndTempBytes)}. "
-              + $"{info.ReclaimablePackages} superseded package{Fmt.S(info.ReclaimablePackages)}.\n"
-              + (info.CleanupRecommended
-                  ? "Windows recommends a component cleanup."
-                  : "Windows does not think a cleanup is needed right now.")
-              + (info.LastCleanup is { } d ? $"  Last cleanup {d.LocalDateTime:d}." : "");
 
     // ---------------------------------------------------------------- battery
 
@@ -250,11 +107,21 @@ public sealed partial class ToolsPage : Page
         if (button is not null) button.IsEnabled = false;
         try
         {
-            string outPath = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PowerX-battery-report.html");
+            // A fresh admin-only folder (the user can read it) rather than Documents: Documents
+            // can be redirected anywhere through HKCU User Shell Folders, and powercfg runs
+            // elevated here, so a fixed name there could be steered onto a system file.
+            string? reportDir = PowerX.Core.Diagnostics.DataFolder.NewReportFolder();
+            if (reportDir is null)
+            {
+                await Info("Could not create the battery report",
+                    $"PowerX could not prepare a protected folder for it under {PowerX.Core.Diagnostics.DataFolder.ReportsRoot}.");
+                return;
+            }
+            string outPath = System.IO.Path.Combine(reportDir, "PowerX-battery-report.html");
             var startedAtUtc = DateTime.UtcNow;
             int exitCode = -1;
-            using (var p = Process.Start(new ProcessStartInfo("powercfg.exe", $"/batteryreport /output \"{outPath}\"")
+            using (var p = Process.Start(new ProcessStartInfo(
+                System.IO.Path.Combine(Environment.SystemDirectory, "powercfg.exe"), $"/batteryreport /output \"{outPath}\"")
             { UseShellExecute = false, CreateNoWindow = true }))
             {
                 if (p is not null) { await p.WaitForExitAsync(); exitCode = p.ExitCode; }
@@ -309,32 +176,68 @@ public sealed partial class ToolsPage : Page
         };
     }
 
+    /// <summary>A Windows Update change (or its confirmation) is under way.</summary>
+    private bool _wuBusy;
+
+    /// <summary>
+    /// Every Windows Update button off while one change runs, and back on (with the status
+    /// re-read) afterwards. A double click on Restore used to run it twice, and the second run
+    /// applied Windows' defaults over the settings the first had just put back. They are
+    /// switched off before any confirmation is shown, so a double click cannot open two either.
+    /// </summary>
+    private void SetWuBusy(bool busy)
+    {
+        _wuBusy = busy;
+        if (WuDisableButton.Parent is Panel row)
+            foreach (var b in row.Children.OfType<Button>()) b.IsEnabled = !busy;
+        if (busy) WuStatus.Text = "Applying…";
+        else Guard("windows update", RefreshWu);   // also switches Disable off again when it is disabled already
+    }
+
     private async void WuPause_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: string tag } || !int.TryParse(tag, out int days)) return;
-        var r = await Task.Run(() => WindowsUpdateControl.Pause(days));
-        if (!r.Success) await Info("Pause failed", r.Message);
-        RefreshWu();
+        if (_wuBusy || sender is not FrameworkElement { Tag: string tag } || !int.TryParse(tag, out int days)) return;
+        SetWuBusy(true);
+        try
+        {
+            var r = await Task.Run(() => WindowsUpdateControl.Pause(days));
+            if (!r.Success) await Dialogs.InfoAsync("Pause failed", r.Message, XamlRoot);
+        }
+        finally { SetWuBusy(false); }
     }
 
     private async void WuDisable_Click(object sender, RoutedEventArgs e)
     {
-        if (!await Confirm("Disable Windows Update completely?",
-                "The machine will stop downloading security and quality updates until you choose Restore. " +
-                "This is a security trade-off. Continue?")) return;
-        var r = await Task.Run(WindowsUpdateControl.Disable);
-        if (!r.Success) await Info("Could not disable Windows Update", r.Message);
-        else await Info("Windows Update disabled", "Update services, tasks and policy have been turned off. Use Restore defaults to undo this, then restart."
-            + (string.IsNullOrEmpty(r.Message) ? "" : "\n\n" + r.Message));
-        RefreshWu();
+        if (_wuBusy) return;
+        SetWuBusy(true);
+        try
+        {
+            if (!await Dialogs.ConfirmAsync("Disable Windows Update completely?",
+                    "The machine will stop downloading security and quality updates until you choose Restore. " +
+                    "This is a security trade-off. Continue?", "Disable", destructive: true, XamlRoot)) return;
+            var r = await Task.Run(WindowsUpdateControl.Disable);
+            if (!r.Success) await Dialogs.InfoAsync("Could not disable Windows Update", r.Message, XamlRoot);
+            else await Dialogs.InfoAsync("Windows Update disabled", "Update services, tasks and policy have been turned off. Use Restore defaults to undo this, then restart."
+                + (string.IsNullOrEmpty(r.Message) ? "" : "\n\n" + r.Message), XamlRoot);
+        }
+        finally { SetWuBusy(false); }
     }
 
     private async void WuRestore_Click(object sender, RoutedEventArgs e)
     {
-        var r = await Task.Run(WindowsUpdateControl.Restore);
-        if (!r.Success) await Info("Restore failed", r.Message);
-        else await Info("Windows Update restored", "Services, tasks, policy and any pause have been reset to Windows defaults. A restart is recommended.");
-        RefreshWu();
+        if (_wuBusy) return;
+        SetWuBusy(true);
+        try
+        {
+            if (!await Dialogs.ConfirmAsync("Restore Windows Update?",
+                    "Puts the update services, scheduled tasks and policies back as they were before PowerX disabled them "
+                    + "(or to Windows' defaults, if they were turned off some other way), and ends any pause.",
+                    "Restore", destructive: false, XamlRoot)) return;
+            var r = await Task.Run(WindowsUpdateControl.Restore);
+            if (!r.Success) await Dialogs.InfoAsync("Restore failed", r.Message, XamlRoot);
+            else await Dialogs.InfoAsync("Windows Update restored", "Services, tasks and policy are back as they were, and any pause has ended. A restart is recommended.", XamlRoot);
+        }
+        finally { SetWuBusy(false); }
     }
 
     // ---------------------------------------------------------------- system restore
@@ -350,11 +253,19 @@ public sealed partial class ToolsPage : Page
     private async void CreateRp_Click(object sender, RoutedEventArgs e)
     {
         CreateRpButton.IsEnabled = false;
-        var r = await Task.Run(() => SystemRestore.Create($"PowerX manual point {DateTime.Now:g}"));
-        CreateRpButton.IsEnabled = true;
-        await Info(r.Success ? "Restore point created" : "Could not create a restore point",
-            r.Success ? "You can roll back to it from Windows' System Restore if needed." : r.Message);
-        RefreshRestore();
+        try
+        {
+            var r = await Task.Run(() => SystemRestore.Create($"PowerX manual point {DateTime.Now:g}"));
+            // Creating a point can take a minute and the user may be on another page by now,
+            // which Dialogs copes with.
+            await Dialogs.InfoAsync(r.Success ? "Restore point created" : "Could not create a restore point",
+                r.Success ? "You can roll back to it from Windows' System Restore if needed." : r.Message, XamlRoot);
+        }
+        finally
+        {
+            CreateRpButton.IsEnabled = true;
+            Guard("restore", RefreshRestore);
+        }
     }
 
     private async void ListRp_Click(object sender, RoutedEventArgs e)
@@ -371,14 +282,14 @@ public sealed partial class ToolsPage : Page
                 Margin = new Thickness(0, 0, 0, 4),
             });
 
-        var choice = await new ContentDialog
+        var choice = await Dialogs.ShowAsync(new ContentDialog
         {
             Title = "Restore points",
             Content = new ScrollViewer { Content = panel, MaxHeight = 380 },
             PrimaryButtonText = "Open System Restore",
             CloseButtonText = "Close",
             XamlRoot = XamlRoot,
-        }.ShowAsync();
+        });
         if (choice == ContentDialogResult.Primary) SystemRestore.OpenRestoreUi();
     }
 
@@ -454,7 +365,7 @@ public sealed partial class ToolsPage : Page
             XamlRoot = XamlRoot,
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await Dialogs.ShowAsync(dialog);
         bool machine = existing?.Machine ?? scope.SelectedIndex == 1;
 
         if (result == ContentDialogResult.Primary)
@@ -517,9 +428,12 @@ public sealed partial class ToolsPage : Page
         Add(ShortcutRow3, "Services", () => Open("services.msc"));
         Add(ShortcutRow3, "Task Scheduler", () => Open("taskschd.msc"));
         Add(ShortcutRow3, "Disk Management", () => Open("diskmgmt.msc"));
-        Add(ShortcutRow3, "Group Policy", () => Open("gpedit.msc"));
+        // Home editions have neither the Group Policy editor nor the Local Users and Groups
+        // snap-in; there the buttons only opened an "MMC could not create the snap-in" error.
+        bool home = IsHomeEdition();
+        if (!home) Add(ShortcutRow3, "Group Policy", () => Open("gpedit.msc"));
         Add(ShortcutRow3, "Registry Editor", () => Open("regedit.exe"));
-        Add(ShortcutRow3, "Local Users & Groups", () => Open("lusrmgr.msc"));
+        if (!home) Add(ShortcutRow3, "Local Users & Groups", () => Open("lusrmgr.msc"));
         Add(ShortcutRow3, "Programs & Features", () => Open("appwiz.cpl"));
         Add(ShortcutRow3, "Optional Features", () => Open("optionalfeatures.exe"));
         Add(ShortcutRow3, "Advanced system properties", () => Open("SystemPropertiesAdvanced.exe"));
@@ -531,6 +445,19 @@ public sealed partial class ToolsPage : Page
         Add(ShortcutRow4, "Graphics settings", () => Open("ms-settings:display-advancedgraphics"));
         Add(ShortcutRow4, "For developers", () => Open("ms-settings:developers"));
         Add(ShortcutRow4, "Windows Security", () => Open("windowsdefender:"));
+    }
+
+    /// <summary>Windows Home (Core, Core N, Core Single Language, Core Country Specific), read
+    /// from EditionID, which is what Windows itself keys these features on.</summary>
+    private static bool IsHomeEdition()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            return key?.GetValue("EditionID") is string edition
+                && edition.StartsWith("Core", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception) { return false; }
     }
 
     private void BuildLearn()
@@ -590,156 +517,6 @@ public sealed partial class ToolsPage : Page
         if (!r.Success) await Info("Power plan", r.Message);
     }
 
-    // ---------------------------------------------------------------- cleanup
-
-    private static readonly Windows.UI.Color[] CleanupPalette =
-    [
-        Windows.UI.Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5),
-        Windows.UI.Color.FromArgb(0xFF, 0x33, 0xB0, 0xA6),
-        Windows.UI.Color.FromArgb(0xFF, 0xD9, 0xC0, 0x40),
-        Windows.UI.Color.FromArgb(0xFF, 0xE0, 0x8A, 0x3A),
-        Windows.UI.Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0),
-        Windows.UI.Color.FromArgb(0xFF, 0x6C, 0xC0, 0x5A),
-        Windows.UI.Color.FromArgb(0xFF, 0xE0, 0x5F, 0x8A),
-        Windows.UI.Color.FromArgb(0xFF, 0x5A, 0xC8, 0xE0),
-        Windows.UI.Color.FromArgb(0xFF, 0xC0, 0x8A, 0x5A),
-        Windows.UI.Color.FromArgb(0xFF, 0x8A, 0xC0, 0x40),
-        Windows.UI.Color.FromArgb(0xFF, 0xE0, 0x4F, 0x4F),
-        Windows.UI.Color.FromArgb(0xFF, 0x6B, 0x8A, 0xF0),
-        Windows.UI.Color.FromArgb(0xFF, 0xB0, 0x60, 0xC8),
-    ];
-
-    private async Task ScanCleanupAsync()
-    {
-        var targets = CleanupScanner.BuildTargets();
-        CleanupList.Children.Clear();
-        _cleanup.Clear();
-
-        int idx = 0;
-        foreach (var t in targets)
-        {
-            var color = CleanupPalette[idx % CleanupPalette.Length];
-            var check = new CheckBox { IsChecked = t.RecommendedDefault, VerticalAlignment = VerticalAlignment.Center, MinWidth = 30 };
-            check.Checked += (_, _) => UpdateCleanTotal();
-            check.Unchecked += (_, _) => UpdateCleanTotal();
-
-            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 9, Height = 9, Fill = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center };
-            var size = new TextBlock { Text = "…", Style = (Style)Application.Current.Resources["MonoStyle"], VerticalAlignment = VerticalAlignment.Center, MinWidth = 68, TextAlignment = TextAlignment.Right };
-            var bar = new PowerX.App.Controls.LoadBar { Value = 0, Width = 150, VerticalAlignment = VerticalAlignment.Center };
-
-            var text = new StackPanel { Spacing = 1 };
-            text.Children.Add(new TextBlock { Text = t.Name, FontSize = 13 });
-            text.Children.Add(new TextBlock { Text = t.Description, FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
-
-            // check | dot | name+desc (fills) | bar (150) | size (68) — the meter stays next to its number
-            var grid = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 6, 0, 6) };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 160 });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(check, 0); Grid.SetColumn(dot, 1); Grid.SetColumn(text, 2); Grid.SetColumn(bar, 3); Grid.SetColumn(size, 4);
-            grid.Children.Add(check); grid.Children.Add(dot); grid.Children.Add(text); grid.Children.Add(bar); grid.Children.Add(size);
-            CleanupList.Children.Add(grid);
-            _cleanup.Add((t, check, size, bar, color));
-            idx++;
-        }
-
-        CleanupTotal.Text = "Scanning…";
-        // Each target is an independent recursive folder walk (temp, caches, logs, dumps...) with
-        // no shared state between them, so they scan in parallel instead of one after another.
-        // Measured on the dev machine: 698ms sequential to 377ms parallel for the 13 targets.
-        await Task.Run(() => Parallel.ForEach(_cleanup, c => CleanupScanner.Measure(c.target)));
-
-        long max = _cleanup.Count == 0 ? 1 : Math.Max(1, _cleanup.Max(c => c.target.SizeBytes));
-        foreach (var c in _cleanup)
-        {
-            c.size.Text = c.target.FileCount == 0 ? "empty" : Fmt.Bytes((ulong)c.target.SizeBytes);
-            c.bar.Value = 100.0 * c.target.SizeBytes / max;
-        }
-        RenderCleanupBar();
-        UpdateCleanTotal();
-    }
-
-    private void RenderCleanupBar()
-    {
-        CleanupBar.SetSegments(_cleanup
-            .Where(c => c.target.SizeBytes > 0)
-            .Select(c => new PowerX.App.Controls.Segment(c.target.Name, c.target.SizeBytes, c.color))
-            .ToList());
-    }
-
-    private void UpdateCleanTotal()
-    {
-        long sel = _cleanup.Where(c => c.check.IsChecked == true).Sum(c => c.target.SizeBytes);
-        long all = _cleanup.Sum(c => c.target.SizeBytes);
-        CleanupTotal.Text = all == 0
-            ? "Nothing to clean up right now"
-            : $"{Fmt.Bytes((ulong)sel)} selected  ·  {Fmt.Bytes((ulong)all)} reclaimable in total";
-        CleanButton.IsEnabled = sel > 0;
-    }
-
-    private CancellationTokenSource? _cleanCts;
-
-    private async void Clean_Click(object sender, RoutedEventArgs e)
-    {
-        // While a clean is running the button becomes "Stop".
-        if (_cleanCts is not null) { _cleanCts.Cancel(); return; }
-
-        var picked = _cleanup.Where(c => c.check.IsChecked == true).ToList();
-        if (picked.Count == 0) return;
-        long totalSel = picked.Sum(c => c.target.SizeBytes);
-        if (!await Confirm("Delete selected files?",
-                $"This permanently deletes about {Fmt.Bytes((ulong)totalSel)} across {picked.Count} location{Fmt.S(picked.Count)}. Files still in use are skipped.")) return;
-
-        _cleanCts = new CancellationTokenSource();
-        var ct = _cleanCts.Token;
-        string cleanLabel = (string)CleanButton.Content;
-        CleanButton.Content = "Stop";
-        CleanButton.IsEnabled = true;
-        CleanProgress.Visibility = Visibility.Visible;
-        CleanProgressText.Visibility = Visibility.Visible;
-        CleanProgress.IsIndeterminate = false;
-        CleanProgress.Value = 0;
-
-        long freedTotal = 0;
-        int deleted = 0, failed = 0;
-        try
-        {
-            foreach (var c in picked)
-            {
-                if (ct.IsCancellationRequested) break;
-                long baseFreed = freedTotal;
-                var progress = new Progress<long>(freed =>
-                {
-                    double pct = totalSel == 0 ? 0 : 100.0 * (baseFreed + freed) / totalSel;
-                    CleanProgress.Value = Math.Clamp(pct, 0, 100);
-                    CleanProgressText.Text = $"Cleaning {c.target.Name}, freed {Fmt.Bytes((ulong)(baseFreed + freed))}";
-                });
-                var (f, d, x) = await Task.Run(() => CleanupScanner.Clean(c.target, progress, ct));
-                freedTotal += f; deleted += d; failed += x;
-                c.bar.Value = 0;
-                c.check.IsChecked = false;
-            }
-        }
-        finally
-        {
-            _cleanCts.Dispose();
-            _cleanCts = null;
-            CleanButton.Content = cleanLabel;
-        }
-
-        CleanProgress.Value = ct.IsCancellationRequested ? CleanProgress.Value : 100;
-        CleanProgressText.Text = (ct.IsCancellationRequested ? "Stopped. " : "")
-            + $"freed {Fmt.Bytes((ulong)freedTotal)} · {deleted} file{Fmt.S(deleted)}"
-            + (failed > 0 ? $" · {failed} in use, skipped" : "");
-        await Task.Delay(1400);
-        CleanProgress.Visibility = Visibility.Collapsed;
-        CleanProgressText.Visibility = Visibility.Collapsed;
-
-        await ScanCleanupAsync();
-    }
-
     // ---------------------------------------------------------------- disks
 
     private async Task BuildDisksAsync()
@@ -792,17 +569,10 @@ public sealed partial class ToolsPage : Page
 
     // ---------------------------------------------------------------- helpers
 
-    private async Task<bool> Confirm(string title, string body, string primary = "Continue") => await new ContentDialog
-    {
-        Title = title, Content = body,
-        PrimaryButtonText = primary, CloseButtonText = "Cancel",
-        DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
-    }.ShowAsync() == ContentDialogResult.Primary;
+    private Task<bool> Confirm(string title, string body, string primary = "Continue") =>
+        Dialogs.ConfirmAsync(title, body, primary, destructive: true, XamlRoot);
 
-    private async Task Info(string title, string? body) => await new ContentDialog
-    {
-        Title = title, Content = body ?? "", CloseButtonText = "OK", XamlRoot = XamlRoot,
-    }.ShowAsync();
+    private Task Info(string title, string? body) => Dialogs.InfoAsync(title, body, XamlRoot);
 
     private static Border Chip(string text, Brush fg) => new()
     {

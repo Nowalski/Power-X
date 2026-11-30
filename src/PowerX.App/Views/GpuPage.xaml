@@ -37,7 +37,10 @@
                         <ctl:RingGauge x:Name="Gauge" Caption="load" HorizontalAlignment="Center" />
                         <TextBlock x:Name="OverallSub" Style="{StaticResource MutedStyle}" HorizontalAlignment="Center" />
                     </StackPanel>
-                    <ctl:AreaChart x:Name="Spark" Grid.Column="1" Height="118" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                        <ctl:AreaChart x:Name="Spark" Height="118" />
+                        <ctl:ChartToolbar x:Name="Range" />
+                    </StackPanel>
                 </Grid>
             </Border>
 

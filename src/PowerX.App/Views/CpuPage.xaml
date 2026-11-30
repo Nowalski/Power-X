@@ -25,6 +25,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
                         <ctl:AreaChart x:Name="Spark" Height="118" VerticalAlignment="Center" />
+                        <ctl:ChartToolbar x:Name="Range" />
                         <TextBlock x:Name="Detail" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>

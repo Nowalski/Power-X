@@ -18,6 +18,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid Grid.Row="0" ColumnSpacing="14">
                         <Grid.ColumnDefinitions>
@@ -41,6 +42,7 @@
                         </StackPanel>
                         <ctl:AreaChart x:Name="UpSpark" Grid.Column="1" Height="64" />
                     </Grid>
+                    <ctl:ChartToolbar x:Name="Range" Grid.Row="2" />
                 </Grid>
             </Border>
 
@@ -106,8 +108,8 @@
                         <TextBlock Grid.Column="4" Text="Reach" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
                     <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-                        <ItemsControl x:Name="ListenList">
-                            <ItemsControl.ItemTemplate>
+                        <ItemsRepeater x:Name="ListenList">
+                            <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="local:ListenVm">
                                     <Grid Padding="8,3" ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
@@ -124,8 +126,8 @@
                                         <TextBlock Grid.Column="4" Text="{x:Bind Reach}" FontSize="11" Foreground="{x:Bind ReachBrush}" />
                                     </Grid>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
                     </ScrollViewer>
                 </StackPanel>
             </Border>
@@ -201,8 +203,8 @@
                         <TextBlock Grid.Column="4" Text="State" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
                     <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-                        <ItemsControl x:Name="Connections">
-                            <ItemsControl.ItemTemplate>
+                        <ItemsRepeater x:Name="Connections">
+                            <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="local:ConnVm">
                                     <Grid Padding="8,3" ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
@@ -220,8 +222,8 @@
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                     </Grid>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
                     </ScrollViewer>
                 </StackPanel>
             </Border>

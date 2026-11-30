@@ -29,7 +29,20 @@ public sealed partial class GpuPage : Page
         Spark.MaxLabel = "100%";
         Engines.ItemsSource = _engines;
         PageLayout.LeftCap(this, Root, 1120);
+        SetupAdapters();
+    }
 
+    /// <summary>The adapter list version the name, spec, cards and picker were built from.</summary>
+    private int _adaptersVersion = -1;
+
+    /// <summary>
+    /// Everything on the page that depends on which GPUs there are. Built again when the list
+    /// changes under the page (a driver update or GPU reset gives an adapter a new LUID, an eGPU
+    /// comes or goes); the picker keeps the chosen GPU when it is still there.
+    /// </summary>
+    private void SetupAdapters()
+    {
+        _adaptersVersion = TelemetryHub.Instance.GpuAdaptersVersion;
         var adapters = TelemetryHub.Instance.GpuAdapters;
         var primary = adapters.OrderByDescending(a => a.DedicatedMemoryTotal).FirstOrDefault();
         AdapterName.Text = adapters.Count > 1
@@ -39,6 +52,7 @@ public sealed partial class GpuPage : Page
         // the blended utilisation number above it works), so it needs every adapter's capacity,
         // not just the biggest one's.
         _vramTotal = adapters.Aggregate(0UL, (sum, a) => sum + a.DedicatedMemoryTotal);
+        _adapterVramTotal.Clear();
         foreach (var a in adapters.Where(a => a.Luid != 0)) _adapterVramTotal[a.Luid] = a.DedicatedMemoryTotal;
 
         if (primary is not null)
@@ -60,6 +74,15 @@ public sealed partial class GpuPage : Page
             BuildAdapterCards(adapters);
             BuildPicker(adapters, primary);
         }
+        else
+        {
+            AdapterCards.Children.Clear();
+            _adapterCards.Clear();
+            AdaptersSection.Visibility = Visibility.Collapsed;
+            _pickerLuids.Clear();
+            AdapterPicker.Visibility = Visibility.Collapsed;
+            _selectedLuid = null;
+        }
     }
 
     // A picker to choose which GPU's numbers drive the hero gauge/chart/engine list — defaults to
@@ -67,6 +90,12 @@ public sealed partial class GpuPage : Page
     // most VRAM), not "Combined", so nothing changes for someone who never touches it.
     private void BuildPicker(IReadOnlyList<GpuAdapter> adapters, GpuAdapter? primary)
     {
+        // On a rebuild, the GPU the user picked stays picked if it is still in the list (and
+        // "Combined" stays Combined); otherwise the default applies.
+        bool rebuilding = _pickerLuids.Count > 0;
+        long? keep = _selectedLuid;
+        _pickerLuids.Clear();
+
         var items = new List<string> { "Combined" };
         _pickerLuids.Add(null);
         int defaultIndex = 0;
@@ -76,6 +105,7 @@ public sealed partial class GpuPage : Page
             _pickerLuids.Add(a.Luid);
             if (primary is not null && a.Luid == primary.Luid) defaultIndex = items.Count - 1;
         }
+        if (rebuilding && _pickerLuids.IndexOf(keep) is int kept and >= 0) defaultIndex = kept;
         AdapterPicker.ItemsSource = items;
         AdapterPicker.Visibility = Visibility.Visible;
         AdapterPicker.SelectedIndex = defaultIndex;
@@ -139,6 +169,8 @@ public sealed partial class GpuPage : Page
 
     private void OnTick(object? sender, EventArgs e)
     {
+        if (TelemetryHub.Instance.GpuAdaptersVersion != _adaptersVersion) SetupAdapters();
+
         var res = TelemetryHub.Instance.LastGpu;
         if (res is null) return;
 
@@ -189,7 +221,19 @@ public sealed partial class GpuPage : Page
         Gauge.ValueText = $"{util:0}%";
         string busiest = engines.Count > 0 ? $"busiest: {engines[0].Engine}" : "";
         OverallSub.Text = !showingOne && g.Adapters.Count > 1 ? $"{busiest}  ·  combined across {g.Adapters.Count} GPUs" : busiest;
-        Spark.SetData(history.ToArray(), 100);
+        // The hour view and the session figures cover all GPUs together; per-adapter history is
+        // only kept for the recent window.
+        if (Controls.ChartToolbar.ShowHour && !showingOne)
+        {
+            Spark.Slots = TelemetryHub.Instance.GpuHour.Capacity;
+            Spark.SetData(TelemetryHub.Instance.GpuHour.ToArray(), 100);
+        }
+        else
+        {
+            Spark.Slots = history.Capacity;
+            Spark.SetData(history.ToArray(), 100);
+        }
+        Range.SetStats(TelemetryHub.Instance.GpuSession, v => $"{v:0}%");
 
         SyncEngines(engines);
 

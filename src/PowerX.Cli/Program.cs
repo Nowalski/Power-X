@@ -33,6 +33,7 @@ try
         "history" => HistoryCommand.Run(rest),
         "changes" or "changed" => ChangesCommand.Run(rest),
         "reboot" or "pending-reboot" => RebootCommand.Run(rest),
+        "reliability" or "stability" => ReliabilityCommand.Run(rest),
         "battery" => BatteryCommand.Run(rest),
         "temps" => TempsCommand.Run(rest),
         "storage" or "du" => StorageCommand.Run(rest),

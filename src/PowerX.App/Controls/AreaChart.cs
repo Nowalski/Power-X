@@ -88,6 +88,9 @@ public sealed class AreaChart : Grid
 
     public string? MaxLabel { get; set; }
 
+    /// <summary>How many samples a full chart holds. 0 stretches whatever is given across the width.</summary>
+    public int Slots { get; set; }
+
     public Color Accent
     {
         get => _accent;
@@ -149,11 +152,15 @@ public sealed class AreaChart : Grid
         if (n < 2) { _dot.Visibility = Visibility.Collapsed; _lineFig.Segments.Clear(); _fillFig.Segments.Clear(); return; }
 
         if (_pts.Length != n) _pts = new Point[n];
-        double stepX = w / (n - 1);
+        // With Slots set, a history that has not filled up yet is drawn against the right edge at
+        // its final spacing, so the time axis means the same thing from the first minute on.
+        int slots = Math.Max(n, Slots);
+        double stepX = w / (slots - 1);
+        double x0 = (slots - n) * stepX;
         for (int i = 0; i < n; i++)
         {
             double y = h - Math.Clamp(_data[i] / _max, 0, 1) * (h - 6) - 3;
-            _pts[i] = new Point(i * stepX, y);
+            _pts[i] = new Point(x0 + i * stepX, y);
         }
 
         int curves = n - 1;
@@ -176,7 +183,7 @@ public sealed class AreaChart : Grid
             for (int i = 0; i < curves; i++) _fillFig.Segments.Add(_fillBez[i]);
             _fillFig.Segments.Add(_fillTail);
         }
-        _fillFig.StartPoint = new Point(0, h);
+        _fillFig.StartPoint = new Point(x0, h);
         _fillLead.Point = _pts[0];
         _fillTail.Point = new Point(w, h);
 

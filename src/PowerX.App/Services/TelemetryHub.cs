@@ -32,6 +32,22 @@ public sealed class TelemetryHub
     private DispatcherQueue? _ui;
     private CancellationTokenSource? _loop;
     private volatile bool _active = true;
+    private bool _visible = true;
+
+    /// <summary>Whether the window can be seen. While hidden the hub keeps sampling (more slowly when
+    /// Active is off) so history stays complete, but it does not raise Updated: nobody can see the
+    /// page, and redrawing charts and lists for a minimised window was most of PowerX's background
+    /// CPU. On restore the pages catch up at once with the latest sample. UI thread only.</summary>
+    public bool Visible
+    {
+        get => _visible;
+        set
+        {
+            bool wake = value && !_visible;
+            _visible = value;
+            if (wake && LastCpu is not null) Updated?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     public ProviderResult<CpuMetrics>? LastCpu { get; private set; }
     public ProviderResult<MemoryMetrics>? LastMemory { get; private set; }
@@ -46,13 +62,47 @@ public sealed class TelemetryHub
     public MetricRing NetDownHistory { get; } = new(HistoryCapacity);
     public MetricRing NetUpHistory { get; } = new(HistoryCapacity);
 
+    // The last hour, averaged into 10-second buckets, for the charts' "Last hour" view. The rings
+    // above hold HistoryCapacity samples, which is only 10 minutes at the default 2 s cadence.
+    public const int HourBuckets = 360;
+    // A property, not a static readonly field: Instance is initialised first (it is declared
+    // above), and its constructor would read a field that is still zero.
+    public static TimeSpan HourBucket => TimeSpan.FromSeconds(10);
+    public BucketedRing CpuHour { get; } = new(HourBuckets, HourBucket);
+    public BucketedRing MemHour { get; } = new(HourBuckets, HourBucket);
+    public BucketedRing GpuHour { get; } = new(HourBuckets, HourBucket);
+    public BucketedRing NetDownHour { get; } = new(HourBuckets, HourBucket);
+    public BucketedRing NetUpHour { get; } = new(HourBuckets, HourBucket);
+
+    // Minimum, average and peak since PowerX started (or since the user pressed Reset).
+    public SessionStats CpuSession { get; } = new();
+    public SessionStats MemSession { get; } = new();
+    public SessionStats GpuSession { get; } = new();
+    public SessionStats NetDownSession { get; } = new();
+    public SessionStats NetUpSession { get; } = new();
+
+    /// <summary>Start the session statistics over. Runs on the UI thread, like Commit.</summary>
+    public void ResetSession()
+    {
+        var now = DateTimeOffset.Now;
+        CpuSession.Reset(now); MemSession.Reset(now); GpuSession.Reset(now);
+        NetDownSession.Reset(now); NetUpSession.Reset(now);
+    }
+
+    private static long NowTicks => Environment.TickCount64 * TimeSpan.TicksPerMillisecond;
+
     // One history ring per GPU (keyed by LUID) for the GPU page's per-adapter view — the single
     // GpuHistory above only ever tracked the blended-across-every-GPU number.
     private readonly Dictionary<long, MetricRing> _gpuAdapterHistory = [];
     public IReadOnlyDictionary<long, MetricRing> GpuAdapterHistory => _gpuAdapterHistory;
 
-    private IReadOnlyList<GpuAdapter>? _gpuAdapters;
-    public IReadOnlyList<GpuAdapter> GpuAdapters => _gpuAdapters ??= GpuMetricsProvider.QueryAdapters();
+    /// <summary>The GPUs as the provider knows them now. Not cached here: the provider reads the
+    /// list again when a driver update or GPU reset changes an adapter's LUID.</summary>
+    public IReadOnlyList<GpuAdapter> GpuAdapters => GpuMetricsProvider.QueryAdapters();
+
+    /// <summary>Changes whenever <see cref="GpuAdapters"/> does; the GPU page rebuilds its
+    /// picker and cards when it sees a new value.</summary>
+    public int GpuAdaptersVersion => GpuMetricsProvider.AdaptersVersion;
 
     public CpuInfo CpuInfo { get; } = SafeCpuInfo();
 
@@ -84,8 +134,10 @@ public sealed class TelemetryHub
             SeedDemoHistory();
         }
         _loop = new CancellationTokenSource();
-        _ = Task.Run(() => RunAsync(_loop.Token));
+        _loopTask = Task.Run(() => RunAsync(_loop.Token));
     }
+
+    private Task? _loopTask;
 
     private void SeedDemoHistory()
     {
@@ -106,13 +158,36 @@ public sealed class TelemetryHub
             NetDownHistory.Add(n.TotalReceiveBytesPerSec);
             NetUpHistory.Add(n.TotalSendBytesPerSec);
         }
+        // An hour of demo history too, so the "Last hour" view is not empty in screenshots.
+        long now = NowTicks;
+        for (long t = -HourBuckets * 10; t < 0; t += 2)
+        {
+            long at = now + t * TimeSpan.TicksPerSecond;
+            CpuHour.Add(DemoData.Cpu(t).TotalUsagePercent, at);
+            MemHour.Add(DemoData.Memory(t).UsedPercent, at);
+            GpuHour.Add(DemoData.Gpu(t, GpuAdapters).UtilizationPercent, at);
+            var n = DemoData.Network(t);
+            NetDownHour.Add(n.TotalReceiveBytesPerSec, at);
+            NetUpHour.Add(n.TotalSendBytesPerSec, at);
+        }
     }
 
     /// <summary>Stop sampling and release the GPU PDH query. Called when the main window closes.</summary>
     public void Shutdown()
     {
-        _loop?.Cancel();
-        try { _gpu.Dispose(); } catch { /* exiting */ }
+        if (_loop is null)
+        {
+            // Never started, so nothing can be sampling.
+            try { _gpu.Dispose(); } catch { /* exiting */ }
+            return;
+        }
+        // The loop disposes the GPU query itself, in RunAsync's finally, after its last sample.
+        // Disposing it here, while a sample could still be inside PDH on the pool thread, freed
+        // the query under that call. Wait a little for the loop to finish so the close happens
+        // before the process goes; if a sample is slow, the loop still closes it when it returns.
+        _loop.Cancel();
+        try { _loopTask?.Wait(TimeSpan.FromSeconds(2)); }
+        catch (Exception) { /* the loop logs its own failures */ }
     }
 
     /// <summary>Subscribe to per-tick updates; the returned token unsubscribes. Fires once immediately.</summary>
@@ -163,6 +238,11 @@ public sealed class TelemetryHub
         {
             PowerX.App.App.Log("TelemetryHub", ex);
         }
+        finally
+        {
+            // On this thread, after the last SampleOnce has returned: nothing else uses the query.
+            try { _gpu.Dispose(); } catch { /* exiting */ }
+        }
     }
 
     private static TimeSpan Min(TimeSpan left, TimeSpan right) => left <= right ? left : right;
@@ -212,18 +292,30 @@ public sealed class TelemetryHub
         LastProcesses = proc;
         LastGpu = gpu;
         LastNetwork = net;
+        long at = NowTicks;
         if (net.Value is { } n)
         {
             NetDownHistory.Seed(n.TotalReceiveBytesPerSec); NetDownHistory.Add(n.TotalReceiveBytesPerSec);
             NetUpHistory.Seed(n.TotalSendBytesPerSec); NetUpHistory.Add(n.TotalSendBytesPerSec);
+            NetDownHour.Add(n.TotalReceiveBytesPerSec, at); NetUpHour.Add(n.TotalSendBytesPerSec, at);
+            NetDownSession.Add(n.TotalReceiveBytesPerSec); NetUpSession.Add(n.TotalSendBytesPerSec);
         }
 
         // Seed on the first sample so every chart opens already full instead of crawling in.
-        if (cpu.Value is { } c) { CpuHistory.Seed(c.TotalUsagePercent); CpuHistory.Add(c.TotalUsagePercent); }
-        if (mem.Value is { } m) { MemHistory.Seed(m.UsedPercent); MemHistory.Add(m.UsedPercent); }
+        if (cpu.Value is { } c)
+        {
+            CpuHistory.Seed(c.TotalUsagePercent); CpuHistory.Add(c.TotalUsagePercent);
+            CpuHour.Add(c.TotalUsagePercent, at); CpuSession.Add(c.TotalUsagePercent);
+        }
+        if (mem.Value is { } m)
+        {
+            MemHistory.Seed(m.UsedPercent); MemHistory.Add(m.UsedPercent);
+            MemHour.Add(m.UsedPercent, at); MemSession.Add(m.UsedPercent);
+        }
         if (gpu.Value is { } g)
         {
             GpuHistory.Seed(g.UtilizationPercent); GpuHistory.Add(g.UtilizationPercent);
+            GpuHour.Add(g.UtilizationPercent, at); GpuSession.Add(g.UtilizationPercent);
             foreach (var au in g.Adapters)
             {
                 var ring = _gpuAdapterHistory.TryGetValue(au.Luid, out var r) ? r : _gpuAdapterHistory[au.Luid] = new MetricRing(HistoryCapacity);
@@ -231,7 +323,7 @@ public sealed class TelemetryHub
             }
         }
 
-        Updated?.Invoke(this, EventArgs.Empty);
+        if (_visible) Updated?.Invoke(this, EventArgs.Empty);
     }
 
     private sealed class Unsub(TelemetryHub hub, EventHandler handler) : IDisposable

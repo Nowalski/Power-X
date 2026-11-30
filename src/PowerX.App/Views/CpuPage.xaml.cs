@@ -19,6 +19,7 @@ public sealed partial class CpuPage : Page
         Spark.MaxLabel = "100%";
         Cores.ItemsSource = _cores;
         PageLayout.LeftCap(this, Root, 1120);
+        Range.RangeChanged += (_, _) => DrawChart();
 
         var ci = TelemetryHub.Instance.CpuInfo;
         if (ci is not null)
@@ -58,12 +59,20 @@ public sealed partial class CpuPage : Page
         Gauge.ValueText = $"{cpu.TotalUsagePercent:0}%";
         OverallSub.Text = $"kernel {cpu.KernelUsagePercent:0.0}%";
         Detail.Text = $"{cpu.ProcessCount} processes  ·  {cpu.ThreadCount} threads  ·  {cpu.HandleCount:N0} handles  ·  up {Fmt.Duration(cpu.Uptime)}";
-        Spark.SetData(hub.CpuHistory.ToArray(), 100);
+        DrawChart();
+        Range.SetStats(hub.CpuSession, v => $"{v:0}%");
 
         var per = cpu.PerLogicalProcessor;
         while (_cores.Count < per.Count) _cores.Add(new CoreVm(_cores.Count));
         while (_cores.Count > per.Count) _cores.RemoveAt(_cores.Count - 1);
         for (int i = 0; i < per.Count; i++) _cores[i].Usage = per[i];
+    }
+
+    private void DrawChart()
+    {
+        var (data, slots) = Controls.ChartToolbar.Series(TelemetryHub.Instance.CpuHistory, TelemetryHub.Instance.CpuHour);
+        Spark.Slots = slots;
+        Spark.SetData(data, 100);
     }
 
     private static NameValueVm NV(string n, string v) => new() { Name = n, Value = v };

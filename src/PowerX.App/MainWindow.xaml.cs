@@ -31,6 +31,7 @@ public sealed partial class MainWindow : Window
 
         VisibilityChanged += (_, e) =>
         {
+            TelemetryHub.Instance.Visible = e.Visible;
             if (AppSettings.Current.BackgroundThrottle)
                 TelemetryHub.Instance.Active = e.Visible;
         };
@@ -42,7 +43,11 @@ public sealed partial class MainWindow : Window
                 AppSettings.Current.LastPage = _currentTag;
             SavePlacement();
             TelemetryHub.Instance.Shutdown();
+            // The kernel ETW session outlives the process if nobody stops it.
+            NetworkUsageSession.Shutdown();
         };
+
+        AppWindow.Closing += AppWindow_Closing;
 
         // QA helpers: POWERX_WINDOW_SIZE=1900x1100 opens the window at that size;
         // POWERX_START_PAGE=network lands on that page instead of Home.
@@ -96,6 +101,37 @@ public sealed partial class MainWindow : Window
         return s.StartPage == "last" ? (string.IsNullOrEmpty(s.LastPage) ? "home" : s.LastPage) : s.StartPage;
     }
 
+    /// <summary>The user already agreed to close with work still running (or the updater is
+    /// closing the window), so the next close goes through without asking.</summary>
+    private bool _closeConfirmed;
+
+    /// <summary>What is still running that closing the window would end, or null.</summary>
+    private static string? RunningWork()
+    {
+        var work = new List<string>();
+        if (RepairSession.Running) work.Add($"the repair job \"{RepairSession.Title}\"");
+        if (CleanupSession.Running) work.Add("the disk cleanup");
+        if (ComponentStoreSession.Busy) work.Add(ComponentStoreSession.Cleaning ? "the component store cleanup" : "the component store analysis");
+        if (DefenderScanSession.Running) work.Add(DefenderScanSession.Full ? "the full Defender scan" : "the quick Defender scan");
+        return work.Count == 0 ? null : string.Join(" and ", work);
+    }
+
+    /// <summary>
+    /// Closing the window ends the process, and with it any DISM, SFC or Defender scan PowerX
+    /// started: a repair stopped half way. Ask first, with Cancel as the default.
+    /// </summary>
+    private async void AppWindow_Closing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
+    {
+        if (_closeConfirmed || RunningWork() is not { } work) return;
+        args.Cancel = true;
+        bool close = await Dialogs.ConfirmAsync("Close PowerX?",
+            $"Closing now stops {work}. A repair stopped half way may need to be run again.",
+            "Close anyway", destructive: true);
+        if (!close) return;
+        _closeConfirmed = true;
+        Close();
+    }
+
     private string? _updateUrl;
     private PowerX.Core.Diagnostics.UpdateCheckResult? _update;
 
@@ -124,20 +160,17 @@ public sealed partial class MainWindow : Window
         {
             if (silent && AppSettings.Current.DismissedUpdateVersion == result.Latest.ToString()) return;
             _update = result;
-            _updateUrl = result.DownloadUrl;
+            // Only the project's own pages on github.com; anything else in the manifest falls
+            // back to the releases page.
+            _updateUrl = PowerX.Core.Diagnostics.UpdateChecker.SafeReleasePage(result.DownloadUrl);
             UpdateBar.Message = $"PowerX {result.Latest} is available (you have {current.ToString(3)}). {result.Notes}";
             UpdateInstallButton.Visibility = result.HasVerifiedInstaller ? Visibility.Visible : Visibility.Collapsed;
             UpdateBar.IsOpen = true;
         }
         else if (!silent)
         {
-            await new ContentDialog
-            {
-                Title = result.Error is null ? "You're up to date" : "Update check failed",
-                Content = result.Error ?? $"PowerX {current.ToString(3)} is the latest version.",
-                CloseButtonText = "OK",
-                XamlRoot = Content.XamlRoot,
-            }.ShowAsync();
+            await Dialogs.InfoAsync(result.Error is null ? "You're up to date" : "Update check failed",
+                result.Error ?? $"PowerX {current.ToString(3)} is the latest version.", Content.XamlRoot);
         }
     }
 
@@ -145,7 +178,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var r = PowerX.Core.Processes.ShellLauncher.Open(_updateUrl ?? "https://github.com/Nowalski/Power-X/releases");
+            var r = PowerX.Core.Processes.ShellLauncher.Open(PowerX.Core.Diagnostics.UpdateChecker.SafeReleasePage(_updateUrl));
             if (!r.Success) App.Log("UpdateOpen", new InvalidOperationException(r.Message));
         }
         catch (Exception ex) { App.Log("UpdateOpen", ex); }
@@ -169,35 +202,32 @@ public sealed partial class MainWindow : Window
 
         if (!dl.Ok || dl.Path is null)
         {
-            await new ContentDialog
-            {
-                Title = "Download failed",
-                Content = dl.Error ?? "The update could not be downloaded.",
-                CloseButtonText = "OK", XamlRoot = Content.XamlRoot,
-            }.ShowAsync();
+            await Dialogs.InfoAsync("Download failed", dl.Error ?? "The update could not be downloaded.", Content.XamlRoot);
             return;
         }
 
-        var go = await new ContentDialog
+        var go = await Dialogs.ShowAsync(new ContentDialog
         {
             Title = $"Install PowerX {_update.Latest}?",
             Content = "The installer is verified (SHA-256 matches the manifest). PowerX will close so it "
                     + "can update in place; Windows will ask for administrator rights.",
             PrimaryButtonText = "Install now", CloseButtonText = "Later",
             DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot,
-        }.ShowAsync();
+        });
         if (go != ContentDialogResult.Primary) return;
 
         var launch = PowerX.Core.Diagnostics.UpdateInstaller.Launch(dl.Path, _update.InstallerSha256 ?? "");
         if (launch.Success)
+        {
+            // Close, not Application.Exit: Exit skipped the Closed handler, so the window's
+            // placement and last page were never saved and the telemetry and ETW sessions were
+            // never stopped. Exit afterwards still makes sure the process ends for the installer.
+            _closeConfirmed = true;
+            Close();
             Application.Current.Exit();
+        }
         else
-            await new ContentDialog
-            {
-                Title = "Could not start the installer",
-                Content = launch.Message ?? "Unknown error.",
-                CloseButtonText = "OK", XamlRoot = Content.XamlRoot,
-            }.ShowAsync();
+            await Dialogs.InfoAsync("Could not start the installer", launch.Message ?? "Unknown error.", Content.XamlRoot);
     }
 
     private void UpdateBar_Close(InfoBar sender, object args)
@@ -237,8 +267,17 @@ public sealed partial class MainWindow : Window
 
     public void ApplyBackdrop()
     {
-        bool solid = AppSettings.Current.Backdrop == "None";
-        SystemBackdrop = AppSettings.Current.Backdrop switch
+        // Mica needs Windows 11, and neither material works without the compositor effects (a
+        // remote session, or transparency effects turned off). An unsupported backdrop leaves
+        // the window unpainted, so fall back from Mica to acrylic to a solid background.
+        string wanted = AppSettings.Current.Backdrop;
+        if (wanted is not ("Acrylic" or "None") && !Supported(Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported))
+            wanted = "Acrylic";
+        if (wanted == "Acrylic" && !Supported(Microsoft.UI.Composition.SystemBackdrops.DesktopAcrylicController.IsSupported))
+            wanted = "None";
+
+        bool solid = wanted == "None";
+        SystemBackdrop = wanted switch
         {
             "Acrylic" => new DesktopAcrylicBackdrop(),
             "None" => null,
@@ -250,6 +289,12 @@ public sealed partial class MainWindow : Window
             rootPanel.Background = solid
                 ? (Brush)Application.Current.Resources["ApplicationPageBackgroundThemeBrush"]
                 : null;
+    }
+
+    private static bool Supported(Func<bool> check)
+    {
+        try { return check(); }
+        catch (Exception ex) { App.Log("Backdrop", ex); return false; }
     }
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -287,6 +332,8 @@ public sealed partial class MainWindow : Window
             "security" => typeof(SecurityPage),
             "tools" => typeof(ToolsPage),
             "storage" => typeof(StoragePage),
+            "reliability" => typeof(ReliabilityPage),
+            "cleanup" => typeof(CleanupPage),
             "changes" => typeof(ChangesPage),
             "history" => typeof(HistoryPage),
             _ => typeof(HomePage),
