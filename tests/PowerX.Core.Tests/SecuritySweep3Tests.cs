@@ -254,15 +254,15 @@ public class SecuritySweep3Tests
         => UpdateChecker.SafeReleasePage(url).Should().Be(UpdateChecker.ReleasesUrl);
 
     [Theory]
-    [InlineData("https://github.com/Nowalski/Power-X", true)]
-    [InlineData("http://example.com/", true)]
+    [InlineData("https://github.com/Nowalski/Power-X", false)]
+    [InlineData("http://example.com/", false)]
     [InlineData("ms-settings:windowsupdate", true)]
     [InlineData(@"C:\ProgramData\PowerX\reports\x\report.html", false)]
     [InlineData(@"\\server\share\x.md", false)]
     [InlineData("file:///C:/x.html", false)]
     [InlineData("mailto:a@b.c", false)]
     [InlineData("search-ms:query=x", false)]
-    public void Only_web_and_settings_links_may_fall_back_to_an_elevated_open(string target, bool allowed)
+    public void Only_settings_pages_may_fall_back_to_an_elevated_open(string target, bool allowed)
         => ShellLauncher.MayOpenElevated(target).Should().Be(allowed);
 
     [Theory]

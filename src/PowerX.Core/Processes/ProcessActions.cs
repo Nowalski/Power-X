@@ -90,8 +90,14 @@ public static class ProcessActions
             // PIDs are reused, so a stale parent PID can make the "tree" loop back on itself.
             if (!seen.Add(parent)) return;
             order.Add(parent);
+            var parentStart = snapshot.Processes.FirstOrDefault(x => x.Pid == parent)?.StartTime;
             foreach (var child in snapshot.Processes.Where(x => x.ParentPid == parent && x.Pid != parent))
+            {
+                // A process cannot be older than its parent. One that is was started by an
+                // earlier process that had this PID, so it is not part of this tree.
+                if (parentStart is { } ps && child.StartTime is { } cs && cs < ps) continue;
                 Collect(child.Pid);
+            }
         }
     }
 

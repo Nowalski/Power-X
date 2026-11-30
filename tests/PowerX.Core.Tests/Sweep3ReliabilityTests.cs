@@ -52,14 +52,16 @@ public class ExitCodeClassificationTests
     }
 
     [Fact]
-    public void Net_stop_accepts_already_stopped_and_every_restore_step_always_runs()
+    public void Services_are_stopped_through_the_scm_and_every_restore_step_always_runs()
     {
         var wu = CommandRunner.Jobs.Single(j => j.Title == "Reset Windows Update components");
-        wu.Steps.Where(s => s.Arguments.StartsWith("stop ", StringComparison.Ordinal))
-            .Should().HaveCount(4).And.OnlyContain(s => s.OkCodes.Contains(2) && !s.AlwaysRun);
+        // net.exe exits 2 for 'already stopped' and for real failures alike, so the services are
+        // stopped in-process, where the service state says which it was.
+        wu.Steps.Where(s => s.File == "stop")
+            .Should().HaveCount(4).And.OnlyContain(s => s.InProcess != null && !s.AlwaysRun);
         wu.Steps.Where(s => s.Arguments.StartsWith("start ", StringComparison.Ordinal))
             .Should().HaveCount(4).And.OnlyContain(s => s.AlwaysRun);
-        wu.Steps.Where(s => s.InProcess is not null).Should().HaveCount(2, "both caches are renamed by PowerX itself");
+        wu.Steps.Where(s => s.File == "rename").Should().HaveCount(2, "both caches are renamed by PowerX itself");
 
         var ip = CommandRunner.Jobs.Single(j => j.Title == "Release & renew IP address");
         ip.Steps.Should().HaveCount(2);

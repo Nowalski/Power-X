@@ -218,6 +218,7 @@ public static class ReliabilityHistory
                         string product = TidyProduct(o["ProductName"]?.ToString()?.Trim() ?? "");
                         string message = o["Message"]?.ToString()?.Trim() ?? "";
                         var (cat, failed) = Classify(source, id);
+                        failed |= MsiFailed(source, message);
                         list.Add(new ReliabilityRecord
                         {
                             When = new DateTimeOffset(ManagementDateTimeConverter.ToDateTime(tg)),
@@ -281,6 +282,19 @@ public static class ReliabilityHistory
         if (product.Length > 13 && product[12] == '-' && product.AsSpan(0, 12).IndexOfAnyExceptInRange('0', 'Z') < 0)
             return product[13..];
         return product;
+    }
+
+    /// <summary>
+    /// Windows Installer logs installs (1033) and removals (1034) with "... success or error
+    /// status: N." in the message rather than as separate failure events, so a failed install
+    /// (1603, say) only shows there. 0 is success and 3010 is success with a restart needed.
+    /// Public for tests.
+    /// </summary>
+    public static bool MsiFailed(string source, string message)
+    {
+        if (source != "MsiInstaller") return false;
+        var m = System.Text.RegularExpressions.Regex.Match(message, @"status:\s*(\d+)");
+        return m.Success && m.Groups[1].Value is not ("0" or "3010");
     }
 
     /// <summary>Group a reliability record the way Reliability Monitor's rows do. Public for tests.</summary>

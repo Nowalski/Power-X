@@ -197,7 +197,7 @@ public sealed partial class SecurityPage : Page
         _hashCts = cts;
         CheckButton.IsEnabled = false;
         HashText.Visibility = Visibility.Collapsed;
-        HashResultBar.IsOpen = false;
+        Design.Show(HashResultBar, false);
 
         try
         {
@@ -252,7 +252,7 @@ public sealed partial class SecurityPage : Page
         HashResultBar.Severity = severity;
         HashResultBar.Title = title;
         HashResultBar.Message = message;
-        HashResultBar.IsOpen = true;
+        Design.Show(HashResultBar, true);
     }
 
     // ---------------------------------------------------------------- helpers

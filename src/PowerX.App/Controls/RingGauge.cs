@@ -65,6 +65,7 @@ public sealed class RingGauge : Grid
             new PropertyMetadata(0.0, (d, e) => { ((RingGauge)d)._display = (double)e.NewValue; ((RingGauge)d).Render(); }));
 
     private double _display;
+    private Storyboard? _sweep;
 
     /// <summary>0..100.</summary>
     public double Value
@@ -81,12 +82,18 @@ public sealed class RingGauge : Grid
             // animates, and never when Windows' "Animation effects" setting is off.
             if (!IsLoaded || Math.Abs(_pct - _display) < 3 || !Design.AnimationsEnabled)
             {
+                // Stop a running (or finished, still holding) sweep first: it owns DisplayValue
+                // and would otherwise pull the arc back to its own target on the next frame.
+                _sweep?.Stop();
+                SetValue(DisplayValueProperty, _pct);
                 _display = _pct;
                 Render();
                 return;
             }
+            _sweep?.Stop();
             var anim = new DoubleAnimation
             {
+                From = _display,
                 To = _pct,
                 Duration = new Duration(TimeSpan.FromMilliseconds(320)),
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
@@ -94,7 +101,8 @@ public sealed class RingGauge : Grid
             };
             Storyboard.SetTarget(anim, this);
             Storyboard.SetTargetProperty(anim, "DisplayValue");
-            new Storyboard { Children = { anim } }.Begin();
+            _sweep = new Storyboard { Children = { anim } };
+            _sweep.Begin();
         }
     }
 

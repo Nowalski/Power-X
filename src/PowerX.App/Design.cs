@@ -17,6 +17,21 @@ internal static class Design
 
     private static readonly Windows.UI.ViewManagement.UISettings UiSettings = new();
 
+    /// <summary>
+    /// Open or close an InfoBar that sits in a spaced StackPanel. A closed InfoBar is still a
+    /// visible zero-height child, so the panel puts its spacing on both sides of it and the page
+    /// shows a double gap where the bar would be. Collapsing it as well removes the gap; closing
+    /// with its own X does the same through <see cref="CollapseOnClose"/>.
+    /// </summary>
+    public static void Show(Microsoft.UI.Xaml.Controls.InfoBar bar, bool open)
+    {
+        bar.IsOpen = open;
+        bar.Visibility = open ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    }
+
+    public static void CollapseOnClose(Microsoft.UI.Xaml.Controls.InfoBar bar) =>
+        bar.Closed += (s, _) => s.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+
     /// <summary>Windows' Settings > Accessibility > Visual effects > Animation effects.</summary>
     public static bool AnimationsEnabled
     {

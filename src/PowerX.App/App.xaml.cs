@@ -89,7 +89,8 @@ public partial class App : Application
             var info = new FileInfo(file);
             if (info.Exists && info.Length > 1_048_576)
                 File.Move(file, file + ".old", overwrite: true);
-            File.AppendAllText(file,
+            // Through SafeFile: a link planted at crash.log must not redirect this elevated write.
+            PowerX.Core.Diagnostics.SafeFile.AppendAllText(file,
                 $"[{DateTimeOffset.Now:o}] {source}: {ex}\n\n");
         }
         catch (Exception logEx)

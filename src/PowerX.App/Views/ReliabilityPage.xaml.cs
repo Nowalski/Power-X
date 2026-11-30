@@ -33,7 +33,7 @@ public sealed partial class ReliabilityPage : Page
         InitializeComponent();
         PageLayout.LeftCap(this, Root, PageLayout.ListCap);
         StabilityChart.Accent = Color.FromArgb(0xFF, 0x3A, 0xA0, 0x55);
-        RebootBar.IsOpen = false;
+        Design.Show(RebootBar, false);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -79,7 +79,7 @@ public sealed partial class ReliabilityPage : Page
               + $"{Plural(s.AppFailures, "app failure")}, {Plural(s.WindowsFailures, "Windows failure")} "
               + $"and {Plural(s.FailedUpdates, "failed update")}.";
 
-        RebootBar.IsOpen = s.PendingReboot.Pending;
+        Design.Show(RebootBar, s.PendingReboot.Pending);
         RebootBar.Message = string.Join("\n", s.PendingReboot.Reasons);
 
         Tiles.Children.Clear();
@@ -131,7 +131,8 @@ public sealed partial class ReliabilityPage : Page
             _ => true,
         }).Take(300).Select(r => new ReliabilityRowVm(
             r.When.ToString("dd MMM HH:mm", CultureInfo.CurrentCulture),
-            (r.Failed ? "Failed: " : "") + (r.Product.Length > 0 ? r.Product : r.Source),
+            (r.Failed ? "Failed: " : r is { Source: "MsiInstaller", EventId: 1034 } ? "Removed: " : "")
+                + (r.Product.Length > 0 ? r.Product : r.Source),
             ReliabilityHistory.CategoryName(r.Category) + (r.Message.Length > 0 ? " · " + ReliabilityHistory.Summarize(r) : ""),
             r.Category is ReliabilityCategory.AppFailure or ReliabilityCategory.WindowsFailure || r.Failed ? Bad
                 : r.Category == ReliabilityCategory.Update ? Good : Neutral)).ToList();

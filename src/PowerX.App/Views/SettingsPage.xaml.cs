@@ -426,7 +426,7 @@ public sealed partial class SettingsPage : Page
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
             };
-            if (await dlg.ShowAsync() != ContentDialogResult.Primary || normal + risky == 0) return;
+            if (await Services.Dialogs.ShowAsync(dlg) != ContentDialogResult.Primary || normal + risky == 0) return;
 
             // A setup file can come from anyone, so the tweaks that switch off a protection (UAC,
             // Defender, the firewall, SmartScreen...) or are hard to undo get their own dialog:
@@ -460,7 +460,7 @@ public sealed partial class SettingsPage : Page
                 };
                 agree.Checked += (_, _) => riskDlg.IsPrimaryButtonEnabled = true;
                 agree.Unchecked += (_, _) => riskDlg.IsPrimaryButtonEnabled = false;
-                includeRisky = await riskDlg.ShowAsync() == ContentDialogResult.Primary && agree.IsChecked == true;
+                includeRisky = await Services.Dialogs.ShowAsync(riskDlg) == ContentDialogResult.Primary && agree.IsChecked == true;
                 if (!includeRisky && normal == 0) return;
             }
 

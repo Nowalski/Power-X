@@ -111,6 +111,7 @@ public sealed partial class MainWindow : Window
         var work = new List<string>();
         if (RepairSession.Running) work.Add($"the repair job \"{RepairSession.Title}\"");
         if (CleanupSession.Running) work.Add("the disk cleanup");
+        if (TweakSession.Busy) work.Add("the tweak changes being applied");
         if (ComponentStoreSession.Busy) work.Add(ComponentStoreSession.Cleaning ? "the component store cleanup" : "the component store analysis");
         if (DefenderScanSession.Running) work.Add(DefenderScanSession.Full ? "the full Defender scan" : "the quick Defender scan");
         return work.Count == 0 ? null : string.Join(" and ", work);

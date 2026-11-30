@@ -1,0 +1,79 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace PowerX.Core.Diagnostics;
+
+/// <summary>
+/// Elevated writes to single files in a folder the user owns (%LOCALAPPDATA%\PowerX).
+/// <see cref="DataFolder"/> makes sure the folder is not a link, but a file inside it can be: any
+/// program of the user can put a symbolic link (with Developer Mode on) or a hard link at
+/// crash.log or at a fixed temp name, and a plain File.AppendAllText or WriteAllText from an
+/// elevated PowerX would then write into whatever system file it points at. Renames (File.Move,
+/// File.Replace) act on the name, not the target, so they need no such care; content writes do.
+/// </summary>
+public static partial class SafeFile
+{
+    private const uint FILE_APPEND_DATA = 0x0004;
+    private const uint FILE_READ_ATTRIBUTES = 0x0080;
+    private const uint SYNCHRONIZE = 0x00100000;
+    private const uint GENERIC_WRITE = 0x40000000;
+    private const uint FILE_SHARE_READ = 0x1;
+    private const uint CREATE_NEW = 1;
+    private const uint OPEN_ALWAYS = 4;
+    private const uint FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
+    private const uint FILE_ATTRIBUTE_REPARSE_POINT = 0x400;
+
+    // Pack = 4: the FILETIMEs are two DWORDs in the native struct, so a long here must not be
+    // aligned to 8 (that would insert padding after FileAttributes and shift every field).
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct BY_HANDLE_FILE_INFORMATION
+    {
+        public uint FileAttributes;
+        public long CreationTime, LastAccessTime, LastWriteTime;
+        public uint VolumeSerialNumber, FileSizeHigh, FileSizeLow, NumberOfLinks, FileIndexHigh, FileIndexLow;
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial SafeFileHandle CreateFile(string name, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetFileInformationByHandle(SafeFileHandle file, out BY_HANDLE_FILE_INFORMATION info);
+
+    /// <summary>
+    /// Append <paramref name="text"/> (UTF-8, no BOM) to <paramref name="path"/>, creating it if
+    /// needed. Refuses, and returns false, when the name is a symbolic link or junction or the file
+    /// has other hard links: the write would land on a file PowerX did not create.
+    /// </summary>
+    public static bool AppendAllText(string path, string text)
+    {
+        using var h = CreateFile(path, FILE_APPEND_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE, FILE_SHARE_READ, 0,
+            OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, 0);
+        if (h.IsInvalid || !IsPlainFile(h)) return false;
+        // A positional write at the current end. The handle only has FILE_APPEND_DATA, so Windows
+        // appends whatever offset is given; passing the length keeps that explicit.
+        RandomAccess.Write(h, new UTF8Encoding(false).GetBytes(text), RandomAccess.GetLength(h));
+        return true;
+    }
+
+    /// <summary>
+    /// Write <paramref name="text"/> to a new file with a random name next to
+    /// <paramref name="target"/> (CREATE_NEW, so an existing link at that name is never followed)
+    /// and return its path, for the caller to swap in with File.Replace or File.Move.
+    /// </summary>
+    public static string WriteNewTemp(string target, string text)
+    {
+        string dir = Path.GetDirectoryName(Path.GetFullPath(target)) ?? throw new ArgumentException("No folder.", nameof(target));
+        string tmp = Path.Combine(dir, Path.GetFileName(target) + "." + Guid.NewGuid().ToString("N")[..12] + ".tmp");
+        using var h = CreateFile(tmp, GENERIC_WRITE | SYNCHRONIZE, 0, 0, CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT, 0);
+        if (h.IsInvalid) throw new IOException($"Could not create {tmp} (error {Marshal.GetLastPInvokeError()}).");
+        RandomAccess.Write(h, new UTF8Encoding(false).GetBytes(text), 0);
+        return tmp;
+    }
+
+    private static bool IsPlainFile(SafeFileHandle h) =>
+        GetFileInformationByHandle(h, out var info) &&
+        (info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0 &&
+        info.NumberOfLinks <= 1;
+}

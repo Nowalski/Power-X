@@ -95,6 +95,12 @@ public sealed partial class MainWindow
             bool on = s.State == TweakState.Applied;
             list.Add(new("tweak:" + def.Id, $"{(on ? "Revert" : "Apply")} tweak: {def.Name}", "Tweak", async () =>
             {
+                // The label was decided when the list was built; the tweak may have been changed
+                // on the Tweaks page since. Act on its state now (a pinned button on Home runs this
+                // too), so "Apply" never re-applies an applied tweak.
+                var current = await Task.Run(() => new TweakEngine(TweakCatalog.Default).GetAllStatus()
+                    .FirstOrDefault(x => x.Definition.Id == def.Id));
+                if (current is not null) on = current.State == TweakState.Applied;
                 // One tweak change at a time across the app (a profile may be applying on Tweaks).
                 if (!TweakSession.TryBegin($"{(on ? "Reverting" : "Applying")} {def.Name}"))
                 {
@@ -191,6 +197,7 @@ public sealed partial class MainWindow
         PaletteOverlay.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (show)
         {
+            _commands = null;   // rebuild: tweak labels follow changes made elsewhere since the last open
             PaletteBox.Text = "";
             FilterPalette("");
             PaletteBox.Focus(FocusState.Programmatic);

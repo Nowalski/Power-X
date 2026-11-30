@@ -460,7 +460,10 @@ public sealed partial class ProcessesPage : Page
                 + "makes Windows stop or restart immediately. Unsaved work in every open program is lost.", "End tree")
             : await Confirm($"End {row.Name} and its child processes?", "Unsaved work will be lost.", "End tree");
         if (!ok) return;
-        Report(ProcessActions.EndTaskTree(row.Pid, snap, row.StartedAt), "End process tree");
+        // The dialog may have been open for a while: work out the tree again from the newest
+        // snapshot, so children that exited (and whose PIDs were reused) are not included.
+        var fresh = TelemetryHub.Instance.LastProcesses ?? snap;
+        Report(ProcessActions.EndTaskTree(row.Pid, fresh, row.StartedAt), "End process tree");
     }
 
     private async void Suspend_Click(object sender, RoutedEventArgs e)

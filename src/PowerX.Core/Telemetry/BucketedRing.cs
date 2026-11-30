@@ -3,24 +3,20 @@ namespace PowerX.Core.Telemetry;
 /// <summary>
 /// Long, coarse history for one metric: samples are averaged into fixed time buckets and only the
 /// bucket averages are kept, in a <see cref="MetricRing"/>. With 10-second buckets and 360 slots it
-/// holds the last hour in 360 doubles, whatever the sampling rate. The peak inside each bucket is
-/// kept alongside so a short spike is not averaged away on the chart's max label.
+/// holds the last hour in 360 doubles, whatever the sampling rate.
 /// </summary>
 public sealed class BucketedRing
 {
     private readonly MetricRing _avg;
-    private readonly MetricRing _peak;
     private readonly long _bucketTicks;
     private long _bucketStart = long.MinValue;
     private double _sum;
-    private double _max;
     private int _n;
 
     public BucketedRing(int capacity, TimeSpan bucket)
     {
         if (bucket <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(bucket));
         _avg = new MetricRing(capacity);
-        _peak = new MetricRing(capacity);
         _bucketTicks = bucket.Ticks;
         Bucket = bucket;
     }
@@ -45,7 +41,6 @@ public sealed class BucketedRing
             _bucketStart = at - at % _bucketTicks;
         }
         _sum += value;
-        if (_n == 0 || value > _max) _max = value;
         _n++;
     }
 
@@ -53,8 +48,7 @@ public sealed class BucketedRing
     {
         if (_n == 0) return;
         _avg.Add(_sum / _n);
-        _peak.Add(_max);
-        _sum = 0; _max = 0; _n = 0;
+        _sum = 0; _n = 0;
     }
 
     /// <summary>Bucket averages, oldest to newest, with the open bucket's running average last so
@@ -68,7 +62,4 @@ public sealed class BucketedRing
         all[^1] = _sum / _n;
         return all;
     }
-
-    /// <summary>The highest single sample in the retained window (not the highest average).</summary>
-    public double Peak() => Math.Max(_peak.Max(), _n > 0 ? _max : 0);
 }

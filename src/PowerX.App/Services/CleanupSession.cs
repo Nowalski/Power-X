@@ -67,14 +67,18 @@ public static class CleanupSession
         finally
         {
             LastRun = new CleanupRun { When = DateTimeOffset.Now, Cancelled = ct.IsCancellationRequested, Items = items };
-            _cts.Dispose();
-            _cts = null;
             CurrentName = "";
+            // Written before the run reports that it ended, so the page's history card (which
+            // reads the file at that moment) already includes it. Still "running" meanwhile, so
+            // a second cleanup cannot start in between.
             if (!DemoData.Active)
             {
-                var run = LastRun;
-                _ = Task.Run(() => CleanupInsights.Record(run));
+                var finished = LastRun;
+                try { await Task.Run(() => CleanupInsights.Record(finished)); }
+                catch (Exception ex) { App.Log("CleanupSession.History", ex); }
             }
+            _cts.Dispose();
+            _cts = null;
             Raise();
         }
 

@@ -13,8 +13,8 @@ public static class CommandRunner
     /// </summary>
     public sealed record Step(string File, string Arguments)
     {
-        /// <summary>Exit codes besides 0 that mean this step did its job, e.g. 2 from
-        /// <c>net stop</c> when the service was already stopped.</summary>
+        /// <summary>Exit codes besides 0 that mean this step did its job, e.g. 3010 from DISM
+        /// when a restart is needed (see Classify) or a tool's own documented 'nothing to do' code.</summary>
         public IReadOnlyList<int> OkCodes { get; init; } = [];
 
         /// <summary>Exit codes that mean "done, but read the output": the job still counts as a
@@ -184,11 +184,13 @@ public static class CommandRunner
             "Stops the update services, moves the SoftwareDistribution and catroot2 caches aside (renamed with the date and time, so Windows builds fresh ones), then restarts the services. This is the standard fix for stuck updates.",
             new Step[]
             {
-                // net exits 2 when the service is already stopped: nothing to do, which is fine.
-                new("net.exe", "stop wuauserv") { OkCodes = [2] },
-                new("net.exe", "stop cryptSvc") { OkCodes = [2] },
-                new("net.exe", "stop bits") { OkCodes = [2] },
-                new("net.exe", "stop msiserver") { OkCodes = [2] },
+                // Stopped through the Service Control Manager, not net.exe: net exits 2 both when a
+                // service is already stopped (fine) and for most real failures (access denied, a
+                // timeout), so its exit code cannot tell the two apart. The service's state can.
+                StopServiceStep("wuauserv"),
+                StopServiceStep("cryptSvc"),
+                StopServiceStep("bits"),
+                StopServiceStep("msiserver"),
                 RenameAsideStep(Path.Combine(Win, "SoftwareDistribution")),
                 RenameAsideStep(Path.Combine(Environment.SystemDirectory, "catroot2")),
                 // The services come back whatever happened above: stopped, or a step failed.
@@ -334,6 +336,41 @@ public static class CommandRunner
     /// now picks a name with the date and time in it, and a rename that fails fails the job.
     /// </para>
     /// </summary>
+    private static Step StopServiceStep(string name) =>
+        new("stop", name) { InProcess = onLine => StopService(name, TimeSpan.FromSeconds(45), onLine) };
+
+    /// <summary>Stop a service and wait until it has stopped. 0 when it is stopped (or was
+    /// already, or does not exist on this edition), 1 when it would not stop in time.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static int StopService(string name, TimeSpan timeout, Action<string> onLine)
+    {
+        try
+        {
+            using var sc = new System.ServiceProcess.ServiceController(name);
+            sc.Refresh();
+            if (sc.Status == System.ServiceProcess.ServiceControllerStatus.Stopped)
+            {
+                onLine($"{name} is already stopped.");
+                return 0;
+            }
+            onLine($"Stopping {name}...");
+            if (sc.Status != System.ServiceProcess.ServiceControllerStatus.StopPending) sc.Stop();
+            sc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, timeout);
+            onLine($"{name} stopped.");
+            return 0;
+        }
+        catch (InvalidOperationException ex) when (ex.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: 1060 })
+        {
+            onLine($"{name} is not installed on this PC, nothing to stop.");   // ERROR_SERVICE_DOES_NOT_EXIST
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            onLine($"Could not stop {name}: {ex.Message}");
+            return 1;
+        }
+    }
+
     private static Step RenameAsideStep(string folder) =>
         new("rename", folder) { InProcess = onLine => RenameAside(folder, DateTime.Now, onLine) };
 

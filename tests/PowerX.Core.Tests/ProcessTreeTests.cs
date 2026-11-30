@@ -26,6 +26,19 @@ public class ProcessTreeTests
         new(processes, DateTimeOffset.UtcNow, processes.Length, processes.Length);
 
     [Fact]
+    public void A_child_older_than_its_parent_belongs_to_a_previous_owner_of_the_pid()
+    {
+        int root = Base, real = Base + 4, stale = Base + 8;
+        var t = new DateTimeOffset(2026, 11, 30, 8, 0, 0, TimeSpan.Zero);
+        var snap = Snap(
+            P(root, 1) with { StartTime = t },
+            P(real, root) with { StartTime = t.AddMinutes(1) },
+            P(stale, root) with { StartTime = t.AddMinutes(-30) });
+
+        ProcessActions.TreePids(root, snap).Should().BeEquivalentTo([real, root]);
+    }
+
+    [Fact]
     public void The_tree_comes_back_leaves_first()
     {
         int root = Base, a = Base + 4, a1 = Base + 8, b = Base + 12, other = Base + 16;

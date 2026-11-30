@@ -161,11 +161,11 @@ public sealed partial class TasksPage : Page
         if (!r.Success)
         {
             sw.Toggled -= Toggle_Toggled; sw.IsOn = t.Enabled; sw.Toggled += Toggle_Toggled;
-            await new ContentDialog
+            await Services.Dialogs.ShowAsync(new ContentDialog
             {
                 Title = "Could not change this task", Content = r.Message ?? "Unknown error.",
                 CloseButtonText = "OK", XamlRoot = XamlRoot,
-            }.ShowAsync();
+            });
             return;
         }
         await LoadAsync();

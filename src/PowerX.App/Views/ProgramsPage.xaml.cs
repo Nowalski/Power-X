@@ -98,7 +98,7 @@ public sealed partial class ProgramsPage : Page
         // and a per-user install) share a name, and the name alone could pick the other one.
         if ((sender as FrameworkElement)?.DataContext is not ProgramVm vm) return;
 
-        var ok = await new ContentDialog
+        var ok = await Services.Dialogs.ShowAsync(new ContentDialog
         {
             Title = $"Uninstall {vm.Name}?",
             Content = vm.Program.IsPerUser
@@ -108,16 +108,16 @@ public sealed partial class ProgramsPage : Page
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = XamlRoot,
-        }.ShowAsync();
+        });
         if (ok != ContentDialogResult.Primary) return;
 
         var result = InstalledPrograms.Uninstall(vm.Program, quiet: false);
         if (!result.Success)
-            await new ContentDialog
+            await Services.Dialogs.ShowAsync(new ContentDialog
             {
                 Title = "Could not start the uninstaller",
                 Content = result.Message ?? "Unknown error.",
                 CloseButtonText = "Close", XamlRoot = XamlRoot,
-            }.ShowAsync();
+            });
     }
 }

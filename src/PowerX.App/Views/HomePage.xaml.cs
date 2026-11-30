@@ -40,7 +40,9 @@ public sealed partial class HomePage : Page
         BuildCustomize();
         ApplyCardVisibility();
         PageLayout.LeftCap(this, Root, 1480);
-        WelcomeBar.IsOpen = !AppSettings.Current.WelcomeDone;
+        // Not in demo mode, which exists for screenshots of a typical day, not a first launch.
+        Design.Show(WelcomeBar, !AppSettings.Current.WelcomeDone && !DemoData.Active);
+        Design.CollapseOnClose(WelcomeBar);
         _ = LoadGlanceAsync();
         // The first Home page is built inside MainWindow's constructor, before App.Window is set,
         // so the pinned card and its subscription are (re)done once the page is on screen.
@@ -88,7 +90,7 @@ public sealed partial class HomePage : Page
 
     private void WelcomeHealth_Click(object sender, RoutedEventArgs e)
     {
-        WelcomeBar.IsOpen = false;
+        Design.Show(WelcomeBar, false);
         Welcome_Close(WelcomeBar, e);
         App.Window?.Navigate("health");
     }

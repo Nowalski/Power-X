@@ -36,11 +36,11 @@ public sealed class AppSettings
     public string DismissedUpdateVersion { get; set; } = "";
     /// <summary>What the history charts show: "recent" (the last HistoryCapacity samples) or "hour".</summary>
     public string ChartRange { get; set; } = "recent";
-    /// <summary>Command palette entries the user pinned, by title, in pin order.</summary>
+    /// <summary>Command palette entries the user pinned, by command key ("nav:cpu", "tweak:..."), in pin order.</summary>
     public List<string> PinnedCommands { get; set; } = [];
-    /// <summary>Command palette entries run most recently, newest first, by title.</summary>
+    /// <summary>Command palette entries run most recently, newest first, by command key.</summary>
     public List<string> RecentCommands { get; set; } = [];
-    /// <summary>Home page cards the user switched off (by key: actions, cpu, tiles, top, recs, pinned).</summary>
+    /// <summary>Home page cards the user switched off (by key: pinned, actions, cpu, tiles, bottom).</summary>
     public List<string> HiddenHomeCards { get; set; } = [];
     /// <summary>True once the first-run welcome has been shown or dismissed.</summary>
     public bool WelcomeDone { get; set; }
@@ -64,8 +64,13 @@ public sealed class AppSettings
         {
             try
             {
-                if (File.Exists(p) && JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(p)) is { } s)
+                if (File.Exists(p) && File.ReadAllText(p) is { } json && JsonSerializer.Deserialize<AppSettings>(json) is { } s)
+                {
+                    // Settings from before the welcome existed: this is someone upgrading, not a
+                    // first launch, so they do not get the first-run welcome.
+                    if (!json.Contains("\"WelcomeDone\"", StringComparison.Ordinal)) s.WelcomeDone = true;
                     return s;
+                }
             }
             catch (Exception) { /* corrupt / unreadable — try the backup, then defaults */ }
         }
@@ -94,8 +99,8 @@ public sealed class AppSettings
             {
                 // Write to a temp file and swap it in, so a crash (or the installer killing us)
                 // mid-write can't leave settings.json truncated. Keep the previous good copy as .bak.
-                string tmp = Path + ".tmp";
-                File.WriteAllText(tmp, json);
+                // A random temp name created new: a fixed name could already be a link to a system file.
+                string tmp = PowerX.Core.Diagnostics.SafeFile.WriteNewTemp(Path, json);
                 if (File.Exists(Path)) File.Replace(tmp, Path, Path + ".bak", ignoreMetadataErrors: true);
                 else File.Move(tmp, Path);
             }

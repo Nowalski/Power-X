@@ -45,7 +45,7 @@ public sealed partial class ToolsPage : Page
     private void RefreshRebootState()
     {
         var status = Services.DemoData.Active ? Services.DemoData.PendingReboot() : PendingReboot.Check();
-        RebootBar.IsOpen = status.Pending;
+        Design.Show(RebootBar, status.Pending);
         RebootReasons.Text = status.Pending
             ? string.Join("\n", status.Reasons.Select(r => "- " + r))
             : "";

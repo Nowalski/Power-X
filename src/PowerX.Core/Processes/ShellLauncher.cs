@@ -28,8 +28,8 @@ public static partial class ShellLauncher
 
     /// <summary>
     /// Open a web address or document the way double-clicking it in Explorer would, unelevated.
-    /// When there is no unelevated process to borrow, a web address or a Settings page still
-    /// opens the ordinary way; anything else (a file, another protocol) fails instead.
+    /// When there is no unelevated process to borrow, only a Settings page still opens the ordinary
+    /// way; anything else (a web address, a file, another protocol) fails and says so.
     /// </summary>
     public static ActionResult Open(string target)
     {
@@ -38,12 +38,12 @@ public static partial class ShellLauncher
         string? unelevatedError = TryStart(explorer, Quote(target), out _);
         if (unelevatedError is null) return ActionResult.Ok;
 
-        // The fallback runs with PowerX's administrator rights. For a web page or a Settings page
-        // that is an elevated browser or Settings window at worst. For a file or any other
-        // protocol it would start whatever program is registered for it (which any program of
-        // the user can change in HKCU) as administrator, so those are not opened at all.
+        // The fallback runs with PowerX's administrator rights. Settings is part of Windows, so an
+        // elevated Settings window is the worst case. A web address, a file or any other protocol
+        // would start whatever program is registered for it, which any program of the user can
+        // change in HKCU (UserChoice), as administrator, so those are not opened at all.
         if (!MayOpenElevated(target))
-            return ActionResult.Fail($"It could not be opened with your normal rights ({unelevatedError}), and PowerX does not open files as administrator.");
+            return ActionResult.Fail($"It could not be opened with your normal rights ({unelevatedError}), and PowerX does not open it as administrator. Open it yourself: {target}");
         try
         {
             Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
@@ -55,11 +55,10 @@ public static partial class ShellLauncher
         }
     }
 
-    /// <summary>Targets <see cref="Open"/> may still start the ordinary, elevated way: http(s) links and ms-settings: pages.</summary>
+    /// <summary>Targets <see cref="Open"/> may still start the ordinary, elevated way: ms-settings: pages only.</summary>
     internal static bool MayOpenElevated(string target) =>
         Uri.TryCreate(target.Trim(), UriKind.Absolute, out var u) &&
-        (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp ||
-         u.Scheme.Equals("ms-settings", StringComparison.OrdinalIgnoreCase));
+        u.Scheme.Equals("ms-settings", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Start <paramref name="file"/> with <paramref name="arguments"/> unelevated. Never falls

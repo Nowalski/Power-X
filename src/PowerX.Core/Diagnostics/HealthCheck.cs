@@ -85,7 +85,7 @@ public static class HealthCheck
                 var store = await ComponentStore.AnalyzeAsync(ct);
                 if (store.Error is null && store.CleanupRecommended)
                     items.Add(R("Storage", $"Component store cleanup recommended ({Bytes((ulong)store.PotentialSavingsBytes)} reclaimable)",
-                        "Windows itself flags this as worth doing.", RecommendationImpact.Low, "tools", "Open Tools"));
+                        "Windows itself flags this as worth doing.", RecommendationImpact.Low, "cleanup", "Open Cleanup"));
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception) { }

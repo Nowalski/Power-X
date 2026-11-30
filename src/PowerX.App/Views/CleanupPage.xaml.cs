@@ -46,7 +46,8 @@ public sealed partial class CleanupPage : Page
     {
         InitializeComponent();
         PageLayout.LeftCap(this, Root, 1120);
-        ResultBar.IsOpen = false;
+        Design.Show(ResultBar, false);
+        Design.CollapseOnClose(ResultBar);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -294,12 +295,10 @@ public sealed partial class CleanupPage : Page
             PrimaryButtonText = "Delete", CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
         };
-        ContentDialogResult answer;
-        try { answer = await dialog.ShowAsync(); }
-        catch (Exception ex) { App.Log("Cleanup.Confirm", ex); answer = ContentDialogResult.None; }
+        var answer = await Dialogs.ShowAsync(dialog);
         if (answer != ContentDialogResult.Primary) { UpdateTotals(); return; }
 
-        ResultBar.IsOpen = false;
+        Design.Show(ResultBar, false);
         await CleanupSession.RunAsync(picked);
     }
 
@@ -346,7 +345,7 @@ public sealed partial class CleanupPage : Page
             + $"{run.Deleted:N0} file{Fmt.S(run.Deleted)} deleted."
             + (run.Failed > 0 ? $" {run.Failed:N0} in use or protected, skipped; closing the program that holds them and cleaning again usually frees them." : "")
             + (skipped.Count > 0 ? " " + string.Join(" ", skipped.Select(s => s.SkipReason)) : "");
-        ResultBar.IsOpen = true;
+        Design.Show(ResultBar, true);
     }
 
     private void RenderHistory()

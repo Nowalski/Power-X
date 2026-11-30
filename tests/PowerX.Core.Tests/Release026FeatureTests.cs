@@ -51,7 +51,6 @@ public class Release026FeatureTests
         r.Add(7, Sec(21));                         // open bucket 2
         r.Count.Should().Be(2);
         r.ToArray().Should().Equal(15, 50, 7);
-        r.Peak().Should().Be(60);
         r.Covered.Should().Be(TimeSpan.FromSeconds(20));
     }
 
@@ -151,6 +150,14 @@ public class Release026FeatureTests
         ReliabilityHistory.Summarize(update).Should().StartWith("Failed with error 0x80073D02: the app was in use");
     }
 
+    [Theory]
+    [InlineData("MsiInstaller", "Windows Installer installed the product. Product Name: X. Installation success or error status: 0.", false)]
+    [InlineData("MsiInstaller", "Windows Installer installed the product. Product Name: X. Installation success or error status: 3010.", false)]
+    [InlineData("MsiInstaller", "Windows Installer installed the product. Product Name: X. Installation success or error status: 1603.", true)]
+    [InlineData("Application Error", "status: 1603", false)]
+    public void MsiFailed_reads_the_status_in_the_message(string source, string message, bool failed) =>
+        ReliabilityHistory.MsiFailed(source, message).Should().Be(failed);
+
     [Fact]
     public void Summary_counts_and_report_text()
     {
@@ -248,6 +255,49 @@ public class Release026FeatureTests
             runs[1].Failed.Should().Be(1);
         }
         finally { File.Delete(path); }
+    }
+
+    // ---------------------------------------------------------------- SafeFile
+
+    [Fact]
+    public void SafeFile_appends_and_writes_new_temp_files()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "px-safefile-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string log = Path.Combine(dir, "crash.log");
+            SafeFile.AppendAllText(log, "one\n").Should().BeTrue();
+            SafeFile.AppendAllText(log, "two\n").Should().BeTrue();
+            File.ReadAllText(log).Should().Be("one\ntwo\n");
+
+            string tmp = SafeFile.WriteNewTemp(Path.Combine(dir, "settings.json"), "{}");
+            Path.GetDirectoryName(tmp).Should().Be(dir);
+            File.ReadAllText(tmp).Should().Be("{}");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void SafeFile_refuses_to_append_through_a_hard_link()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "px-safefile-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string victim = Path.Combine(dir, "victim.txt");
+            File.WriteAllText(victim, "original");
+            string link = Path.Combine(dir, "crash.log");
+            using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                       Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c mklink /H \"{link}\" \"{victim}\"")
+                   { CreateNoWindow = true, UseShellExecute = false })!)
+                p.WaitForExit(10_000);
+            File.Exists(link).Should().BeTrue("the test needs the hard link");
+
+            SafeFile.AppendAllText(link, "injected").Should().BeFalse();
+            File.ReadAllText(victim).Should().Be("original");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 
     // ---------------------------------------------------------------- LargestFiles

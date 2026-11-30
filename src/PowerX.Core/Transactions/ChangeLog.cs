@@ -39,7 +39,9 @@ public sealed class ChangeLog
             WithCrossProcessLock(() =>
             {
                 if (!FolderIsSafe()) return;
-                File.AppendAllText(_path, JsonSerializer.Serialize(record, Json) + Environment.NewLine);
+                // SafeFile refuses a link at the file name itself; FolderIsSafe covers the folders.
+                if (!Diagnostics.SafeFile.AppendAllText(_path, JsonSerializer.Serialize(record, Json) + Environment.NewLine))
+                    throw new IOException("The change history file is a link or has other names; it was not written.");
                 RotateIfLarge();
             });
         }
@@ -54,7 +56,6 @@ public sealed class ChangeLog
         {
             var info = new FileInfo(_path);
             if (!info.Exists || info.Length < 2_097_152 || !FolderIsSafe()) return;
-            string tmp = _path + ".tmp";
             using var source = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             using var reader = new StreamReader(source, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
             var keep = new Queue<string>(2000);
@@ -63,7 +64,7 @@ public sealed class ChangeLog
                 if (keep.Count == 2000) keep.Dequeue();
                 keep.Enqueue(line);
             }
-            File.WriteAllLines(tmp, keep);
+            string tmp = Diagnostics.SafeFile.WriteNewTemp(_path, string.Join(Environment.NewLine, keep) + Environment.NewLine);
             File.Replace(tmp, _path, null, ignoreMetadataErrors: true);
         }
         catch (IOException) { /* append succeeded; retry rotation on a later append */ }

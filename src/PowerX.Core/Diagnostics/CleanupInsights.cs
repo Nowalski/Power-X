@@ -111,6 +111,9 @@ public static class CleanupInsights
             {
                 if (File.Exists(root))
                 {
+                    // The same refusal the cleanup applies (a link at or above the folder), so the
+                    // preview never lists what Clean would skip.
+                    if (Path.GetDirectoryName(root) is not { } parent || CleanupScanner.RefuseRoot(parent, out _) is not null) continue;
                     var fi = new FileInfo(root);
                     if ((fi.Attributes & FileAttributes.ReparsePoint) == 0)
                         Offer(top, new CleanupPreviewItem(fi.FullName, fi.Length, fi.LastWriteTimeUtc), count);
@@ -118,7 +121,7 @@ public static class CleanupInsights
                 }
                 if (!Directory.Exists(root)) continue;
                 var di = new DirectoryInfo(root);
-                if ((di.Attributes & FileAttributes.ReparsePoint) != 0) continue;   // the cleanup refuses it too
+                if (CleanupScanner.RefuseRoot(root, out _) is not null) continue;   // the cleanup refuses it too
                 int n = 0;
                 foreach (var f in di.EnumerateFiles("*", opts))
                 {

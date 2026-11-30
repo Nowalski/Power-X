@@ -301,17 +301,17 @@ public sealed partial class StartupPage : Page
             PrimaryButtonText = "Remove", CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
         };
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Services.Dialogs.ShowAsync(confirm) != ContentDialogResult.Primary) return;
 
         var r = StartupProvider.Remove(entry);
         if (!r.Success) await Info("Could not remove this entry", r.Message);
         await LoadAsync();
     }
 
-    private async Task Info(string title, string? body) => await new ContentDialog
+    private async Task Info(string title, string? body) => await Services.Dialogs.ShowAsync(new ContentDialog
     {
         Title = title, Content = body ?? "", CloseButtonText = "OK", XamlRoot = XamlRoot,
-    }.ShowAsync();
+    });
 
     private static Border Chip(string text, Brush fg) => new()
     {
