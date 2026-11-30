@@ -45,8 +45,14 @@ internal static class MemTestCommand
 
         if (result is null) return 1;
         AnsiConsole.WriteLine();
+        if (result.Passed && result.Cancelled)
+        {
+            // Stopped (Ctrl+C) with no error found so far: that is not a pass.
+            AnsiConsole.MarkupLineInterpolated($"[yellow]■ Stopped after {result.PassesCompleted} of {passes} passes.[/] No errors in what was tested, but the test did not finish.");
+            return 2;
+        }
         if (result.Passed)
-            AnsiConsole.MarkupLineInterpolated($"[green]✔ No errors.[/] Tested {Format.Bytes((ulong)result.BytesTested)} · {result.Passes} passes · {result.Elapsed:mm\\:ss} · {result.AverageMBps / 1024:0.0} GB/s");
+            AnsiConsole.MarkupLineInterpolated($"[green]✔ No errors.[/] Tested {Format.Bytes((ulong)result.BytesTested)} · {result.PassesCompleted} passes · {result.Elapsed:mm\\:ss} · {result.AverageMBps / 1024:0.0} GB/s");
         else
             AnsiConsole.MarkupLineInterpolated($"[red]✖ {result.Errors.Count} error{(result.Errors.Count == 1 ? "" : "s")}.[/] This memory (or its overclock) is unstable. First at offset 0x{result.Errors[0].ByteOffset:X}.");
         return result.Passed ? 0 : 1;

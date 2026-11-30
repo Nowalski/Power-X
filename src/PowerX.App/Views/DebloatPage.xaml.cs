@@ -13,6 +13,28 @@ public sealed partial class DebloatPage : Page
     private string _category = "All categories";
     private bool _loaded;
 
+    /// <summary>
+    /// A removal (or its confirmation) is under way. Everything that could start another one, or
+    /// change the list under it, is off until it ends: during a batch the checkboxes, each row's
+    /// Remove and Refresh used to stay live, so a second removal could run beside the first or
+    /// Refresh could rebuild the list the batch was still working through.
+    /// </summary>
+    private bool _busy;
+
+    /// <summary>The live controls of each row, to switch them off while busy.</summary>
+    private readonly List<(AppVm Vm, CheckBox Check, Button Remove)> _rowControls = [];
+
+    private void SetBusy(bool busy)
+    {
+        _busy = busy;
+        RefreshButton.IsEnabled = !busy;
+        Filter.IsEnabled = CategoryBox.IsEnabled = !busy;
+        foreach (var (vm, check, remove) in _rowControls)
+            check.IsEnabled = remove.IsEnabled = !busy && vm.CanRemove;
+        if (busy) RemoveSelected.IsEnabled = false;
+        else UpdateSelection();
+    }
+
     public DebloatPage()
     {
         InitializeComponent();
@@ -69,7 +91,11 @@ public sealed partial class DebloatPage : Page
         Render();
     }
 
-    private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
+    private async void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        await LoadAsync();
+    }
 
     private void Render()
     {
@@ -81,6 +107,7 @@ public sealed partial class DebloatPage : Page
                 a.App.PackageFamilyName.Contains(_filter, StringComparison.OrdinalIgnoreCase));
 
         Sections.Children.Clear();
+        _rowControls.Clear();
         foreach (var group in shown.GroupBy(a => a.Category).OrderBy(g => g.Key))
         {
             Sections.Children.Add(new TextBlock
@@ -99,7 +126,7 @@ public sealed partial class DebloatPage : Page
 
     private Border BuildRow(AppVm vm)
     {
-        var check = new CheckBox { IsChecked = vm.Selected, IsEnabled = vm.CanRemove, VerticalAlignment = VerticalAlignment.Center, MinWidth = 32 };
+        var check = new CheckBox { IsChecked = vm.Selected, IsEnabled = vm.CanRemove && !_busy, VerticalAlignment = VerticalAlignment.Center, MinWidth = 32 };
         check.Checked += (_, _) => vm.Selected = true;
         check.Unchecked += (_, _) => vm.Selected = false;
 
@@ -122,8 +149,9 @@ public sealed partial class DebloatPage : Page
         text.Children.Add(new TextBlock { Text = vm.Description, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
         text.Children.Add(new TextBlock { Text = $"{vm.Publisher} · {vm.App.PackageFamilyName}", FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"] });
 
-        var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center, IsEnabled = vm.CanRemove };
-        remove.Click += async (_, _) => await RemoveOne(vm, remove);
+        var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center, IsEnabled = vm.CanRemove && !_busy };
+        remove.Click += async (_, _) => await RemoveOne(vm);
+        _rowControls.Add((vm, check, remove));
 
         var grid = new Grid { ColumnSpacing = 10 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -139,60 +167,79 @@ public sealed partial class DebloatPage : Page
         return new Border { Style = (Style)Application.Current.Resources["CardStyle"], Margin = new Thickness(0, 3, 0, 3), Child = grid };
     }
 
-    private async Task RemoveOne(AppVm vm, Button trigger)
+    private async Task RemoveOne(AppVm vm)
     {
-        if (!await Confirm([vm])) return;
-        trigger.IsEnabled = false;
-        vm.Removing = true;
-        var result = await _inventory.RemoveAsync(vm.App.PackageFullName, vm.App.PackageFamilyName);
-        vm.Removing = false;
+        if (_busy) return;
+        // Off before the question is asked, so a double click cannot ask twice.
+        SetBusy(true);
+        try
+        {
+            if (!await Confirm([vm])) return;
+            vm.Removing = true;
+            PowerX.Core.Processes.ActionResult result;
+            try { result = await _inventory.RemoveAsync(vm.App.PackageFullName, vm.App.PackageFamilyName); }
+            finally { vm.Removing = false; }
 
-        if (result.Success)
-        {
-            _apps.Remove(vm);
-            Render();
+            if (result.Success)
+            {
+                _apps.Remove(vm);
+                Render();
+            }
+            else
+            {
+                await Error(vm.DisplayName, result.Message);
+            }
         }
-        else
+        catch (Exception ex)
         {
-            trigger.IsEnabled = true;
-            await Error(vm.DisplayName, result.Message);
+            App.Log("Debloat.Remove", ex);
+            await Error(vm.DisplayName, ex.Message);
         }
-        UpdateSelection();
+        finally { SetBusy(false); }
     }
 
     private async void RemoveSelected_Click(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         var picked = _apps.Where(a => a.Selected && a.CanRemove).ToList();
-        if (picked.Count == 0 || !await Confirm(picked)) return;
+        if (picked.Count == 0) return;
 
-        RemoveSelected.IsEnabled = false;
+        SetBusy(true);
         int ok = 0, failed = 0;
         var errors = new List<string>();
-        foreach (var vm in picked)
+        try
         {
-            vm.Removing = true;
-            var r = await _inventory.RemoveAsync(vm.App.PackageFullName, vm.App.PackageFamilyName);
-            vm.Removing = false;
-            if (r.Success) { _apps.Remove(vm); ok++; }
-            else { failed++; errors.Add($"{vm.DisplayName}: {r.Message}"); }
+            if (!await Confirm(picked)) return;
+            foreach (var vm in picked)
+            {
+                vm.Removing = true;
+                try
+                {
+                    var r = await _inventory.RemoveAsync(vm.App.PackageFullName, vm.App.PackageFamilyName);
+                    if (r.Success) { _apps.Remove(vm); ok++; }
+                    else { failed++; errors.Add($"{vm.DisplayName}: {r.Message}"); }
+                }
+                catch (Exception ex)
+                {
+                    App.Log("Debloat.RemoveSelected", ex);
+                    failed++; errors.Add($"{vm.DisplayName}: {ex.Message}");
+                }
+                finally { vm.Removing = false; }
+            }
+            Render();
         }
-        Render();
-        UpdateSelection();
+        finally { SetBusy(false); }
 
-        await new ContentDialog
-        {
-            Title = "Removal complete",
-            Content = $"{ok} removed" + (failed > 0 ? $", {failed} failed:\n\n{string.Join('\n', errors)}" : "."),
-            CloseButtonText = "OK",
-            XamlRoot = XamlRoot,
-        }.ShowAsync();
+        if (ok + failed > 0)
+            await Services.Dialogs.InfoAsync("Removal complete",
+                $"{ok} removed" + (failed > 0 ? $", {failed} failed:\n\n{string.Join('\n', errors)}" : "."), XamlRoot);
     }
 
     private void UpdateSelection()
     {
         int n = _apps.Count(a => a.Selected && a.CanRemove);
         SelectionText.Text = n == 0 ? "Nothing selected" : $"{n} app{(n == 1 ? "" : "s")} selected";
-        RemoveSelected.IsEnabled = n > 0;
+        RemoveSelected.IsEnabled = n > 0 && !_busy;
     }
 
     private async Task<bool> Confirm(IReadOnlyList<AppVm> apps)
@@ -205,24 +252,12 @@ public sealed partial class DebloatPage : Page
             : $"Remove these {apps.Count} apps for every user account on this PC? "
               + "Windows also stops installing them for new accounts.\n\n"
               + string.Join('\n', apps.Select(a => $"• {a.DisplayName}"));
-        return await new ContentDialog
-        {
-            Title = apps.Count == 1 ? "Remove app" : "Remove apps",
-            Content = body,
-            PrimaryButtonText = "Remove",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = XamlRoot,
-        }.ShowAsync() == ContentDialogResult.Primary;
+        return await Services.Dialogs.ConfirmAsync(apps.Count == 1 ? "Remove app" : "Remove apps",
+            body, "Remove", destructive: true, XamlRoot);
     }
 
-    private async Task Error(string name, string? message) => await new ContentDialog
-    {
-        Title = $"Could not remove {name}",
-        Content = message ?? "Unknown error.",
-        CloseButtonText = "Close",
-        XamlRoot = XamlRoot,
-    }.ShowAsync();
+    private Task Error(string name, string? message) =>
+        Services.Dialogs.InfoAsync($"Could not remove {name}", message ?? "Unknown error.", XamlRoot);
 
     private static Brush ClassBrush(RemovalClass c) => c switch
     {

@@ -8,10 +8,52 @@ namespace PowerX.Core.Diagnostics;
 /// </summary>
 public static class CommandRunner
 {
-    public sealed record Step(string File, string Arguments);
+    /// <summary>
+    /// One program run (or, with <see cref="InProcess"/>, one action PowerX does itself) in a job.
+    /// </summary>
+    public sealed record Step(string File, string Arguments)
+    {
+        /// <summary>Exit codes besides 0 that mean this step did its job, e.g. 2 from
+        /// <c>net stop</c> when the service was already stopped.</summary>
+        public IReadOnlyList<int> OkCodes { get; init; } = [];
 
-    /// <summary>Outcome of a job: its exit code, plus a report to open if it produced one.</summary>
-    public sealed record JobRun(int ExitCode, string? ReportPath);
+        /// <summary>Exit codes that mean "done, but read the output": the job still counts as a
+        /// success, with a warning (see <see cref="WarningNote"/>).</summary>
+        public IReadOnlyList<int> WarningCodes { get; init; } = [];
+
+        /// <summary>What a warning code means, shown in the console.</summary>
+        public string? WarningNote { get; init; }
+
+        /// <summary>
+        /// A restore step (<c>ipconfig /renew</c>, <c>net start ...</c>). It runs even when the
+        /// job was stopped or an earlier step failed, so a half-done job never leaves the machine
+        /// without an IP address or with Windows Update's services stopped. Stop does not cut it
+        /// short; it has its own time limit instead (<see cref="RestoreStepTimeout"/>).
+        /// </summary>
+        public bool AlwaysRun { get; init; }
+
+        /// <summary>Work PowerX does itself instead of starting <see cref="File"/>. Returns an
+        /// exit code like a program would.</summary>
+        public Func<Action<string>, int>? InProcess { get; init; }
+    }
+
+    /// <summary>How one step ended, read from its exit code.</summary>
+    public enum StepOutcome { Ok, RestartNeeded, Warning, Failed, Cancelled }
+
+    /// <summary>How a whole job ended.</summary>
+    public enum JobOutcome { Succeeded, RestartRecommended, SucceededWithWarnings, Failed, Cancelled }
+
+    /// <summary>
+    /// Outcome of a job: its exit code (0 when every step did its job, otherwise the code of the
+    /// first step that failed), how it ended, and a report to open if it produced one.
+    /// </summary>
+    public sealed record JobRun(int ExitCode, string? ReportPath)
+    {
+        public JobOutcome Outcome { get; init; } = ExitCode == 0 ? JobOutcome.Succeeded : JobOutcome.Failed;
+
+        /// <summary>The job did what it is for, possibly with a restart still to do or warnings to read.</summary>
+        public bool Succeeded => Outcome is JobOutcome.Succeeded or JobOutcome.RestartRecommended or JobOutcome.SucceededWithWarnings;
+    }
 
     public sealed record Job(
         string Category,
@@ -36,14 +78,41 @@ public static class CommandRunner
             : this(category, title, explanation, [], false, null, custom) { }
     }
 
+    /// <summary>The longest a restore step may take. Stop does not end it, this does.</summary>
+    internal static TimeSpan RestoreStepTimeout { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// What an exit code means for <paramref name="step"/>. 0 is success. 3010 (and 1641) is
+    /// Windows' "succeeded, restart required", which DISM returns after a repair and which used
+    /// to be shown as a failed job.
+    /// </summary>
+    public static StepOutcome Classify(Step step, int code, bool cancelled = false)
+    {
+        if (cancelled) return StepOutcome.Cancelled;
+        if (code == 0 || step.OkCodes.Contains(code)) return StepOutcome.Ok;
+        if (code is 3010 or 1641) return StepOutcome.RestartNeeded;
+        if (step.WarningCodes.Contains(code)) return StepOutcome.Warning;
+        return StepOutcome.Failed;
+    }
+
     private static string Win => Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-    private static string Temp => Path.GetTempPath();
+    /// <summary>
+    /// Where this run of PowerX writes the powercfg reports: a random folder under
+    /// %ProgramData%\PowerX\reports that only administrators can write to (the user can read it,
+    /// to open the report). They used to go to fixed names in %TEMP%, where any program of the
+    /// user could plant a link at that name and have the elevated powercfg write through it.
+    /// Created when a report job runs (see <see cref="RunAsync"/>).
+    /// </summary>
+    private static readonly string ReportDir = Path.Combine(DataFolder.ReportsRoot, DataFolder.RandomName());
 
     /// <summary>The Windows volume, e.g. "C:". Not always C:.</summary>
     internal static string SystemDrive =>
         Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows))?.TrimEnd('\\') is { Length: > 0 } d
             ? d
             : Environment.GetEnvironmentVariable("SystemDrive") ?? "C:";
+
+    private const string IpconfigNote =
+        "Some adapters reported an error. Disconnected and non-DHCP adapters always do; check the lines above for the adapter you use.";
 
     public static IReadOnlyList<Job> Jobs { get; } =
     [
@@ -73,7 +142,16 @@ public static class CommandRunner
         // ---- Disk ----
         new("Disk", "Scan the system drive (CHKDSK, online)",
             "Checks the Windows volume for file-system errors without taking it offline or making changes.",
-            "chkdsk.exe", $"{SystemDrive} /scan"),
+            new Step[]
+            {
+                // chkdsk: 1 = errors found and fixed, 2 = cleanup done or not needed. 3 = could
+                // not check, or errors were found and not fixed, which is a real failure.
+                new("chkdsk.exe", $"{SystemDrive} /scan")
+                {
+                    OkCodes = [2], WarningCodes = [1],
+                    WarningNote = "chkdsk found file-system errors and fixed them.",
+                },
+            }),
         new("Disk", "Schedule a full check of the system drive on next restart",
             "Queues chkdsk /f /r for the next boot (fixes errors and recovers readable data, and can take a long time). Answers 'Yes' to the schedule prompt for you.",
             "cmd.exe", $"/c echo Y| chkdsk {SystemDrive} /f /r /x", destructive: true),
@@ -82,7 +160,14 @@ public static class CommandRunner
         new("Network", "Flush DNS cache", "Clears cached DNS lookups. Harmless; fixes many 'site won't load' issues.",
             "ipconfig.exe", "/flushdns"),
         new("Network", "Release & renew IP address", "Drops and re-requests the DHCP lease on all adapters.",
-            new Step[] { new("ipconfig.exe", "/release"), new("ipconfig.exe", "/renew") }),
+            new Step[]
+            {
+                // ipconfig exits 1 when any adapter could not be released or renewed, and a
+                // disconnected or non-DHCP adapter always fails. A warning, not a failed job.
+                new("ipconfig.exe", "/release") { WarningCodes = [1], WarningNote = IpconfigNote },
+                // Never left released: renew runs even if release failed or the job was stopped.
+                new("ipconfig.exe", "/renew") { WarningCodes = [1], WarningNote = IpconfigNote, AlwaysRun = true },
+            }),
         new("Network", "Reset Winsock", "Resets the Windows Sockets catalog. Fixes networking corruption; restart afterwards. Removes custom LSP/VPN hooks.",
             "netsh.exe", "winsock reset", destructive: true),
         new("Network", "Reset the TCP/IP stack", "Rewrites the core TCP/IP registry keys to defaults. Restart afterwards.",
@@ -96,19 +181,21 @@ public static class CommandRunner
 
         // ---- Windows Update ----
         new("Windows Update", "Reset Windows Update components",
-            "Stops the update services, clears the SoftwareDistribution and catroot2 caches, then restarts them. This is the standard fix for stuck updates.",
+            "Stops the update services, moves the SoftwareDistribution and catroot2 caches aside (renamed with the date and time, so Windows builds fresh ones), then restarts the services. This is the standard fix for stuck updates.",
             new Step[]
             {
-                new("net.exe", "stop wuauserv"),
-                new("net.exe", "stop cryptSvc"),
-                new("net.exe", "stop bits"),
-                new("net.exe", "stop msiserver"),
-                new("cmd.exe", $"/c ren \"{Win}\\SoftwareDistribution\" SoftwareDistribution.old"),
-                new("cmd.exe", $"/c ren \"{Win}\\System32\\catroot2\" catroot2.old"),
-                new("net.exe", "start wuauserv"),
-                new("net.exe", "start cryptSvc"),
-                new("net.exe", "start bits"),
-                new("net.exe", "start msiserver"),
+                // net exits 2 when the service is already stopped: nothing to do, which is fine.
+                new("net.exe", "stop wuauserv") { OkCodes = [2] },
+                new("net.exe", "stop cryptSvc") { OkCodes = [2] },
+                new("net.exe", "stop bits") { OkCodes = [2] },
+                new("net.exe", "stop msiserver") { OkCodes = [2] },
+                RenameAsideStep(Path.Combine(Win, "SoftwareDistribution")),
+                RenameAsideStep(Path.Combine(Environment.SystemDirectory, "catroot2")),
+                // The services come back whatever happened above: stopped, or a step failed.
+                new("net.exe", "start wuauserv") { AlwaysRun = true },
+                new("net.exe", "start cryptSvc") { AlwaysRun = true },
+                new("net.exe", "start bits") { AlwaysRun = true },
+                new("net.exe", "start msiserver") { AlwaysRun = true },
             }, Destructive: true),
         new("Windows Update", "Reset the Microsoft Store cache",
             "Clears the Store's local cache. Opens the Store when done. Fixes many Store download failures.",
@@ -119,12 +206,12 @@ public static class CommandRunner
         // ---- Reports ----
         new("Reports", "Generate a power / energy report",
             "Traces power usage for 60 seconds and writes an HTML report of drivers and settings that hurt battery / idle power.",
-            "powercfg.exe", $"/energy /output \"{Path.Combine(Temp, "powerx-energy.html")}\" /duration 60",
-            openReport: Path.Combine(Temp, "powerx-energy.html")),
+            "powercfg.exe", $"/energy /output \"{Path.Combine(ReportDir, "powerx-energy.html")}\" /duration 60",
+            openReport: Path.Combine(ReportDir, "powerx-energy.html")),
         new("Reports", "Generate a battery report",
             "Writes an HTML report of battery capacity history and recent usage (laptops).",
-            "powercfg.exe", $"/batteryreport /output \"{Path.Combine(Temp, "powerx-battery.html")}\"",
-            openReport: Path.Combine(Temp, "powerx-battery.html")),
+            "powercfg.exe", $"/batteryreport /output \"{Path.Combine(ReportDir, "powerx-battery.html")}\"",
+            openReport: Path.Combine(ReportDir, "powerx-battery.html")),
         new("Reports", "Generate a system diagnostics report",
             $"Collects performance counters, a kernel trace and a full hardware / driver / service inventory for 60 seconds, then opens the HTML report Windows builds from it. Runs without opening Performance Monitor. Writes roughly 50 MB per run under {SystemDrive}\\PerfLogs.",
             SystemDiagnosticsReport.RunAsync),
@@ -152,68 +239,213 @@ public static class CommandRunner
     }
 
     /// <summary>
-    /// Run every step of a job, streaming output. The exit code is the last non-zero one, or 0.
+    /// Run every step of a job, streaming output.
+    /// <para>
+    /// The first step that fails, or Stop, ends the job: the steps after it are skipped, except
+    /// restore steps (<see cref="Step.AlwaysRun"/>), which still run so the machine is not left
+    /// half way (released with no IP address, or Windows Update's services stopped). Each exit
+    /// code is read through <see cref="Classify"/>, so "restart required" and "already stopped"
+    /// do not count as failures.
+    /// </para>
     /// </summary>
     public static async Task<JobRun> RunAsync(Job job, Action<string> onLine, CancellationToken ct = default)
     {
         if (job.Custom is not null) return await job.Custom(onLine, ct);
 
+        // A built-in report job writes into ReportDir, which must exist and be admin-only first.
+        if (job.OpenReportPath is not null &&
+            string.Equals(Path.GetDirectoryName(job.OpenReportPath), ReportDir, StringComparison.OrdinalIgnoreCase) &&
+            DataFolder.EnsureReportFolder(ReportDir) is null)
+        {
+            onLine($"Could not prepare a protected folder for the report ({ReportDir}), so it was not run.");
+            return new JobRun(-1, null);
+        }
+
         var startedAtUtc = DateTime.UtcNow;
-        int result = 0;
+        int failedCode = 0;
+        bool failed = false, cancelled = false, restart = false, warnings = false, saidSkipping = false;
         foreach (var step in job.Steps)
         {
-            if (job.Steps.Count > 1) onLine($"\n> {step.File} {step.Arguments}");
-            int code = await RunStepAsync(step, onLine, ct);
-            if (code != 0) result = code;
-            if (ct.IsCancellationRequested) break;
+            if (!failed && ct.IsCancellationRequested) cancelled = true;
+            if ((failed || cancelled) && !step.AlwaysRun)
+            {
+                if (!saidSkipping && job.Steps.Count > 1)
+                    onLine(failed
+                        ? "\nSkipping the remaining steps because the step above failed."
+                        : "\nStopped. Skipping the remaining steps.");
+                saidSkipping = true;
+                continue;
+            }
+
+            if (job.Steps.Count > 1) onLine($"\n> {step.File} {step.Arguments}".TrimEnd());
+
+            // A restore step must not be cut short by Stop, but must not hang forever either.
+            using var restoreLimit = step.AlwaysRun ? new CancellationTokenSource(RestoreStepTimeout) : null;
+            var token = restoreLimit?.Token ?? ct;
+
+            var (code, wasCancelled) = await RunStepAsync(step, onLine, token);
+            switch (Classify(step, code, wasCancelled && !step.AlwaysRun))
+            {
+                case StepOutcome.Ok:
+                    break;
+                case StepOutcome.RestartNeeded:
+                    restart = true;
+                    onLine("Done. Windows needs a restart to finish this.");
+                    break;
+                case StepOutcome.Warning:
+                    warnings = true;
+                    if (step.WarningNote is not null) onLine(step.WarningNote);
+                    break;
+                case StepOutcome.Cancelled:
+                    cancelled = true;
+                    break;
+                default:
+                    if (!failed) failedCode = code == 0 ? -1 : code;
+                    failed = true;
+                    break;
+            }
         }
 
-        if (job.OpenReportPath is null) return new JobRun(result, null);
+        var outcome = failed ? JobOutcome.Failed
+            : cancelled ? JobOutcome.Cancelled
+            : restart ? JobOutcome.RestartRecommended
+            : warnings ? JobOutcome.SucceededWithWarnings
+            : JobOutcome.Succeeded;
+        int exit = failed ? failedCode : cancelled ? -1 : 0;
+        JobRun Done(string? report) => new(exit, report) { Outcome = outcome };
+
+        if (job.OpenReportPath is null) return Done(null);
 
         if (IsFresh(job.OpenReportPath, startedAtUtc))
-            return new JobRun(result, job.OpenReportPath);
+            return Done(job.OpenReportPath);
 
         // Do not offer a report this run did not write. Saying so beats opening stale data.
-        if (result == 0)
+        if (exit == 0)
             onLine($"No report was written to {job.OpenReportPath}, so there is nothing to open.");
-        return new JobRun(result, null);
+        return Done(null);
     }
 
-    private static async Task<int> RunStepAsync(Step step, Action<string> onLine, CancellationToken ct)
-    {
-        using var p = new Process
-        {
-            StartInfo = new ProcessStartInfo(step.File, step.Arguments)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8,
-            },
-            EnableRaisingEvents = true,
-        };
-        p.OutputDataReceived += (_, e) => { if (e.Data is not null) onLine(e.Data); };
-        p.ErrorDataReceived += (_, e) => { if (e.Data is not null) onLine(e.Data); };
+    /// <summary>
+    /// A step that moves a Windows Update cache folder aside under a new name.
+    /// <para>
+    /// It was <c>ren SoftwareDistribution SoftwareDistribution.old</c>, which fails on every run
+    /// after the first because last time's .old folder is still there. The job then went on to
+    /// restart the services and reported the reset as done, with the cache untouched. Each run
+    /// now picks a name with the date and time in it, and a rename that fails fails the job.
+    /// </para>
+    /// </summary>
+    private static Step RenameAsideStep(string folder) =>
+        new("rename", folder) { InProcess = onLine => RenameAside(folder, DateTime.Now, onLine) };
 
+    /// <summary>The name to move <paramref name="folder"/> to: "name.old-yyyyMMdd-HHmmss", with
+    /// "-2", "-3"... added if that is taken.</summary>
+    internal static string AsideName(string folder, DateTime now, Func<string, bool> exists)
+    {
+        string baseName = $"{folder.TrimEnd('\\', '/')}.old-{now:yyyyMMdd-HHmmss}";
+        string candidate = baseName;
+        for (int i = 2; exists(candidate); i++) candidate = $"{baseName}-{i}";
+        return candidate;
+    }
+
+    /// <summary>Rename <paramref name="folder"/> aside. 0 when it was moved, or was not there to
+    /// begin with; 1 when it could not be moved.</summary>
+    internal static int RenameAside(string folder, DateTime now, Action<string> onLine)
+    {
         try
         {
-            p.Start();
-            p.BeginOutputReadLine();
-            p.BeginErrorReadLine();
-            await p.WaitForExitAsync(ct);
-            return p.ExitCode;
-        }
-        catch (OperationCanceledException)
-        {
-            try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { /* ignore */ }
-            onLine("cancelled");
-            return -1;
+            if (!Directory.Exists(folder))
+            {
+                onLine($"{folder} does not exist, so there is nothing to clear. Windows creates it when needed.");
+                return 0;
+            }
+            string target = AsideName(folder, now, p => Directory.Exists(p) || File.Exists(p));
+            Directory.Move(folder, target);
+            onLine($"Moved {folder} to {Path.GetFileName(target)}. Windows builds a fresh one.");
+            return 0;
         }
         catch (Exception ex)
         {
-            onLine($"Could not start {step.File}: {ex.Message}");
-            return -1;
+            onLine($"Could not rename {folder}: {ex.Message}");
+            onLine("This cache was not reset. A program may still be using it; restart Windows and run this again.");
+            return 1;
+        }
+    }
+
+    /// <summary>Every tool in the job list lives in System32. A bare name is resolved there
+    /// rather than left to the search order, which tries PowerX's own folder and the current
+    /// directory first.</summary>
+    internal static string SystemTool(string file) =>
+        Path.IsPathRooted(file) ? file : Path.Combine(Environment.SystemDirectory, file);
+
+    private static async Task<(int Code, bool Cancelled)> RunStepAsync(Step step, Action<string> onLine, CancellationToken ct)
+    {
+        if (step.InProcess is { } action)
+        {
+            if (ct.IsCancellationRequested) { onLine("cancelled"); return (-1, true); }
+            try { return (await Task.Run(() => action(onLine)), false); }
+            catch (Exception ex) { onLine($"{step.File} failed: {ex.Message}"); return (-1, false); }
+        }
+
+        // One DISM at a time across the app: Repair, the Health check and WinSxS all use it.
+        IDisposable? dismTurn = null;
+        if (Path.GetFileNameWithoutExtension(step.File).Equals("dism", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                dismTurn = await DismGate.EnterAsync(
+                    () => onLine("Waiting for another DISM operation to finish…"), ct);
+            }
+            catch (OperationCanceledException)
+            {
+                onLine("cancelled");
+                return (-1, true);
+            }
+        }
+
+        try
+        {
+            var encoding = ConsoleOutput.For(step.File);
+            using var p = new Process
+            {
+                StartInfo = new ProcessStartInfo(SystemTool(step.File), step.Arguments)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    // Each tool's own encoding: UTF-16 for SFC, the OEM code page for the rest.
+                    StandardOutputEncoding = encoding,
+                    StandardErrorEncoding = encoding,
+                },
+                EnableRaisingEvents = true,
+            };
+            p.OutputDataReceived += (_, e) => { if (e.Data is not null) onLine(ConsoleOutput.Clean(e.Data)); };
+            p.ErrorDataReceived += (_, e) => { if (e.Data is not null) onLine(ConsoleOutput.Clean(e.Data)); };
+
+            try
+            {
+                p.Start();
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                await p.WaitForExitAsync(ct);
+                return (p.ExitCode, false);
+            }
+            catch (OperationCanceledException)
+            {
+                // The tool is ended, not asked to stop: none of these console tools takes a signal.
+                try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { /* ignore */ }
+                onLine("cancelled");
+                return (-1, true);
+            }
+            catch (Exception ex)
+            {
+                onLine($"Could not start {step.File}: {ex.Message}");
+                return (-1, false);
+            }
+        }
+        finally
+        {
+            dismTurn?.Dispose();
         }
     }
 }

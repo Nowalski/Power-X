@@ -115,7 +115,30 @@ public static class WindowsUpdateControl
         "PauseQualityUpdatesStartTime", "PauseQualityUpdatesEndTime",
     ];
 
-    public static ActionResult Pause(int days)
+    /// <summary>
+    /// Pause, Disable and Restore one at a time. Two at once interleave their registry writes,
+    /// and a second Restore right behind the first (a double click) found the snapshot already
+    /// used up and applied Windows' defaults over the settings the first one had just put back.
+    /// A call that arrives while another is running is turned away rather than queued.
+    /// </summary>
+    private static readonly object Sync = new();
+
+    private static readonly ActionResult BusyResult =
+        ActionResult.Fail("Another Windows Update change is still being applied. Try again in a moment.");
+
+    /// <summary>Run <paramref name="change"/> under <see cref="Sync"/>, or report busy.</summary>
+    private static ActionResult Exclusive(Func<ActionResult> change)
+    {
+        if (!Monitor.TryEnter(Sync)) return BusyResult;
+        try { return change(); }
+        finally { Monitor.Exit(Sync); }
+    }
+
+    public static ActionResult Pause(int days) => Exclusive(() => PauseCore(days));
+    public static ActionResult Disable() => Exclusive(DisableCore);
+    public static ActionResult Restore() => Exclusive(RestoreCore);
+
+    private static ActionResult PauseCore(int days)
     {
         try
         {
@@ -137,7 +160,7 @@ public static class WindowsUpdateControl
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
     }
 
-    public static ActionResult Disable()
+    private static ActionResult DisableCore()
     {
         try
         {
@@ -192,13 +215,19 @@ public static class WindowsUpdateControl
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
     }
 
-    public static ActionResult Restore()
+    private static ActionResult RestoreCore()
     {
         try
         {
             ClearUxPause();
 
             var snap = LoadSnapshot();
+            // No snapshot and nothing disabled: an earlier Restore already put everything back
+            // (or nothing was ever changed). The defaults below are only for a machine that is
+            // still disabled, by an older PowerX or another tool; applied now they would
+            // overwrite the user's own settings.
+            if (snap is null && Status().State != WindowsUpdateState.Disabled)
+                return ActionResult.Ok;
             if (snap is not null)
             {
                 foreach (var name in UpdateServices)

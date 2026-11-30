@@ -33,8 +33,17 @@ public static class ComponentStore
 
     /// <param name="progress">DISM's own percentage (0 to 100) each time its progress bar moves.
     /// Nothing is reported before DISM draws its first bar, which can take a while.</param>
-    public static async Task<ComponentStoreInfo> AnalyzeAsync(IProgress<double>? progress, CancellationToken ct = default)
+    public static Task<ComponentStoreInfo> AnalyzeAsync(IProgress<double>? progress, CancellationToken ct = default) =>
+        AnalyzeAsync(progress, null, ct);
+
+    /// <param name="onWaiting">Called once if another DISM operation is running and this one has
+    /// to wait for it (see <see cref="DismGate"/>).</param>
+    public static async Task<ComponentStoreInfo> AnalyzeAsync(IProgress<double>? progress, Action? onWaiting, CancellationToken ct = default)
     {
+        // Waiting for another DISM (a 30 minute RestoreHealth, say) is not this analysis
+        // stalling, so the wait comes before the time limit starts.
+        using var turn = await DismGate.EnterAsync(onWaiting, ct);
+
         // DISM analyze usually takes under a minute but has been known to stall; cap it so the
         // caller's button never gets stuck disabled.
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -82,6 +91,18 @@ public static class ComponentStore
     /// percentage instead of arriving as one "[=====  20.0%  ]" line per step.</summary>
     public static async Task<int> StartCleanupAsync(Action<string> onLine, IProgress<double>? progress, CancellationToken ct = default)
     {
+        IDisposable turn;
+        try
+        {
+            turn = await DismGate.EnterAsync(() => onLine("Waiting for another DISM operation to finish…"), ct);
+        }
+        catch (OperationCanceledException)
+        {
+            onLine("Cleanup cancelled before it started.");
+            return -1;
+        }
+
+        using (turn)
         try
         {
             var (code, _) = await RunDismAsync("/English /Online /Cleanup-Image /StartComponentCleanup", onLine, progress, ct);
@@ -90,7 +111,9 @@ public static class ComponentStore
         }
         catch (OperationCanceledException)
         {
-            onLine("Cleanup cancelled. DISM finishes the current step before stopping.");
+            // DISM is ended at once (its whole process tree), not asked to wind down. Whatever it
+            // had already removed stays removed; the rest is left for the next cleanup.
+            onLine("Cleanup stopped. DISM was ended; what it had already cleaned up stays cleaned, the rest is left for next time.");
             return -1;
         }
         catch (Exception ex)
@@ -183,10 +206,14 @@ public static class ComponentStore
     {
         using var p = new Process
         {
-            StartInfo = new ProcessStartInfo("dism.exe", args)
+            // By full path, so Windows never searches PowerX's folder or the current directory first.
+            StartInfo = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "dism.exe"), args)
             {
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true,
+                // DISM writes in the OEM code page of its hidden console (see ConsoleOutput).
+                StandardOutputEncoding = ConsoleOutput.OemEncoding,
+                StandardErrorEncoding = ConsoleOutput.OemEncoding,
             },
             EnableRaisingEvents = true,
         };
@@ -194,7 +221,7 @@ public static class ComponentStore
         p.OutputDataReceived += (_, e) =>
         {
             if (e.Data is null) return;
-            string text = e.Data;
+            string text = e.Data.Replace("\0", "");
             if (progress is not null && ParseProgress(text) is { } pct)
             {
                 // Shown as a percentage, not as a line per redraw. Anything else that shared the

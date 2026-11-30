@@ -12,6 +12,11 @@ public sealed partial class CrashPage : Page
     private bool _loaded;
     private int _scanGen;
 
+    /// <summary>The scan in progress. A new scan cancels it: changing the range or ticking
+    /// "dumps" twice used to leave every superseded scan running to the end (reading dumps,
+    /// sometimes for many seconds) with nobody waiting for the result.</summary>
+    private CancellationTokenSource? _scanCts;
+
     public CrashPage()
     {
         InitializeComponent();
@@ -20,6 +25,8 @@ public sealed partial class CrashPage : Page
         _ = ScanAsync();
     }
 
+    protected override void OnNavigatedFrom(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e) => _scanCts?.Cancel();
+
     private void Range_Changed(object sender, SelectionChangedEventArgs e) { if (_loaded) _ = ScanAsync(); }
     private void Dumps_Changed(object sender, RoutedEventArgs e) { if (_loaded) _ = ScanAsync(); }
     private void Rescan_Click(object sender, RoutedEventArgs e) => _ = ScanAsync();
@@ -27,6 +34,8 @@ public sealed partial class CrashPage : Page
     private async Task ScanAsync()
     {
         int gen = ++_scanGen;   // supersede any scan still running
+        _scanCts?.Cancel();
+        var cts = _scanCts = new CancellationTokenSource();
         RescanButton.IsEnabled = false;
         Summary.Text = "Scanning what Windows recorded…";
         List.Children.Clear();
@@ -40,6 +49,7 @@ public sealed partial class CrashPage : Page
             ReadDumps = dumps,
             IncludeMachineStore = dumps || PrivilegeCheck.IsElevated(),
             Max = 80,
+            Cancel = cts.Token,
         };
 
         IReadOnlyList<CrashInsight> insights;
@@ -47,7 +57,11 @@ public sealed partial class CrashPage : Page
         {
             insights = Services.DemoData.Active
                 ? Services.DemoData.Crashes()
-                : await Task.Run(() => CrashScanner.Scan(opt));
+                : await Task.Run(() => CrashScanner.Scan(opt), cts.Token);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;   // a newer scan took over
         }
         catch (Exception ex)
         {
@@ -56,6 +70,12 @@ public sealed partial class CrashPage : Page
             Summary.Text = "Could not read crash history: " + ex.Message;
             RescanButton.IsEnabled = true;
             return;
+        }
+
+        finally
+        {
+            if (_scanCts == cts) _scanCts = null;
+            cts.Dispose();
         }
 
         if (gen != _scanGen) return;   // a newer scan started while this one ran

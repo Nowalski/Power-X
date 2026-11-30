@@ -56,6 +56,10 @@ internal static class ComponentStoreSession
 
     public static bool Busy => Analyzing || Cleaning;
 
+    /// <summary>The analysis or cleanup is queued behind another DISM operation (a Repair job,
+    /// say) and has not started yet; see <see cref="DismGate"/>.</summary>
+    public static bool WaitingForDism { get; private set; }
+
     /// <summary>Start an analysis unless DISM is already running for one of these.</summary>
     public static async void Analyze()
     {
@@ -64,8 +68,10 @@ internal static class ComponentStoreSession
         AnalysisStopped = false;
         Percent = null;
         AnalysisStartedAt = DateTimeOffset.Now;
+        WaitingForDism = false;
         var cts = _analysisCts = new CancellationTokenSource();
         Raise();
+        var ui = DispatcherQueue.GetForCurrentThread();
 
         try
         {
@@ -73,12 +79,13 @@ internal static class ComponentStoreSession
             {
                 // A report can be delivered after the run ended; it no longer means anything then.
                 if (!Analyzing) return;
+                WaitingForDism = false;
                 Percent = p;
                 Raise();
             });
             var info = DemoData.Active
                 ? DemoData.ComponentStore()
-                : await ComponentStore.AnalyzeAsync(progress, cts.Token);
+                : await ComponentStore.AnalyzeAsync(progress, () => OnUi(ui, () => { WaitingForDism = true; Raise(); }), cts.Token);
             Finish(info);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -96,6 +103,7 @@ internal static class ComponentStoreSession
             cts.Dispose();
             _analysisCts = null;
             Analyzing = false;
+            WaitingForDism = false;
             Raise();
         }
 
@@ -122,6 +130,7 @@ internal static class ComponentStoreSession
         CleanupPercent = null;
         CleanupStartedAt = DateTimeOffset.Now;
         CleanupLog.Clear();
+        WaitingForDism = false;
         var cts = _cleanupCts = new CancellationTokenSource();
         Raise();
 
@@ -133,16 +142,18 @@ internal static class ComponentStoreSession
             else ui.TryEnqueue(() => Append(s));
         }
 
+        int code = -1;
         try
         {
             var progress = new Progress<double>(p =>
             {
                 if (!Cleaning) return;
+                WaitingForDism = false;
                 CleanupPercent = p;
                 Raise();
             });
-            if (DemoData.Active) Line("Component cleanup finished. (demo)");
-            else await ComponentStore.StartCleanupAsync(Line, progress, cts.Token);
+            if (DemoData.Active) { Line("Component cleanup finished. (demo)"); code = 0; }
+            else code = await ComponentStore.StartCleanupAsync(Line, progress, cts.Token);
         }
         catch (Exception ex)
         {
@@ -153,10 +164,20 @@ internal static class ComponentStoreSession
         {
             cts.Dispose();
             _cleanupCts = null;
-            CleanedSinceAnalysis = true;
+            // Only a cleanup that finished changes the store. One that failed or was stopped
+            // used to mark the analysis out of date too, hiding a still-valid "cleanup
+            // recommended" behind "analyze again".
+            if (code == 0) CleanedSinceAnalysis = true;
+            WaitingForDism = false;
             Cleaning = false;
             Raise();
         }
+    }
+
+    private static void OnUi(DispatcherQueue? ui, Action action)
+    {
+        if (ui is null || ui.HasThreadAccess) action();
+        else ui.TryEnqueue(() => action());
     }
 
     private static void Append(string line)

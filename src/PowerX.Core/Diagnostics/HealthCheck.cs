@@ -69,7 +69,16 @@ public static class HealthCheck
         var results = await Task.WhenAll(checks.Select(check => Task.Run(() => Safe(check), ct)));
         var items = results.SelectMany(r => r).ToList();
 
-        if (deep)
+        if (deep && DismGate.IsBusy)
+        {
+            // A repair or WinSxS cleanup has DISM. Waiting for it could hold the whole health
+            // check for half an hour, and running a second DISM next to it is what the gate is
+            // there to prevent, so this one check is left out and the report says so.
+            items.Add(R("Storage", "Component store not checked",
+                "Another DISM operation (a repair or a WinSxS cleanup) was running. Run the deep scan again when it has finished.",
+                RecommendationImpact.Low, "repair", "Open Repair"));
+        }
+        else if (deep)
         {
             try
             {

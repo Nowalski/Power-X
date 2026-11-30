@@ -184,6 +184,54 @@ public static class ProcessActions
     public static ActionResult SearchOnline(string name) =>
         ShellLauncher.Open($"https://www.google.com/search?q={Uri.EscapeDataString(name + " process")}");
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetProcessTimes(nint process, out long creation, out long exit, out long kernel, out long user);
+
+    private const string Replaced =
+        "That process has already ended, and Windows has given its process ID to another program, so nothing was ended.";
+
+    private static long? CreationTime(nint handle) =>
+        GetProcessTimes(handle, out long created, out _, out _, out _) ? created : null;
+
+    /// <summary>
+    /// When the process with this ID started (as a FILETIME), or null if it cannot be read.
+    /// Together with the ID it names one process: Windows reuses an ID soon after its process
+    /// ends, but the new owner has a later start time.
+    /// </summary>
+    public static long? StartTimeOf(int pid)
+    {
+        if (pid <= 4) return null;
+        nint h = ProcessNative.OpenProcess(ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
+        if (h == 0) return null;
+        try { return CreationTime(h); }
+        finally { ProcessNative.CloseHandle(h); }
+    }
+
+    /// <summary>The process is still the one whose start time was read earlier.</summary>
+    internal static bool SameProcess(long? startedThen, long? startedNow) => startedThen == startedNow;
+
+    /// <summary>
+    /// End the process, but only if it is still the one that started at
+    /// <paramref name="startedAt"/> (from <see cref="StartTimeOf"/> when the user picked it).
+    /// <para>
+    /// Between opening the menu and confirming the dialog the process can exit and its ID go to a
+    /// new one; ending "PID 1234" then ended a program the user never chose. The check and the
+    /// termination use the same handle, so the process cannot change in between.
+    /// </para>
+    /// </summary>
+    public static ActionResult EndTask(int pid, long? startedAt) =>
+        WithHandle(pid, ProcessNative.PROCESS_TERMINATE | ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION, h =>
+        {
+            if (!SameProcess(startedAt, CreationTime(h))) return ActionResult.Fail(Replaced);
+            return ProcessNative.TerminateProcess(h, 0) ? ActionResult.Ok : ActionResult.Fail(Win32("End task"));
+        });
+
+    /// <summary>As <see cref="EndTaskTree"/>, after checking the root is still the process the
+    /// user picked (see <see cref="EndTask(int, long?)"/>).</summary>
+    public static ActionResult EndTaskTree(int pid, ProcessSnapshot snapshot, long? startedAt) =>
+        SameProcess(startedAt, StartTimeOf(pid)) ? EndTaskTree(pid, snapshot) : ActionResult.Fail(Replaced);
+
     private static ActionResult WithHandle(int pid, uint access, Func<nint, ActionResult> body)
     {
         if (pid <= 4) return ActionResult.Fail("This is a protected system process.");

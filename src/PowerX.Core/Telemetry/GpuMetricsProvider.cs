@@ -22,7 +22,18 @@ public sealed class GpuMetricsProvider : IDisposable
     private nint _sharedCounter;
     private bool _primed;
     private bool _broken;
-    private static IReadOnlyList<GpuAdapter>? _adapters;
+    private long _lastOpenAttemptMs;
+
+    /// <summary>How long to wait before trying the counters again after they failed to open,
+    /// and the least time between two rebuilds of the adapter list.</summary>
+    internal static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(30);
+
+    private static readonly object AdapterLock = new();
+    private static volatile IReadOnlyList<GpuAdapter>? _adapters;
+    private static int _adaptersVersion;
+    private static readonly AdapterRefreshPolicy Refresh = new(RetryInterval);
+
+    private static long NowMs => Environment.TickCount64;
 
     public GpuMetricsProvider(ILogger<GpuMetricsProvider>? log = null)
     {
@@ -32,9 +43,10 @@ public sealed class GpuMetricsProvider : IDisposable
 
     private void TryOpen()
     {
+        _lastOpenAttemptMs = NowMs;
         try
         {
-            if (Pdh.PdhOpenQueryW(0, 0, out _query) != 0) { _broken = true; return; }
+            if (Pdh.PdhOpenQueryW(0, 0, out _query) != 0) { _query = 0; _broken = true; return; }
             Pdh.PdhAddEnglishCounterW(_query, @"\GPU Engine(*)\Utilization Percentage", 0, out _engineCounter);
             Pdh.PdhAddEnglishCounterW(_query, @"\GPU Adapter Memory(*)\Dedicated Usage", 0, out _dedicatedCounter);
             Pdh.PdhAddEnglishCounterW(_query, @"\GPU Adapter Memory(*)\Shared Usage", 0, out _sharedCounter);
@@ -49,7 +61,19 @@ public sealed class GpuMetricsProvider : IDisposable
 
     public ProviderResult<GpuMetrics> Sample()
     {
-        if (_broken) return ProviderResult<GpuMetrics>.NotAvailable("GPU performance counters unavailable");
+        if (_broken)
+        {
+            // The counters can be missing for a while after a driver install or a GPU reset (TDR)
+            // and come back on their own. Opening them once at startup and never again left the
+            // GPU page saying "unavailable" until PowerX was restarted.
+            if (NowMs - _lastOpenAttemptMs < (long)RetryInterval.TotalMilliseconds)
+                return ProviderResult<GpuMetrics>.NotAvailable("GPU performance counters unavailable");
+            CloseQuery();
+            _broken = false;
+            _primed = false;
+            TryOpen();
+            if (_broken) return ProviderResult<GpuMetrics>.NotAvailable("GPU performance counters unavailable");
+        }
         try
         {
             if (Pdh.PdhCollectQueryData(_query) != 0)
@@ -71,7 +95,17 @@ public sealed class GpuMetricsProvider : IDisposable
             var dedicatedByAdapter = SumByLuid(Pdh.ReadArray(_dedicatedCounter));
             var sharedByAdapter = SumByLuid(Pdh.ReadArray(_sharedCounter));
 
+            // A driver update, a GPU reset or plugging in an eGPU gives the adapter a new LUID.
+            // The list used to be read once and kept, so none of the counters matched it any more
+            // and every adapter showed 0%. Counters for a LUID the list does not know mean the
+            // list is out of date: read it again (at most every RetryInterval).
             var adapters = QueryAdapters();
+            var known = adapters.Select(a => a.Luid).ToHashSet();
+            if (Refresh.ShouldRefresh(byAdapterAndType.Keys, known, NowMs))
+            {
+                adapters = RefreshAdapters();
+                Refresh.Refreshed(byAdapterAndType.Keys, adapters.Select(a => a.Luid).ToHashSet(), NowMs);
+            }
             var perAdapter = new List<GpuAdapterUsage>();
             foreach (var a in adapters.Where(a => a.Luid != 0))
             {
@@ -174,9 +208,30 @@ public sealed class GpuMetricsProvider : IDisposable
     }
 
     /// <summary>Every real display adapter, cheapest call first (DXGI, ~1 ms) merged with WMI's
-    /// driver version and current display mode where a name match is found. Cached after the
-    /// first call — adapters do not change without a restart PowerX would also need to survive.</summary>
-    public static IReadOnlyList<GpuAdapter> QueryAdapters() => _adapters ??= BuildAdapterList();
+    /// driver version and current display mode where a name match is found. Cached; rebuilt by
+    /// <see cref="Sample"/> when the counters name an adapter the list does not have.</summary>
+    public static IReadOnlyList<GpuAdapter> QueryAdapters()
+    {
+        if (_adapters is { } cached) return cached;
+        lock (AdapterLock) return _adapters ??= BuildAdapterList();
+    }
+
+    /// <summary>Goes up by one each time the adapter list changes, so a page that built its
+    /// adapter picker from an older list knows to build it again.</summary>
+    public static int AdaptersVersion => Volatile.Read(ref _adaptersVersion);
+
+    private static IReadOnlyList<GpuAdapter> RefreshAdapters()
+    {
+        lock (AdapterLock)
+        {
+            var fresh = BuildAdapterList();
+            var old = _adapters;
+            bool changed = old is null || !old.Select(a => a.Luid).SequenceEqual(fresh.Select(a => a.Luid));
+            _adapters = fresh;
+            if (changed) Interlocked.Increment(ref _adaptersVersion);
+            return fresh;
+        }
+    }
 
     private static IReadOnlyList<GpuAdapter> BuildAdapterList()
     {
@@ -255,8 +310,37 @@ public sealed class GpuMetricsProvider : IDisposable
         static int ToInt(object? v) => v is null ? 0 : Convert.ToInt32(v);
     }
 
-    public void Dispose()
+    private void CloseQuery()
     {
         if (_query != 0) { Pdh.PdhCloseQuery(_query); _query = 0; }
+    }
+
+    public void Dispose() => CloseQuery();
+}
+
+/// <summary>
+/// When the GPU adapter list should be read again: the counters carry a LUID the list does not
+/// have, and the last rebuild was at least <c>minInterval</c> ago. A LUID that is still unknown
+/// right after a rebuild (a software or remote adapter, or a duplicate the list folds away) is
+/// remembered and ignored, so it cannot cause a rebuild every interval for ever.
+/// </summary>
+internal sealed class AdapterRefreshPolicy(TimeSpan minInterval)
+{
+    private readonly HashSet<long> _ignored = [];
+    private long _lastRefreshMs = long.MinValue / 2;
+
+    public bool ShouldRefresh(IEnumerable<long> counterLuids, IReadOnlySet<long> known, long nowMs)
+    {
+        if (nowMs - _lastRefreshMs < (long)minInterval.TotalMilliseconds) return false;
+        lock (_ignored)
+            return counterLuids.Any(l => l != 0 && !known.Contains(l) && !_ignored.Contains(l));
+    }
+
+    public void Refreshed(IEnumerable<long> counterLuids, IReadOnlySet<long> knownAfter, long nowMs)
+    {
+        _lastRefreshMs = nowMs;
+        lock (_ignored)
+            foreach (long l in counterLuids)
+                if (l != 0 && !knownAfter.Contains(l)) _ignored.Add(l);
     }
 }

@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
+using PowerX.App.Services;
 using PowerX.Core.Diagnostics;
 using PowerX.Core.Transactions;
 using PowerX.Core.Tweaks;
@@ -21,9 +23,50 @@ public sealed partial class TweaksPage : Page
         Rebuild();
     }
 
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        TweakSession.Changed += Session_Changed;
+        // A change started here (or in Settings) may have finished while the page was away.
+        Rebuild();
+        ApplyBusy();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        // A running profile apply carries on; its summary is shown wherever the user is then.
+        TweakSession.Changed -= Session_Changed;
+    }
+
+    private void Session_Changed(object? sender, EventArgs e)
+    {
+        if (!TweakSession.Busy) Rebuild();
+        ApplyBusy();
+    }
+
+    /// <summary>The per-tweak switches, to switch them off while a change runs.</summary>
+    private readonly List<(ToggleSwitch Switch, bool Togglable)> _toggles = [];
+
+    /// <summary>
+    /// While any tweak change runs (here or in Settings), the profile buttons and every switch
+    /// are off and the summary line says what is running, so nothing can start a second change
+    /// beside it.
+    /// </summary>
+    private void ApplyBusy()
+    {
+        bool busy = TweakSession.Busy;
+        foreach (var b in _profileButtons) b.IsEnabled = !busy;
+        foreach (var (sw, togglable) in _toggles) sw.IsEnabled = togglable && !busy;
+        if (busy && TweakSession.Activity is { } what) Summary.Text = what;
+    }
+
+    /// <summary>The profile strip's apply/restore buttons.</summary>
+    private readonly List<Button> _profileButtons = [];
+
     private void BuildProfileStrip()
     {
         ProfileStrip.Children.Clear();
+        _profileButtons.Clear();
         foreach (var profile in Profiles.All)
             ProfileStrip.Children.Add(BuildProfileCard(profile));
     }
@@ -104,6 +147,8 @@ public sealed partial class TweaksPage : Page
         if (profile.Tone == ProfileTone.Aggressive)
             apply.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         apply.Click += ProfileApply_Click;
+        apply.IsEnabled = !TweakSession.Busy;
+        _profileButtons.Add(apply);
         footer.Children.Add(apply);
 
         // description stretches, footer pinned to the bottom so buttons line up across cards
@@ -130,7 +175,26 @@ public sealed partial class TweaksPage : Page
         if (profile is null) return;
 
         bool restore = profile.Tone == ProfileTone.Restore;
+        // Taken before the preview is shown, so a double click (or a switch, or Settings) cannot
+        // start a second change while this one is being confirmed or applied.
+        if (!TweakSession.TryBegin(restore ? "Restoring Windows defaults…" : $"Applying {profile.Name}…")) return;
+        try
+        {
+            await ApplyProfileAsync(profile, restore);
+        }
+        catch (Exception ex)
+        {
+            App.Log("Tweaks.Profile", ex);
+            await Dialogs.InfoAsync("Profile could not finish", ex.Message);
+        }
+        finally
+        {
+            TweakSession.End();
+        }
+    }
 
+    private async Task ApplyProfileAsync(OptimizationProfile profile, bool restore)
+    {
         // Compute the concrete diff against the live machine state.
         var willChange = new List<string>();
         var already = 0;
@@ -162,15 +226,9 @@ public sealed partial class TweaksPage : Page
 
         if (willChange.Count == 0)
         {
-            await new ContentDialog
-            {
-                Title = profile.Name,
-                Content = restore
+            await Dialogs.InfoAsync(profile.Name, restore
                     ? "PowerX hasn't applied any tweaks on this PC, so there is nothing to restore."
-                    : "Everything in this profile is already configured on this PC. No changes needed.",
-                CloseButtonText = "OK",
-                XamlRoot = XamlRoot,
-            }.ShowAsync();
+                    : "Everything in this profile is already configured on this PC. No changes needed.", XamlRoot);
             return;
         }
 
@@ -196,27 +254,21 @@ public sealed partial class TweaksPage : Page
         list.Children.Add(restorePoint);
 
         var scroll = new ScrollViewer { Content = list, MaxHeight = 360 };
-        var confirm = await new ContentDialog
-        {
-            Title = restore ? "Restore Windows defaults" : $"Apply {profile.Name}",
-            Content = scroll,
-            PrimaryButtonText = restore ? "Restore" : "Apply",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = XamlRoot,
-        }.ShowAsync();
-        if (confirm != ContentDialogResult.Primary) return;
+        if (!await Dialogs.ConfirmAsync(restore ? "Restore Windows defaults" : $"Apply {profile.Name}",
+                scroll, restore ? "Restore" : "Apply", destructive: true, XamlRoot)) return;
 
         string? rpNote = null;
         if (restorePoint.IsChecked == true)
         {
+            TweakSession.Report("Creating a restore point…");
             var rp = await Task.Run(() => SystemRestore.Create($"PowerX before {profile.Name}"));
             rpNote = rp.Success ? "Restore point created. " : $"Restore point skipped ({rp.Message}). ";
         }
 
+        TweakSession.Report(restore
+            ? $"Reverting {ids.Count} tweak{Fmt.S(ids.Count)}…"
+            : $"Applying {profile.Name}: {willChange.Count} tweak{Fmt.S(willChange.Count)}…");
         var result = await Task.Run(() => _engine.ApplyMany(ids, action));
-        BuildProfileStrip();
-        Rebuild();
 
         var parts = new List<string>();
         if (result.Succeeded > 0) parts.Add($"{result.Succeeded} changed");
@@ -241,14 +293,11 @@ public sealed partial class TweaksPage : Page
                 .Select(r => $"{r.TweakName}: {r.Message ?? "Unknown error."}"))
             : "";
 
-        await new ContentDialog
-        {
-            Title = result.Failed > 0 ? "Profile finished with failures" : restore ? "Restore complete" : $"{profile.Name} applied",
-            Content = (rpNote ?? "") + summary + restartMsg
-                      + failureDetails,
-            CloseButtonText = "OK",
-            XamlRoot = XamlRoot,
-        }.ShowAsync();
+        // Through Dialogs: the user may have gone to another page while it ran, and the
+        // summary must still reach them rather than throw on this page's missing XamlRoot.
+        await Dialogs.InfoAsync(
+            result.Failed > 0 ? "Profile finished with failures" : restore ? "Restore complete" : $"{profile.Name} applied",
+            (rpNote ?? "") + summary + restartMsg + failureDetails);
     }
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)
@@ -279,6 +328,7 @@ public sealed partial class TweaksPage : Page
                 s.Definition.Tags.Any(t => t.Contains(_filter, StringComparison.OrdinalIgnoreCase)));
 
         Sections.Children.Clear();
+        _toggles.Clear();
         foreach (var group in shown
                      .GroupBy(s => s.Definition.Category)
                      .OrderBy(g => g.Key))
@@ -331,7 +381,7 @@ public sealed partial class TweaksPage : Page
         var toggle = new ToggleSwitch
         {
             IsOn = status.State == TweakState.Applied,
-            IsEnabled = togglable,
+            IsEnabled = togglable && !TweakSession.Busy,
             OnContent = "On",
             OffContent = "Off",
             VerticalAlignment = VerticalAlignment.Center,
@@ -339,6 +389,7 @@ public sealed partial class TweaksPage : Page
             MinWidth = 0,
         };
         toggle.Toggled += Toggle_Toggled;
+        _toggles.Add((toggle, togglable));
 
         if (status.State == TweakState.Custom)
             text.Children.Add(Muted("Partially configured. Turn it on to apply the rest, or off to restore defaults.", 12, tertiary: true));
@@ -372,25 +423,35 @@ public sealed partial class TweaksPage : Page
         var def = _engine.Find(id)!;
         var action = sw.IsOn ? ChangeAction.Apply : ChangeAction.Revert;
 
-        if (action == ChangeAction.Apply && NeedsConfirm(def.Risk))
+        void Revert(bool on) { sw.Toggled -= Toggle_Toggled; sw.IsOn = on; sw.Toggled += Toggle_Toggled; }
+
+        // Another change is running (a profile, or Settings' restore): this one waits its turn.
+        if (!TweakSession.TryBegin($"Changing {def.Name}…")) { Revert(currentlyOn); return; }
+        TweakRecordView? rec = null;
+        try
         {
-            var proceed = await new ContentDialog
+            if (action == ChangeAction.Apply && NeedsConfirm(def.Risk) &&
+                !await Dialogs.ConfirmAsync(def.Name,
+                    $"{def.WhatItDoes}\n\nWhy: {def.WhyYouMightWant}\n\nDownside: {def.Downside}\n\nRisk: {RiskLabel(def.Risk)}",
+                    "Apply", destructive: true, XamlRoot))
             {
-                Title = def.Name,
-                Content = $"{def.WhatItDoes}\n\nWhy: {def.WhyYouMightWant}\n\nDownside: {def.Downside}\n\nRisk: {RiskLabel(def.Risk)}",
-                PrimaryButtonText = "Apply",
-                CloseButtonText = "Cancel",
-                DefaultButton = ContentDialogButton.Close,
-                XamlRoot = XamlRoot,
-            }.ShowAsync();
-            if (proceed != ContentDialogResult.Primary)
-            {
-                sw.Toggled -= Toggle_Toggled; sw.IsOn = currentlyOn; sw.Toggled += Toggle_Toggled;
+                Revert(currentlyOn);
                 return;
             }
+
+            var r = await Task.Run(() => _engine.Execute(id, action));
+            rec = new TweakRecordView(r.Success, r.Message, r.PreviousState, r.ResultingState);
+        }
+        catch (Exception ex)
+        {
+            App.Log("Tweaks.Toggle", ex);
+            rec = new TweakRecordView(false, ex.Message, null, null);
+        }
+        finally
+        {
+            TweakSession.End();
         }
 
-        var rec = _engine.Execute(id, action);
         if (!rec.Success)
         {
             bool? observedOn = rec.ResultingState switch
@@ -399,31 +460,22 @@ public sealed partial class TweaksPage : Page
                 nameof(TweakState.Default) => false,
                 _ => null,
             };
-            sw.Toggled -= Toggle_Toggled; sw.IsOn = observedOn ?? currentlyOn; sw.Toggled += Toggle_Toggled;
-            await new ContentDialog
-            {
-                Title = "Change finished with an issue",
-                Content = rec.Message ?? "Unknown error.",
-                CloseButtonText = "Close",
-                XamlRoot = XamlRoot,
-            }.ShowAsync();
+            Revert(observedOn ?? currentlyOn);
+            await Dialogs.InfoAsync("Change finished with an issue", rec.Message ?? "Unknown error.", XamlRoot);
         }
 
         Summary.Text = $"{_engine.Catalog.Count} tweak{Fmt.S(_engine.Catalog.Count)} · {_engine.GetAllStatus().Count(s => s.State == TweakState.Applied)} applied";
 
         if (rec.PreviousState != rec.ResultingState && def.Restart != RestartScope.None)
         {
-            await new ContentDialog
-            {
-                Title = "Restart required",
-                Content = def.Restart.HasFlag(RestartScope.Explorer)
+            await Dialogs.InfoAsync("Restart required", def.Restart.HasFlag(RestartScope.Explorer)
                     ? "This change takes effect after Windows Explorer restarts. You can do that from Home > Quick actions."
-                    : $"This change needs: {def.Restart}.",
-                CloseButtonText = "OK",
-                XamlRoot = XamlRoot,
-            }.ShowAsync();
+                    : $"This change needs: {def.Restart}.", XamlRoot);
         }
     }
+
+    /// <summary>What a single switch change did, also when it threw.</summary>
+    private sealed record TweakRecordView(bool Success, string? Message, string? PreviousState, string? ResultingState);
 
     private static bool NeedsConfirm(TweakRisk r) => r is TweakRisk.Advanced or TweakRisk.SecurityTradeoff or TweakRisk.Destructive;
 

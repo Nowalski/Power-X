@@ -28,7 +28,38 @@ public static class SystemDiagnosticsReport
     // PLA_STATUS
     private const int Stopped = 0, Running = 1;
 
-    public static async Task<CommandRunner.JobRun> RunAsync(Action<string> onLine, CancellationToken ct)
+    /// <summary>
+    /// Collect and hand back the report. All the work runs on a thread of its own, in the
+    /// multithreaded apartment: PLA's COM calls are synchronous (Query, start and Stop can each
+    /// take seconds), and called from the Repair page they ran on the UI thread and froze the
+    /// window. A COM object is used only on the thread that created it, so the whole run, waits
+    /// included, stays on that one thread rather than hopping between pool threads.
+    /// </summary>
+    public static Task<CommandRunner.JobRun> RunAsync(Action<string> onLine, CancellationToken ct)
+    {
+        var done = new TaskCompletionSource<CommandRunner.JobRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try { done.TrySetResult(Run(onLine, ct)); }
+            catch (Exception ex) { done.TrySetException(ex); }
+        })
+        {
+            IsBackground = true,
+            Name = "PowerX system diagnostics",
+        };
+        thread.SetApartmentState(ApartmentState.MTA);
+        thread.Start();
+        return done.Task;
+    }
+
+    /// <summary>Wait, or throw as soon as <paramref name="ct"/> is cancelled.</summary>
+    private static void Sleep(TimeSpan time, CancellationToken ct)
+    {
+        ct.WaitHandle.WaitOne(time);
+        ct.ThrowIfCancellationRequested();
+    }
+
+    private static CommandRunner.JobRun Run(Action<string> onLine, CancellationToken ct)
     {
         dynamic set;
         try
@@ -67,7 +98,7 @@ public static class SystemDiagnosticsReport
             {
                 var left = until - DateTimeOffset.UtcNow;
                 if (left <= TimeSpan.Zero) break;
-                await Task.Delay(left < TimeSpan.FromSeconds(5) ? left : TimeSpan.FromSeconds(5), ct);
+                Sleep(left < TimeSpan.FromSeconds(5) ? left : TimeSpan.FromSeconds(5), ct);
                 int secs = (int)Math.Round((until - DateTimeOffset.UtcNow).TotalSeconds);
                 if (secs > 0 && secs % 15 == 0) onLine($"  {secs} seconds left");
             }
@@ -79,7 +110,7 @@ public static class SystemDiagnosticsReport
             // The set reports Stopped only once the rules pass has produced report.xml/report.html.
             var deadline = DateTimeOffset.UtcNow + CompileTimeout;
             while (Status(set) != Stopped && DateTimeOffset.UtcNow < deadline)
-                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+                Sleep(TimeSpan.FromSeconds(2), ct);
 
             string folder = OutputFolder(set);
             if (folder.Length == 0 || !Directory.Exists(folder))
@@ -94,7 +125,7 @@ public static class SystemDiagnosticsReport
             // quietly show stale data as if it were fresh.
             string report = Path.Combine(folder, "report.html");
             while (!IsFresh(report, startedAtUtc) && DateTimeOffset.UtcNow < deadline)
-                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+                Sleep(TimeSpan.FromSeconds(2), ct);
 
             if (!IsFresh(report, startedAtUtc))
             {

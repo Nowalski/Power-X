@@ -35,6 +35,10 @@ public static class CrashScanner
         public bool IncludeMachineStore { get; init; }   // ProgramData WER — needs elevation
         public bool ReadDumps { get; init; }             // parse minidump metadata when present
         public int Max { get; init; } = 100;
+
+        /// <summary>Ends a scan that is no longer wanted (the page started a newer one), between
+        /// sources and between dumps. Throws OperationCanceledException.</summary>
+        public CancellationToken Cancel { get; init; }
     }
 
     public static IReadOnlyList<CrashInsight> Scan(ScanOptions? options = null)
@@ -51,6 +55,7 @@ public static class CrashScanner
         IReadOnlyList<EventCrashRecord> events;
         try { wer = WerReportReader.Read(since, opt.IncludeMachineStore, opt.Max * 2); }
         catch (Exception) { wer = []; }
+        opt.Cancel.ThrowIfCancellationRequested();
         try { events = EventLogCrashReader.Read(since, opt.Max * 3); }
         catch (Exception) { events = []; }
 
@@ -66,6 +71,7 @@ public static class CrashScanner
 
         foreach (var w in wer.Where(w => IsAppEvent(w.EventType)))
         {
+            opt.Cancel.ThrowIfCancellationRequested();   // each one may read a dump
             var managed = dotNet.FirstOrDefault(d => Near(d.When, w.When) && SameApp(d.App, w.AppName));
             insights.Add(FromWer(w, managed, opt));
         }

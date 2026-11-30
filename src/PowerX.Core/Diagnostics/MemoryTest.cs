@@ -12,9 +12,17 @@ public sealed record MemoryTestResult(
     int Passes,
     TimeSpan Elapsed,
     double AverageMBps,
-    IReadOnlyList<MemoryTestError> Errors)
+    IReadOnlyList<MemoryTestError> Errors,
+    bool Cancelled = false,
+    int PassesCompleted = 0)
 {
+    /// <summary>No errors were found. On its own this is not a pass: check
+    /// <see cref="Cancelled"/>, as a test stopped early found nothing only because it did not
+    /// look (it used to be shown as "No errors").</summary>
     public bool Passed => Errors.Count == 0;
+
+    /// <summary>Every requested pass ran and found nothing.</summary>
+    public bool Clean => Passed && !Cancelled;
 }
 
 /// <summary>
@@ -61,6 +69,8 @@ public static class MemoryTest
         long moved = 0;                       // bytes read/written so far, for the MB/s figure
         long tested = (long)chunkCount * ChunkBytes;
         long totalWork = tested * passes * 4; // 4 sweeps per pass (write, verify, write inverse, verify)
+        int completed = 0;
+        bool cancelled = false;
 
         void Report(int pass, string phase)
         {
@@ -119,14 +129,15 @@ public static class MemoryTest
                 ulong inv = ~pattern;
                 Sweep(inv, write: true, pass, "Writing inverse");
                 Sweep(inv, write: false, pass, "Verifying inverse");
+                completed = pass;
                 if (errors.Count > 200) break;
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { cancelled = true; }
         finally { chunks.Clear(); }
 
         sw.Stop();
         double avg = sw.Elapsed.TotalSeconds > 0 ? moved / 1024.0 / 1024.0 / sw.Elapsed.TotalSeconds : 0;
-        return new MemoryTestResult(tested, passes, sw.Elapsed, avg, errors);
+        return new MemoryTestResult(tested, passes, sw.Elapsed, avg, errors, cancelled, completed);
     }
 }

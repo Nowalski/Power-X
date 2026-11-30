@@ -8,7 +8,6 @@ namespace PowerX.App.Views;
 
 public sealed partial class SecurityPage : Page
 {
-    private CancellationTokenSource? _scanCts;
     private CancellationTokenSource? _hashCts;
     private bool _onPage;
 
@@ -20,10 +19,21 @@ public sealed partial class SecurityPage : Page
         _ = LoadAsync();
     }
 
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        _onPage = true;
+        Services.DefenderScanSession.Changed += Scan_Changed;
+        Services.DefenderScanSession.Finished += Scan_Finished;
+        RenderScan();
+    }
+
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         _onPage = false;
-        _scanCts?.Cancel();
+        // A running scan carries on without the page (see DefenderScanSession); only Stop ends it.
+        Services.DefenderScanSession.Changed -= Scan_Changed;
+        Services.DefenderScanSession.Finished -= Scan_Finished;
         _hashCts?.Cancel();
     }
 
@@ -138,46 +148,26 @@ public sealed partial class SecurityPage : Page
 
     // ---------------------------------------------------------------- scan
 
-    private void QuickScan_Click(object s, RoutedEventArgs e) => _ = RunScan(full: false);
-    private void FullScan_Click(object s, RoutedEventArgs e) => _ = RunScan(full: true);
-    private void StopScan_Click(object s, RoutedEventArgs e) => _scanCts?.Cancel();
+    private void QuickScan_Click(object s, RoutedEventArgs e) => Services.DefenderScanSession.Start(full: false);
+    private void FullScan_Click(object s, RoutedEventArgs e) => Services.DefenderScanSession.Start(full: true);
+    private void StopScan_Click(object s, RoutedEventArgs e) => Services.DefenderScanSession.Stop();
 
-    private async Task RunScan(bool full)
+    private void Scan_Changed(object? sender, EventArgs e) => RenderScan();
+
+    private void Scan_Finished(object? sender, EventArgs e)
     {
-        if (_scanCts is not null) return;
-        _scanCts = new CancellationTokenSource();
-        var cts = _scanCts;
+        if (_onPage) _ = LoadAsync();   // refresh "last scan" and threat history
+    }
+
+    private void RenderScan()
+    {
+        bool running = Services.DefenderScanSession.Running;
+        QuickScanButton.IsEnabled = FullScanButton.IsEnabled = !running;
+        StopScanButton.IsEnabled = running;
+        if (!running && !Services.DefenderScanSession.HasOutput) return;
         ScanOut.Visibility = Visibility.Visible;
-        ScanOut.Text = "";
-        QuickScanButton.IsEnabled = FullScanButton.IsEnabled = false;
-        StopScanButton.IsEnabled = true;
-
-        void Line(string line) => DispatcherQueue.TryEnqueue(() =>
-        {
-            ScanOut.Text += line + "\n";
-            ScanOut.Select(ScanOut.Text.Length, 0);
-        });
-
-        try
-        {
-            await Defender.RunScanAsync(full, Line, cts.Token);
-        }
-        catch (Exception ex)
-        {
-            App.Log("Defender.Scan", ex);
-            Line("error: " + ex.Message);
-        }
-        finally
-        {
-            cts.Dispose();
-            _scanCts = null;
-            if (_onPage)
-            {
-                QuickScanButton.IsEnabled = FullScanButton.IsEnabled = true;
-                StopScanButton.IsEnabled = false;
-                _ = LoadAsync();   // refresh "last scan" and threat history
-            }
-        }
+        ScanOut.Text = Services.DefenderScanSession.Output;
+        ScanOut.Select(ScanOut.Text.Length, 0);
     }
 
     // ---------------------------------------------------------------- hash check

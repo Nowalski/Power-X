@@ -85,11 +85,11 @@ public sealed partial class ServicesPage : Page
 
     private async void StartStop_Click(object sender, RoutedEventArgs e)
     {
-        if (Vm(sender) is not { } vm) return;
+        if (Vm(sender) is not { } vm || vm.Busy) return;
         bool starting = !vm.IsRunning;
 
         if (!starting && vm.IsCritical &&
-            !await Confirm($"Stop {vm.DisplayName}?", "This is a core Windows service. Stopping it can make the system unstable until you restart."))
+            !await Confirm(vm, $"Stop {vm.DisplayName}?", "This is a core Windows service. Stopping it can make the system unstable until you restart."))
             return;
 
         await Run(vm, () => starting ? CoreServices.Start(vm.Name) : CoreServices.Stop(vm.Name), starting ? "start" : "stop");
@@ -97,8 +97,8 @@ public sealed partial class ServicesPage : Page
 
     private async void Restart_Click(object sender, RoutedEventArgs e)
     {
-        if (Vm(sender) is not { } vm) return;
-        if (vm.IsCritical && !await Confirm($"Restart {vm.DisplayName}?", "This is a core Windows service.")) return;
+        if (Vm(sender) is not { } vm || vm.Busy) return;
+        if (vm.IsCritical && !await Confirm(vm, $"Restart {vm.DisplayName}?", "This is a core Windows service.")) return;
         await Run(vm, () => CoreServices.Restart(vm.Name), "restart");
     }
 
@@ -109,9 +109,9 @@ public sealed partial class ServicesPage : Page
 
     private async Task SetMode(object sender, ServiceStartMode2 mode)
     {
-        if (Vm(sender) is not { } vm) return;
+        if (Vm(sender) is not { } vm || vm.Busy) return;
         if (mode == ServiceStartMode2.Disabled && vm.IsCritical &&
-            !await Confirm($"Disable {vm.DisplayName}?", "This is a core Windows service. Disabling it may break boot or sign-in."))
+            !await Confirm(vm, $"Disable {vm.DisplayName}?", "This is a core Windows service. Disabling it may break boot or sign-in."))
             return;
 
         await Run(vm, () => CoreServices.SetStartMode(vm.Name, mode), "change start type");
@@ -126,26 +126,32 @@ public sealed partial class ServicesPage : Page
     private async Task Run(ServiceVm vm, Func<PowerX.Core.Processes.ActionResult> op, string verb)
     {
         vm.SetBusy(true);
-        var result = await Task.Run(op);
-        // re-read this one service
-        var fresh = await Task.Run(() => CoreServices.Enumerate().FirstOrDefault(x => x.Name == vm.Name));
-        if (fresh is not null) vm.Refresh(fresh);
-        vm.SetBusy(false);
+        PowerX.Core.Processes.ActionResult result;
+        try
+        {
+            result = await Task.Run(op);
+            // re-read this one service
+            var fresh = await Task.Run(() => CoreServices.Enumerate().FirstOrDefault(x => x.Name == vm.Name));
+            if (fresh is not null) vm.Refresh(fresh);
+        }
+        catch (Exception ex)
+        {
+            App.Log("Services.Run", ex);
+            result = PowerX.Core.Processes.ActionResult.Fail(ex.Message);
+        }
+        finally { vm.SetBusy(false); }
         Summary.Text = $"{_all.Count} service{Fmt.S(_all.Count)} · {_all.Count(s => s.IsRunning)} running";
 
         if (!result.Success)
-            await new ContentDialog
-            {
-                Title = $"Could not {verb} the service",
-                Content = result.Message ?? "Unknown error.",
-                CloseButtonText = "Close", XamlRoot = XamlRoot,
-            }.ShowAsync();
+            await Services.Dialogs.InfoAsync($"Could not {verb} the service", result.Message ?? "Unknown error.", XamlRoot);
     }
 
-    private async Task<bool> Confirm(string title, string body) => await new ContentDialog
+    /// <summary>Ask first, with the row switched off while the question is open so a double
+    /// click cannot ask twice or act behind it.</summary>
+    private async Task<bool> Confirm(ServiceVm vm, string title, string body)
     {
-        Title = title, Content = body,
-        PrimaryButtonText = "Continue", CloseButtonText = "Cancel",
-        DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
-    }.ShowAsync() == ContentDialogResult.Primary;
+        vm.SetBusy(true);
+        try { return await Services.Dialogs.ConfirmAsync(title, body, "Continue", destructive: true, XamlRoot); }
+        finally { vm.SetBusy(false); }
+    }
 }

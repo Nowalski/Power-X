@@ -1,27 +1,21 @@
-using System.Collections.Concurrent;
-using System.Text;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using PowerX.App.Services;
 using PowerX.Core.Diagnostics;
 
 namespace PowerX.App.Views;
 
+/// <summary>
+/// The repair tools and their console. The running job itself lives in
+/// <see cref="RepairSession"/>, so leaving the page never stops a repair; this page shows the
+/// session's state and re-attaches to it on every visit.
+/// </summary>
 public sealed partial class RepairPage : Page
 {
-    private const int MaxConsoleChars = 60_000;
-
-    private CancellationTokenSource? _cts;
-    private bool _running;
     private CancellationTokenSource? _memCts;
-
-    // Console output is buffered and flushed on a timer so a chatty tool (driverquery,
-    // DISM) can't flood the dispatcher or blow up the TextBox with per-line updates.
-    private readonly ConcurrentQueue<string> _pending = new();
-    private readonly StringBuilder _console = new();
-    private DispatcherQueueTimer? _flush;
+    private DateTime _memStartedAt;
 
     public RepairPage()
     {
@@ -34,13 +28,42 @@ public sealed partial class RepairPage : Page
         if (MemSize.Value > MemSize.Maximum) MemSize.Value = MemSize.Maximum;
     }
 
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        RepairSession.Changed += Session_Changed;
+        RepairSession.OutputChanged += Session_OutputChanged;
+        RenderSession();
+        RenderOutput();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        // The repair job carries on without the page (see RepairSession); only the page lets go.
+        RepairSession.Changed -= Session_Changed;
+        RepairSession.OutputChanged -= Session_OutputChanged;
+        // The memory test only reads and writes its own buffer, and holds gigabytes of RAM while
+        // it runs, so it does not outlive the page.
+        _memCts?.Cancel();
+    }
+
+    // ---------------------------------------------------------------- memory test
+
     private async void MemStart_Click(object sender, RoutedEventArgs e)
     {
-        if (_memCts is not null) { _memCts.Cancel(); return; }
+        if (_memCts is not null)
+        {
+            // The second click of a double click on Start lands on the button that now says
+            // Stop; it must not end the test it just started.
+            if (DateTime.UtcNow - _memStartedAt < TimeSpan.FromMilliseconds(700)) return;
+            _memCts.Cancel();
+            return;
+        }
 
         // Nothing here changes a size: the progress bar only fades in and out (Opacity), and the
         // status line has a fixed height and trims, with the full text in its tooltip.
-        _memCts = new CancellationTokenSource();
+        var cts = _memCts = new CancellationTokenSource();
+        _memStartedAt = DateTime.UtcNow;
         MemStart.Content = "Stop";
         MemProgress.Value = 0;
         MemProgress.Opacity = 1;
@@ -52,24 +75,50 @@ public sealed partial class RepairPage : Page
 
         var progress = new Progress<MemoryTestProgress>(p =>
         {
+            if (cts.IsCancellationRequested) return;
             MemProgress.Value = Math.Clamp(p.Percent, 0, 100);
             MemStatus(p.Pass == 0
                 ? $"{p.Phase}… {p.Percent:0}%"
                 : $"Pass {p.Pass}/{p.TotalPasses} · {p.Phase} · {p.Percent:0}% · {p.MegabytesPerSecond / 1024:0.0} GB/s");
         });
 
-        var cts = _memCts;
-        var result = await Task.Run(() => MemoryTest.Run(bytes, passes, progress, cts.Token));
+        try
+        {
+            var result = await Task.Run(() => MemoryTest.Run(bytes, passes, progress, cts.Token));
+            MemStatus(MemResultText(result));
+        }
+        catch (OutOfMemoryException)
+        {
+            MemStatus("Could not reserve that much memory right now. Close some programs or pick a smaller size, then try again.");
+        }
+        catch (Exception ex)
+        {
+            App.Log("MemoryTest", ex);
+            MemStatus("The memory test could not run: " + ex.Message);
+        }
+        finally
+        {
+            // Always, so a failure can never leave the card stuck on Stop with its controls off.
+            MemProgress.Opacity = 0;
+            MemStart.Content = "Start";
+            MemSize.IsEnabled = MemPasses.IsEnabled = true;
+            _memCts = null;
+            cts.Dispose();
+        }
+    }
 
-        MemProgress.Opacity = 0;
-        MemStart.Content = "Start";
-        MemSize.IsEnabled = MemPasses.IsEnabled = true;
-        _memCts = null;
-        cts.Dispose();
-
-        MemStatus(result.Passed
-            ? $"✔ No errors. Tested {Fmt.Bytes((ulong)result.BytesTested)} over {result.Passes} pass{(result.Passes == 1 ? "" : "es")} in {result.Elapsed:mm\\:ss} at {result.AverageMBps / 1024:0.0} GB/s."
-            : $"x {result.Errors.Count} error{Fmt.S(result.Errors.Count)} found. This RAM, or its overclock, is not stable. First at byte offset 0x{result.Errors[0].ByteOffset:X}.");
+    private static string MemResultText(MemoryTestResult r)
+    {
+        string tested = Fmt.Bytes((ulong)r.BytesTested);
+        if (!r.Passed)
+            return $"x {r.Errors.Count} error{Fmt.S(r.Errors.Count)} found. This RAM, or its overclock, is not stable. First at byte offset 0x{r.Errors[0].ByteOffset:X}."
+                + (r.Cancelled ? " (Stopped early.)" : "");
+        if (r.Cancelled)
+            // Finding nothing in a test that was stopped is not a pass; it only covers what ran.
+            return r.PassesCompleted == 0
+                ? "Stopped before the first pass finished. No result."
+                : $"Stopped after {r.PassesCompleted} of {r.Passes} pass{(r.Passes == 1 ? "" : "es")}. No errors in what ran ({tested}, {r.Elapsed:mm\\:ss}).";
+        return $"✔ No errors. Tested {tested} over {r.PassesCompleted} pass{(r.PassesCompleted == 1 ? "" : "es")} in {r.Elapsed:mm\\:ss} at {r.AverageMBps / 1024:0.0} GB/s.";
     }
 
     private void MemStatus(string text)
@@ -79,18 +128,20 @@ public sealed partial class RepairPage : Page
         ToolTipService.SetToolTip(MemResult, text);
     }
 
-    /// <summary>The Run button of every job, to switch them all off while one runs.</summary>
-    private readonly List<Button> _runButtons = [];
-    private Button? _activeRun;
+    // ---------------------------------------------------------------- jobs
+
+    /// <summary>The Run button of every job, by job title, to switch them all off while one runs
+    /// and to mark the running one.</summary>
+    private readonly Dictionary<string, Button> _runButtons = [];
 
     private static string CategoryGlyph(string category) => category switch
     {
-        "Integrity" => "\uE90F",       // wrench
-        "Disk" => "\uEDA2",            // hard drive
-        "Network" => "\uE968",         // network
-        "Windows Update" => "\uE895",  // sync
-        "Reports" => "\uE9F9",         // report
-        _ => "\uE9D2",                 // pulse
+        "Integrity" => "",       // wrench
+        "Disk" => "",            // hard drive
+        "Network" => "",         // network
+        "Windows Update" => "",  // sync
+        "Reports" => "",         // report
+        _ => "",                 // pulse
     };
 
     /// <summary>
@@ -133,7 +184,7 @@ public sealed partial class RepairPage : Page
 
                 var run = new Button { Content = "Run", VerticalAlignment = VerticalAlignment.Center, MinWidth = 72 };
                 run.Click += async (_, _) => await RunJob(job, run);
-                _runButtons.Add(run);
+                _runButtons[job.Title] = run;
 
                 var text = new StackPanel { Spacing = 2 };
                 // A Grid, not a horizontal StackPanel: a StackPanel measures the title at infinite
@@ -165,8 +216,12 @@ public sealed partial class RepairPage : Page
         }
     }
 
+    /// <summary>A confirmation is open; the Run buttons are off for it.</summary>
+    private bool _confirming;
+
     private async void Recommended_Click(object sender, RoutedEventArgs e)
     {
+        if (RepairSession.Running || _confirming) return;
         // Matched by title, so a rename would otherwise throw straight out of an async void
         // handler and take the app down. RepairJobCatalogTests pins both titles.
         var dism = CommandRunner.Jobs.FirstOrDefault(j => j.Title.Contains("RestoreHealth", StringComparison.Ordinal));
@@ -176,140 +231,64 @@ public sealed partial class RepairPage : Page
             App.Log("Recommended", new InvalidOperationException("recommended repair jobs not found"));
             return;
         }
-        await RunSequence("Recommended repair", [dism, sfc]);
+        await RepairSession.RunAsync("Recommended repair", [dism, sfc]);
     }
 
-    private async Task RunJob(CommandRunner.Job job, Button? trigger)
+    private async Task RunJob(CommandRunner.Job job, Button trigger)
     {
-        if (_running) return;
-        if (job.Destructive && !await Confirm(job.Title,
-                $"{job.Explanation}\n\nThis changes system state. Continue?")) return;
-        _activeRun = trigger;
-        await RunSequence(job.Title, [job]);
-        _activeRun = null;
-    }
-
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
-    {
-        _cts?.Cancel();
-        _memCts?.Cancel();
-        _flush?.Stop();
-    }
-
-    private void StartFlushing()
-    {
-        _flush ??= DispatcherQueue.CreateTimer();
-        _flush.Interval = TimeSpan.FromMilliseconds(120);
-        _flush.IsRepeating = true;
-        _flush.Tick -= FlushTick;
-        _flush.Tick += FlushTick;
-        _flush.Start();
-    }
-
-    private void FlushTick(DispatcherQueueTimer s, object e)
-    {
-        if (_pending.IsEmpty) return;
-        while (_pending.TryDequeue(out var line)) _console.Append(line).Append('\n');
-        if (_console.Length > MaxConsoleChars)
-            _console.Remove(0, _console.Length - MaxConsoleChars);
-
-        OutputBox.Text = _console.ToString();
-        OutputBox.Select(OutputBox.Text.Length, 0);
-        ConsoleHint.Visibility = Visibility.Collapsed;
-    }
-
-    private void Clear_Click(object sender, RoutedEventArgs e)
-    {
-        while (_pending.TryDequeue(out _)) { }
-        _console.Clear();
-        OutputBox.Text = "";
-        ConsoleHint.Visibility = Visibility.Visible;
-    }
-
-    private async Task RunSequence(string title, IReadOnlyList<CommandRunner.Job> jobs)
-    {
-        if (_running) return;
-        _running = true;
-        _cts = new CancellationTokenSource();
-        SetBusy(true, title);
-        StartFlushing();
-
-        void Line(string s) => _pending.Enqueue(s);
-
-        string? reportToOpen = null;
-        bool allOk = true;
-        var started = DateTime.Now;
-        try
+        if (RepairSession.Running || _confirming) return;
+        if (job.Destructive)
         {
-            foreach (var job in jobs)
+            // Every Run button goes off before the question is asked, so a double click cannot
+            // open a second confirmation or start a second job behind the first.
+            _confirming = true;
+            RenderSession();
+            bool go;
+            try
             {
-                Line($"══ {job.Title} ══");
-                CommandRunner.JobRun run;
-                try
-                {
-                    run = await CommandRunner.RunAsync(job, Line, _cts.Token);
-                }
-                catch (Exception ex) { Line($"error: {ex.Message}"); run = new CommandRunner.JobRun(-1, null); }
-
-                Line(run.ExitCode == 0 ? "✔ completed\n" : $"✖ exit code {run.ExitCode}\n");
-                if (run.ExitCode != 0) allOk = false;
-                if (run.ExitCode == 0 && run.ReportPath is not null && System.IO.File.Exists(run.ReportPath))
-                    reportToOpen = run.ReportPath;
-                if (_cts.IsCancellationRequested) break;
+                go = await Dialogs.ConfirmAsync(job.Title,
+                    $"{job.Explanation}\n\nThis changes system state. Continue?", "Run", destructive: true, XamlRoot);
             }
-        }
-        catch (Exception ex)
-        {
-            App.Log("RepairRun", ex);
-            Line($"\nunexpected error: {ex.Message}");
-        }
-        finally
-        {
-            FlushTick(null!, null!);   // final flush
-            _flush?.Stop();
-            SetBusy(false, title);
-            bool stopped = _cts?.IsCancellationRequested == true;
-            ConsoleStatus.Text = (stopped ? "Stopped" : allOk ? "Finished" : "Finished with errors")
-                + $" at {DateTime.Now:t}, took {Fmt.Duration(DateTime.Now - started)}";
-            _running = false;
-            _cts?.Dispose();
-            _cts = null;
-        }
-
-        if (reportToOpen is not null)
-        {
-            // Through the shell with the user's normal rights: Process.Start from here would open
-            // the report's viewer (a browser, for the HTML reports) as administrator.
-            var opened = PowerX.Core.Processes.ShellLauncher.Open(reportToOpen);
-            if (!opened.Success)
+            finally
             {
-                App.Log("OpenReport", new InvalidOperationException(opened.Message));
-                _pending.Enqueue($"Could not open the report ({opened.Message}). It is at {reportToOpen}");
-                FlushTick(null!, null!);
+                _confirming = false;
+                RenderSession();
             }
+            if (!go || RepairSession.Running) return;
         }
+        await RepairSession.RunAsync(job.Title, [job], job.Title);
     }
 
-    private void Stop_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
+    private void Session_Changed(object? sender, EventArgs e) => RenderSession();
 
-    private void SetBusy(bool busy, string title)
+    private void Session_OutputChanged(object? sender, EventArgs e) => RenderOutput();
+
+    private void RenderSession()
     {
+        bool busy = RepairSession.Running;
         RunSpinner.IsActive = busy;
         StopButton.IsEnabled = busy;
-        RecommendedButton.IsEnabled = !busy;
-        ConsoleTitle.Text = title;
-        if (busy) ConsoleStatus.Text = $"Running since {DateTime.Now:t}";
-        foreach (var b in _runButtons) b.IsEnabled = !busy;
-        // The job that is running says so on its own row, so it can be found in the list.
-        if (_activeRun is not null) _activeRun.Content = busy ? "Running…" : "Run";
+        RecommendedButton.IsEnabled = !busy && !_confirming;
+        ConsoleTitle.Text = RepairSession.Title;
+        ConsoleStatus.Text = RepairSession.Status;
+        foreach (var (title, button) in _runButtons)
+        {
+            button.IsEnabled = !busy && !_confirming;
+            // The job that is running says so on its own row, so it can be found in the list.
+            button.Content = busy && title == RepairSession.ActiveJobTitle ? "Running…" : "Run";
+        }
     }
 
-    private async Task<bool> Confirm(string title, string body) => await new ContentDialog
+    private void RenderOutput()
     {
-        Title = title, Content = body,
-        PrimaryButtonText = "Run", CloseButtonText = "Cancel",
-        DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
-    }.ShowAsync() == ContentDialogResult.Primary;
+        OutputBox.Text = RepairSession.Output;
+        OutputBox.Select(OutputBox.Text.Length, 0);
+        ConsoleHint.Visibility = RepairSession.HasOutput ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void Clear_Click(object sender, RoutedEventArgs e) => RepairSession.Clear();
+
+    private void Stop_Click(object sender, RoutedEventArgs e) => RepairSession.Stop();
 
     private static Border Chip(string text, Brush fg) => new()
     {

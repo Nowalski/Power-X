@@ -57,13 +57,16 @@ public sealed partial class ProcessesPage : Page
     /// (and the confirmation dialogs they await) must still act on the one the user clicked.</summary>
     private ProcTarget? _menuTarget;
 
-    private sealed record ProcTarget(int Pid, string Name);
+    /// <param name="StartedAt">When the process started, read as the menu opened: with the PID it
+    /// names one process, so an ID Windows has since handed to another program is not acted on
+    /// (see <see cref="ProcessActions.EndTask(int, long?)"/>).</param>
+    private sealed record ProcTarget(int Pid, string Name, long? StartedAt = null);
 
     private void Menu_Opening(object sender, object e)
     {
         _menuOpen = true;
         _menuTarget = sender is FlyoutBase { Target: FrameworkElement { DataContext: ProcessRow r } } && r.Pid > 0
-            ? new ProcTarget(r.Pid, r.Name)
+            ? new ProcTarget(r.Pid, r.Name, ProcessActions.StartTimeOf(r.Pid))
             : null;
     }
 
@@ -444,7 +447,7 @@ public sealed partial class ProcessesPage : Page
                 + "Unsaved work in every open program is lost.", "End task")
             : await Confirm($"End {row.Name}?", "Unsaved work in this program will be lost.", "End task");
         if (!ok) return;
-        Report(ProcessActions.EndTask(row.Pid), "End task");
+        Report(ProcessActions.EndTask(row.Pid, row.StartedAt), "End task");
     }
 
     private async void EndTree_Click(object sender, RoutedEventArgs e)
@@ -457,7 +460,7 @@ public sealed partial class ProcessesPage : Page
                 + "makes Windows stop or restart immediately. Unsaved work in every open program is lost.", "End tree")
             : await Confirm($"End {row.Name} and its child processes?", "Unsaved work will be lost.", "End tree");
         if (!ok) return;
-        Report(ProcessActions.EndTaskTree(row.Pid, snap), "End process tree");
+        Report(ProcessActions.EndTaskTree(row.Pid, snap, row.StartedAt), "End process tree");
     }
 
     private async void Suspend_Click(object sender, RoutedEventArgs e)
@@ -484,16 +487,7 @@ public sealed partial class ProcessesPage : Page
     private async Task<bool> DemoBlocked()
     {
         if (!Services.DemoData.Active) return false;
-        try
-        {
-            await new ContentDialog
-            {
-                Title = "Demo mode",
-                Content = "These processes are sample data, so nothing was changed.",
-                CloseButtonText = "OK", XamlRoot = XamlRoot,
-            }.ShowAsync();
-        }
-        catch (Exception ex) { App.Log("Processes.Demo", ex); }
+        await Services.Dialogs.InfoAsync("Demo mode", "These processes are sample data, so nothing was changed.", XamlRoot);
         return true;
     }
 
@@ -533,52 +527,23 @@ public sealed partial class ProcessesPage : Page
     private async Task<bool> Confirm(string title, string body, string primary)
     {
         if (!Services.AppSettings.Current.ConfirmProcessActions) return true;
-        var d = new ContentDialog
-        {
-            Title = title, Content = body,
-            PrimaryButtonText = primary, CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
-        };
-        return await d.ShowAsync() == ContentDialogResult.Primary;
+        return await Services.Dialogs.ConfirmAsync(title, body, primary, destructive: true, XamlRoot);
     }
 
     /// <summary>The warning before ending a critical process. Never skipped by the Settings
     /// switch, and Cancel is the default so Enter does not take the PC down.</summary>
     private async Task<bool> ConfirmCritical(string title, string body, string primary)
     {
-        var d = new ContentDialog
-        {
-            Title = title,
-            Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = primary, CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
-        };
-        try { return await d.ShowAsync() == ContentDialogResult.Primary; }
-        catch (Exception ex)
-        {
-            // Another dialog already open: treat it as Cancel rather than as a yes.
-            App.Log("Processes.ConfirmCritical", ex);
-            return false;
-        }
+        // A dialog that cannot be shown comes back as None, which is a Cancel, never a yes.
+        return await Services.Dialogs.ConfirmAsync(title,
+            new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap }, primary, destructive: true, XamlRoot);
     }
 
     private async void Report(PowerX.Core.Processes.ActionResult result, string what)
     {
         if (result.Success) return;
-        try
-        {
-            await new ContentDialog
-            {
-                Title = $"Could not {what.ToLowerInvariant()}",
-                Content = result.Message ?? "Unknown error.",
-                CloseButtonText = "Close", XamlRoot = XamlRoot,
-            }.ShowAsync();
-        }
-        catch (Exception ex)
-        {
-            // e.g. another ContentDialog is already open — don't let a fire-and-forget helper crash the app.
-            App.Log("Processes.Report", ex);
-        }
+        // Queued behind any dialog already open, and never thrown out of this fire-and-forget helper.
+        await Services.Dialogs.InfoAsync($"Could not {what.ToLowerInvariant()}", result.Message ?? "Unknown error.", XamlRoot);
     }
 
     private async Task ShowDetails(ProcTarget row)
@@ -596,7 +561,7 @@ public sealed partial class ProcessesPage : Page
         // mid-word with no scrollbar to reveal it. The inspector now stretches instead of forcing
         // a width, and the dialog is allowed to be wide enough to be worth reading.
         dialog.Resources["ContentDialogMaxWidth"] = 760.0;
-        try { await dialog.ShowAsync(); }
+        try { await Services.Dialogs.ShowAsync(dialog); }
         finally { inspector.Dispose(); }
     }
 }

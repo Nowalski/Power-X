@@ -204,9 +204,16 @@ public static class Defender
             try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { /* ignore */ }
             try
             {
+                // Waited for without blocking: this runs on the caller's thread, which is the UI
+                // thread when Stop was pressed, and a blocking wait froze the window for up to 5 s.
                 using var cancel = Process.Start(new ProcessStartInfo(exe, "-Scan -CancelScan")
                 { UseShellExecute = false, CreateNoWindow = true });
-                cancel?.WaitForExit(5000);
+                if (cancel is not null)
+                {
+                    using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    try { await cancel.WaitForExitAsync(limit.Token); }
+                    catch (OperationCanceledException) { /* it carries on by itself */ }
+                }
             }
             catch { /* ignore */ }
             onLine("Scan cancelled.");
