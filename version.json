@@ -1,10 +1,10 @@
 {
-  "version": "0.1.25",
-  "published": "2026-11-13",
-  "notes": "A cleaner look: the sidebar's divider is now used under every page title and card heading, spacing matches from page to page, Repair & diagnostics is redesigned, and you can choose the page PowerX opens on and copy your system info in one click.",
+  "version": "0.1.26",
+  "published": "2026-11-30",
+  "notes": "New Reliability and Cleanup pages, session statistics and an hour of chart history, pinned commands, repairs and cleanups that keep running when you switch pages, lower idle CPU use, and security hardening of cleanup, the updater and the installer.",
   "url": "https://github.com/Nowalski/Power-X/releases",
   "minimumWindowsBuild": 19041,
-  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.25/PowerX-Setup-0.1.25-win-x64.msi",
-  "installerSha256": "8c5ee06fa7b58ead1c9cfb3d03744cbdbc883227c6c09188ba7bf6253702f851",
-  "installerBytes": 56483985
+  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.26/PowerX-Setup-0.1.26-win-x64.msi",
+  "installerSha256": "df1134d2b205fc2fd4723993c25a88414b515f5d8d64d6ad34655ea53780a73b",
+  "installerBytes": 56544263
 }
