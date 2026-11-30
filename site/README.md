@@ -18,11 +18,18 @@ single page.
 
 ## Download links
 
-The two download buttons link to `releases/latest`, which always works. A small script then
-reads `version.json` from `main` (the same file the app's updater reads) and, if it is valid,
-points the buttons straight at that version's MSI and portable zip and shows the installer's
-version, size and the start of its SHA-256. The version printed in the page text is still bumped
-by hand at release time.
+The two download buttons link straight to the page's version (for example
+`releases/download/v0.1.26/PowerX-Setup-0.1.26-win-x64.msi`), so bump every version string at
+release time: the `data-version` text, the two download links and file names, the
+`Get-FileHash` example, the release-notes link, `CURRENT` in the inline script, and
+`softwareVersion` / `releaseNotes` in the JSON-LD. Deploy the page after the release assets exist.
+
+A small script then asks the public GitHub API for `releases/latest` (one anonymous request, no
+cookies, no referrer). If that release is the same version, it shows the release date, the
+installer size and its SHA-256. If it is newer, it also switches the version text and both
+buttons to that release's assets, but only when the asset names match
+`PowerX-Setup-<v>-win-x64.msi` / `PowerX-<v>-portable-win-x64.zip` under that tag. Any failure
+(offline, rate limit, an older tag, unexpected names) leaves the hard-coded links alone.
 
 ## Deploy
 

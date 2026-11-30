@@ -51,6 +51,9 @@ A `ChangeRecord` is one immutable audit row. `ChangeLog` appends them as JSON li
 ### Diagnostics, `PowerX.Core.Diagnostics`
 `SystemInfoProvider.Collect()` returns the edition, build and revision, architecture, install date, CPU and RAM. `PrivilegeCheck.IsElevated()` reports elevation. The crash-insights readers live here too (see DECISIONS D-022). "Copy system report" builds on this with opt-in redaction.
 
+## Long-running work outlives pages
+Pages are re-created on navigation (a few are cached), so anything that takes longer than a moment lives in an app-wide session in PowerX.App/Services and the page only shows it: RepairSession (repair jobs and their console), CleanupSession (disk cleanup), ComponentStoreSession (WinSxS), DefenderScanSession, NetworkUsageSession (the shared ETW session) and TweakSession (one tweak change at a time). A page subscribes to the session's Changed event in OnNavigatedTo and unsubscribes in OnNavigatedFrom; only an explicit Stop cancels. DISM is serialised across all of them by DismGate in Core. Closing the window while one of them runs asks first. Dialogs go through Dialogs.ShowAsync, which queues them, so a result that arrives after the user moved on never collides with another dialog.
+
 ## Error handling
 Providers and operations never throw across the API boundary. They return `Unavailable` or a failure result. The UI shows a plain sentence; the HRESULT and stack go to the log and a "technical details" disclosure.
 

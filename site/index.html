@@ -4,17 +4,19 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>PowerX, a native Windows control center</title>
-<meta name="description" content="Monitor, configure, debloat, clean and repair Windows from one native app that treats deep system monitoring, safe configuration and premium design as equally important." />
+<meta name="description" content="Monitor, diagnose, optimize, configure, clean and repair Windows 10 and 11 from one native, open-source app. No telemetry, and nothing changes without your explicit say-so." />
 <link rel="canonical" href="https://nowalski.github.io/Power-X/" />
 <link rel="icon" href="assets/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="assets/favicon.png" />
 <link rel="apple-touch-icon" href="assets/mark-180.png" />
+<link rel="preconnect" href="https://api.github.com" crossorigin />
 <meta name="theme-color" content="#0b0c0e" />
+<meta name="color-scheme" content="dark" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="PowerX" />
 <meta property="og:url" content="https://nowalski.github.io/Power-X/" />
 <meta property="og:title" content="PowerX, a native Windows control center" />
-<meta property="og:description" content="Task Manager, System Informer, Autoruns, a debloater and a tweak engine, unified, native, and honest about safety." />
+<meta property="og:description" content="Monitor, diagnose, optimize, configure, clean and repair Windows from one native app. Live monitoring, reliability history, an evidence-backed tweak engine, a labelled cleanup and a repair runner, honest about safety." />
 <meta property="og:image" content="https://nowalski.github.io/Power-X/assets/shot-home.png" />
 <meta property="og:image:type" content="image/png" />
 <meta property="og:image:width" content="1600" />
@@ -22,7 +24,7 @@
 <meta property="og:image:alt" content="The PowerX Overview page: live CPU, memory and GPU charts, quick actions, top processes and recommendations." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="PowerX, a native Windows control center" />
-<meta name="twitter:description" content="Task Manager, System Informer, Autoruns, a debloater and a tweak engine, unified, native, and honest about safety." />
+<meta name="twitter:description" content="Monitor, diagnose, optimize, configure, clean and repair Windows from one native app. Live monitoring, reliability history, an evidence-backed tweak engine, a labelled cleanup and a repair runner, honest about safety." />
 <meta name="twitter:image" content="https://nowalski.github.io/Power-X/assets/shot-home.png" />
 <meta name="twitter:image:alt" content="The PowerX Overview page: live CPU, memory and GPU charts, quick actions, top processes and recommendations." />
 <script type="application/ld+json">
@@ -30,18 +32,23 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "PowerX",
-  "description": "A native Windows control center: monitoring, an evidence-backed tweak engine, a curated debloater, cleanup and repair, in one open-source app.",
+  "description": "A native Windows control center to monitor, diagnose, optimize, configure, clean and repair Windows: live monitoring, reliability history, an evidence-backed tweak engine, a curated debloater, cleanup and repair, in one open-source app.",
+  "softwareVersion": "0.1.26",
   "operatingSystem": "Windows 10, Windows 11",
   "applicationCategory": "UtilitiesApplication",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
   "url": "https://nowalski.github.io/Power-X/",
+  "image": "https://nowalski.github.io/Power-X/assets/shot-home.png",
+  "screenshot": "https://nowalski.github.io/Power-X/assets/shot-home.png",
   "downloadUrl": "https://github.com/Nowalski/Power-X/releases/latest",
+  "releaseNotes": "https://github.com/Nowalski/Power-X/releases/tag/v0.1.26",
   "license": "https://github.com/Nowalski/Power-X/blob/main/LICENSE"
 }
 </script>
 <style>
   /* ---------- tokens ---------- */
   :root{
+    color-scheme:dark;
     /* 8px spacing scale */
     --s1:.5rem; --s2:.75rem; --s3:1rem; --s4:1.5rem; --s5:2rem; --s6:3rem;
     --s7:4.5rem; --s8:6.5rem; --s9:9rem;
@@ -66,7 +73,7 @@
 
   /* ---------- reset ---------- */
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;min-width:0}
-  html{scroll-behavior:smooth}
+  html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%}
   body{
     background:var(--bg);color:var(--ink);font-family:var(--font);line-height:1.65;
     -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow-x:clip;
@@ -81,10 +88,12 @@
   .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
     clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
   /* links inside running text must look like links */
-  main p a{color:var(--accent-2);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
-  main p a:hover{color:var(--ink)}
+  main p a,main li a{color:var(--accent-2);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+  main p a:hover,main li a:hover{color:var(--ink)}
+  kbd{font-family:var(--mono);font-size:.8em;padding:1px 6px;border:1px solid var(--line);border-bottom-width:2px;
+    border-radius:6px;background:var(--panel);color:var(--ink);white-space:nowrap}
 
-  .shell{max-width:1120px;margin:0 auto;padding-inline:clamp(20px,5vw,40px)}
+  .shell{max-width:1120px;margin:0 auto;padding-inline:clamp(16px,5vw,40px)}
   .prose{max-width:min(var(--measure),100%)}
 
   /* ---------- skip link ---------- */
@@ -111,10 +120,10 @@
     border-bottom:1px solid transparent;transition:border-color .3s}
   header.scrolled{border-bottom-color:var(--line)}
   .bar{display:flex;align-items:center;justify-content:space-between;height:64px}
-  .brand{display:flex;align-items:center;gap:10px;font-weight:640;letter-spacing:.2px;font-size:1.02rem}
+  .brand{display:flex;align-items:center;gap:10px;min-height:var(--tap);font-weight:640;letter-spacing:.2px;font-size:1.02rem}
   .brand img{width:24px;height:24px}
-  nav.primary{display:flex;align-items:center;gap:var(--s5)}
-  nav.primary a{color:var(--ink-2);font-size:.9rem;position:relative;padding-block:6px;transition:color .2s var(--ease)}
+  nav.primary{display:flex;align-items:center;gap:clamp(var(--s3),2.4vw,var(--s5))}
+  nav.primary a{color:var(--ink-2);font-size:.9rem;position:relative;padding-block:6px;white-space:nowrap;transition:color .2s var(--ease)}
   nav.primary a:hover{color:var(--ink)}
   nav.primary a.active{color:var(--ink)}
   nav.primary a.active::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px;
@@ -122,12 +131,12 @@
   nav.primary a.ghost{color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 15px}
   nav.primary a.ghost:hover{background:var(--panel);border-color:var(--line)}
   .menu-btn{display:none;width:var(--tap);height:var(--tap);align-items:center;justify-content:center;
-    border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+    border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);cursor:pointer}
   .menu-btn svg{width:20px;height:20px}
 
   /* mobile sheet */
   #mnav{display:none}
-  @media(max-width:820px){
+  @media(max-width:880px){
     nav.primary{display:none}
     .menu-btn{display:flex}
     #mnav[data-open]{display:block}
@@ -159,12 +168,15 @@
   @media(max-width:640px){ main > section{padding-block:var(--s7)} }
 
   .eyebrow{font-size:.74rem;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-2);font-weight:640}
-  h1{font-size:clamp(2.35rem,6vw,3.6rem);line-height:1.06;letter-spacing:-.02em;font-weight:660}
-  h2{font-size:clamp(1.65rem,3.6vw,2.2rem);line-height:1.12;letter-spacing:-.015em;font-weight:620;margin-top:var(--s3)}
+  .new{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;border:1px solid rgba(63,185,80,.45);
+    color:#7ee08b;font-size:.66rem;letter-spacing:.12em;vertical-align:1px}
+  h1{font-size:clamp(2.2rem,6vw,3.6rem);line-height:1.06;letter-spacing:-.02em;font-weight:660}
+  h2{font-size:clamp(1.65rem,3.6vw,2.2rem);line-height:1.12;letter-spacing:-.015em;font-weight:620;margin-top:var(--s3);text-wrap:balance}
   h3{font-size:1.02rem;font-weight:620;letter-spacing:-.005em}
   /* feature titles are h3 under the Features h2, but keep the section-title look */
-  .feature h3{font-size:clamp(1.65rem,3.6vw,2.2rem);line-height:1.12;letter-spacing:-.015em;font-weight:620;margin-top:var(--s3)}
+  .feature h3{font-size:clamp(1.5rem,3.4vw,2.2rem);line-height:1.12;letter-spacing:-.015em;font-weight:620;margin-top:var(--s3);text-wrap:balance}
   .lead{font-size:clamp(1.05rem,1.6vw,1.18rem);color:var(--ink-2)}
+  .section-lead{margin-top:var(--s3)}
   [id]{scroll-margin-top:88px}
 
   /* ---------- hero ---------- */
@@ -176,7 +188,7 @@
   .hero h1{margin-top:var(--s5);margin-inline:auto;max-width:min(19ch,100%);text-wrap:balance}
   .hero h1 .em{background:linear-gradient(108deg,#fff 22%,var(--accent-2) 60%,var(--c-mem));
     -webkit-background-clip:text;background-clip:text;color:transparent}
-  .hero .lead{margin:var(--s4) auto 0;max-width:min(56ch,100%)}
+  .hero .lead{margin:var(--s4) auto 0;max-width:min(58ch,100%)}
   .hero .actions{display:flex;gap:var(--s2);justify-content:center;flex-wrap:wrap;margin-top:var(--s5)}
   .hero .fine{margin-top:var(--s3);font-size:.8rem;color:var(--ink-3)}
 
@@ -191,6 +203,7 @@
   .screen__chrome i{width:9px;height:9px;border-radius:50%;background:var(--line);flex:none}
   .screen__chrome span{margin-left:8px;font-size:.72rem;color:var(--ink-3);letter-spacing:.02em}
   .screen img{width:100%;display:block}
+  @media(max-width:640px){ .hero{padding-top:var(--s6)} .stage{margin-top:var(--s6)} .screen{border-radius:12px} }
 
   /* ---------- spec strip ---------- */
   .specs{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s4);margin-top:var(--s7);
@@ -198,7 +211,7 @@
   .specs div{text-align:center}
   .specs b{display:block;font-size:1.5rem;font-weight:640;letter-spacing:-.02em}
   .specs span{font-size:.8rem;color:var(--ink-3)}
-  @media(max-width:640px){ .specs{grid-template-columns:repeat(2,1fr);gap:var(--s4) var(--s3)} }
+  @media(max-width:640px){ .specs{grid-template-columns:repeat(2,1fr);gap:var(--s4) var(--s3);margin-top:var(--s6)} }
 
   /* ---------- pillars ---------- */
   .pillars{display:grid;grid-template-columns:repeat(2,1fr);gap:0 var(--s6);margin-top:var(--s6)}
@@ -206,14 +219,27 @@
     border-top:1px solid var(--line-soft)}
   .pillar:nth-child(1),.pillar:nth-child(2){border-top:0}
   .pillar .dot{width:9px;height:9px;border-radius:50%;margin-top:9px}
-  .pillar p{color:var(--ink-2);font-size:.93rem;margin-top:5px;max-width:min(46ch,100%)}
+  .pillar p{color:var(--ink-2);font-size:.93rem;margin-top:5px;max-width:min(48ch,100%)}
   @media(max-width:720px){
     .pillars{grid-template-columns:1fr;gap:0}
     .pillar:nth-child(2){border-top:1px solid var(--line-soft)}
   }
 
+  /* ---------- what's new ---------- */
+  .news{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3);margin-top:var(--s6)}
+  .news li{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:var(--s4);
+    display:flex;flex-direction:column;gap:var(--s1)}
+  .news h3{display:flex;align-items:center;gap:10px}
+  .news h3::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dot,var(--accent));flex:none}
+  .news p{color:var(--ink-2);font-size:.9rem}
+  .news .more{margin-top:auto;padding-top:var(--s1);font-size:.86rem}
+  .news .more a{display:inline-flex;align-items:center;min-height:32px}
+  @media(max-width:960px){ .news{grid-template-columns:repeat(2,1fr)} }
+  @media(max-width:640px){ .news{grid-template-columns:1fr} }
+
   /* ---------- feature rows ---------- */
   .feature{display:grid;grid-template-columns:minmax(0,42ch) 1fr;gap:var(--s7);align-items:center;margin-top:var(--s6)}
+  .feature:first-of-type{margin-top:0}
   .feature.flip{grid-template-columns:1fr minmax(0,42ch)}
   .feature.flip .copy{order:2}
   .feature + .feature{margin-top:var(--s8)}
@@ -238,22 +264,34 @@
     display:flex;flex-direction:column;gap:var(--s2)}
   .dl-card h3{font-size:1.05rem}
   .dl-card p{color:var(--ink-2);font-size:.9rem;flex:1}
-  .dl-card .btn{align-self:flex-start;margin-top:var(--s2)}
-  .dl-card .dl-meta{flex:none;font-size:.8rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
-  .dl-all{margin-top:var(--s4);font-size:.9rem}
-  .dl-note{margin-top:var(--s2);font-size:.86rem;color:var(--ink-3);max-width:min(64ch,100%)}
-  .dl-note code{font-family:var(--mono);font-size:.82em;color:var(--ink-2)}
+  .dl-card .btn{align-self:flex-start;margin-top:var(--s2);max-width:100%}
+  .dl-card .dl-file{flex:none;font-family:var(--mono);font-size:.78rem;color:var(--ink-3)}
+  .dl-meta{font-size:.84rem;color:var(--ink-3);font-variant-numeric:tabular-nums;margin-top:var(--s4)}
+  .dl-meta code{font-family:var(--mono);font-size:.92em;color:var(--ink-2);word-break:break-all}
+  .dl-all{margin-top:var(--s4);font-size:.9rem;display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4)}
+  .install{margin-top:var(--s6)}
+  .install h3{font-size:1.2rem}
+  .steps{list-style:none;counter-reset:step;margin-top:var(--s4);display:grid;gap:var(--s3);max-width:min(72ch,100%)}
+  .steps li{counter-increment:step;position:relative;padding-left:44px;color:var(--ink-2);font-size:.94rem}
+  .steps li::before{content:counter(step);position:absolute;left:0;top:-1px;width:28px;height:28px;border-radius:50%;
+    border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:.8rem;font-weight:620;
+    display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+  .steps b{color:var(--ink);font-weight:600}
+  .steps code,.dl-card code{font-family:var(--mono);font-size:.86em;color:var(--ink)}
+  .cmd{display:block;margin-top:var(--s1);background:#0c0d11;border:1px solid var(--line);border-radius:10px;
+    padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono);font-size:.82rem;color:#ccd4e2}
   @media(max-width:720px){ .dl-grid{grid-template-columns:1fr} }
 
   /* ---------- CLI ---------- */
   .cli pre{margin-top:var(--s5);background:#0c0d11;border:1px solid var(--line);border-radius:14px;
     padding:var(--s4) var(--s5);overflow-x:auto;font-family:var(--mono);font-size:.85rem;line-height:1.95;color:#ccd4e2}
   .cli .c{color:var(--ink-3)} .cli .k{color:var(--accent-2)}
+  @media(max-width:640px){ .cli pre{padding:var(--s3);font-size:.8rem} }
 
   /* ---------- safety ---------- */
   .safety{background:var(--bg-2)}
   .rules{list-style:none;margin-top:var(--s6);display:grid;grid-template-columns:1fr 1fr;gap:var(--s4) var(--s6)}
-  .rules li{position:relative;padding-left:var(--s4);color:var(--ink-2);font-size:.94rem;max-width:min(46ch,100%)}
+  .rules li{position:relative;padding-left:var(--s4);color:var(--ink-2);font-size:.94rem;max-width:min(48ch,100%)}
   .rules li::before{content:"";position:absolute;left:0;top:9px;width:7px;height:7px;border-radius:50%;background:var(--c-ok)}
   @media(max-width:720px){ .rules{grid-template-columns:1fr;gap:var(--s3)} }
 
@@ -286,12 +324,13 @@
   .js .stagger.seen > :nth-child(3){transition-delay:.14s}
   .js .stagger.seen > :nth-child(4){transition-delay:.21s}
   .js .stagger.seen > :nth-child(5){transition-delay:.28s}
-  .js .stagger.seen > :nth-child(6){transition-delay:.35s}
+  .js .stagger.seen > :nth-child(n+6){transition-delay:.35s}
 
   @media (prefers-reduced-motion: reduce){
     html{scroll-behavior:auto}
     *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important;animation-delay:0s!important}
     .js .reveal,.js .stagger > *{opacity:1!important;transform:none!important}
+    .btn:hover,.shot:hover,.js .shot.reveal.seen:hover{transform:none}
   }
 </style>
 <script>document.documentElement.classList.add('js');</script>
@@ -306,6 +345,7 @@
     <a class="brand" href="#top"><img src="assets/favicon.png" alt="" width="24" height="24" /> PowerX</a>
     <nav class="primary" aria-label="Primary">
       <a href="#what">What it does</a>
+      <a href="#new">What's new</a>
       <a href="#features">Features</a>
       <a href="#cli">CLI</a>
       <a href="#safety">Safety</a>
@@ -319,6 +359,7 @@
   <nav id="mnav" aria-label="Menu">
     <div class="shell">
       <a href="#what">What it does</a>
+      <a href="#new">What's new</a>
       <a href="#features">Features</a>
       <a href="#cli">CLI</a>
       <a href="#safety">Safety</a>
@@ -331,12 +372,13 @@
 <main id="main">
 
   <section class="hero shell">
-    <p class="badge r r1"><b aria-hidden="true"></b> Version 0.1.25, an early milestone build</p>
+    <p class="badge r r1"><b aria-hidden="true"></b> <span>Version <span data-version>0.1.26</span>, an early milestone build</span></p>
     <h1 class="r r2">The Windows control center <span class="em">that respects your machine</span></h1>
     <p class="lead r r3">
-      Task Manager, System Informer, Autoruns, a debloater and a tweak engine, unified into one
-      native WinUI&nbsp;3 app. Deep monitoring, <em>safe</em> configuration and premium
-      Windows-native design, treated as equally important.
+      Monitor, diagnose, optimize, configure, clean and repair Windows from one native
+      WinUI&nbsp;3 app. The jobs of Task Manager, Reliability Monitor, Autoruns, a cleaner and a
+      tweak engine, with deep monitoring, <em>safe</em> configuration and Windows-native design
+      treated as equally important.
     </p>
     <div class="actions r r4">
       <a class="btn primary" href="#download">
@@ -345,7 +387,7 @@
       </a>
       <a class="btn" href="https://github.com/Nowalski/Power-X">View on GitHub</a>
     </div>
-    <p class="fine r r5">Windows 10 build 19041 or newer, 64-bit. Unsigned, so SmartScreen will ask first.</p>
+    <p class="fine r r5">Free and open source. Windows 10 build 19041 or newer, 64-bit. Not code-signed yet, so SmartScreen may warn first.</p>
     <div class="stage r r6">
       <figure class="screen">
         <div class="screen__chrome" aria-hidden="true"><i></i><i></i><i></i><span>PowerX, Overview</span></div>
@@ -355,7 +397,7 @@
     </div>
 
     <div class="specs">
-      <div><b>6</b><span>areas in one app</span></div>
+      <div><b>5</b><span>sections, monitor to repair</span></div>
       <div><b>35</b><span>evidence-backed tweaks</span></div>
       <div><b>~90</b><span>curated debloat entries</span></div>
       <div><b>0</b><span>telemetry, ever</span></div>
@@ -365,8 +407,9 @@
   <section id="what" class="shell">
     <p class="eyebrow reveal">What it does</p>
     <h2 class="reveal">Not another debloater</h2>
-    <p class="lead prose reveal" style="margin-top:var(--s3)">
-      PowerX stays useful even if you never remove a single app. Six areas, one codebase.
+    <p class="lead prose section-lead reveal">
+      PowerX stays useful even if you never remove a single app. Its sidebar follows the way you
+      actually look after a PC: monitor, diagnose, optimize, configure, then clean and repair.
       The CLI and the desktop app call the exact same engine.
     </p>
 
@@ -374,34 +417,72 @@
       <div class="pillar">
         <span class="dot" style="background:var(--c-cpu)"></span>
         <div><h3>Monitor</h3>
-        <p>CPU total, per-core and kernel time. Memory: physical, commit, pools, cache. GPU engines and VRAM via PDH. Network throughput and live connections. Processes from a single syscall, with a real tree.</p></div>
+        <p>CPU total, per-core and kernel time. Memory: physical, commit, pools, cache. GPU engines and VRAM via PDH. Network throughput and live connections. Session minimum, average and peak, and a last-hour history. Processes from a single syscall, with a real tree.</p></div>
       </div>
       <div class="pillar">
         <span class="dot" style="background:var(--c-warn)"></span>
-        <div><h3>Configure</h3>
-        <p>A declarative, evidence-backed tweak engine. Every tweak states what it does, why, the downside, restart needs and whether it is reversible. No folklore gamer tweaks.</p></div>
+        <div><h3>Diagnose</h3>
+        <p>A health check that ranks what is worth doing. Restart, crash and update history with Windows' own stability index, crash insights, an explained event log, driver age flags, and a daily "what changed" snapshot.</p></div>
       </div>
       <div class="pillar">
         <span class="dot" style="background:var(--c-mem)"></span>
-        <div><h3>Debloat</h3>
-        <p>About ninety curated entries, Store and consumer apps only, no shell components, nothing pre-selected. Each entry states its removal class and how hard it is to reinstall.</p></div>
+        <div><h3>Optimize</h3>
+        <p>Startup, scheduled tasks and services with reversible toggles. A declarative tweak engine where every tweak states what it does, why, the downside and whether it can be undone. About ninety curated debloat entries, nothing pre-selected.</p></div>
+      </div>
+      <div class="pillar">
+        <span class="dot" style="background:var(--accent-2)"></span>
+        <div><h3>Configure</h3>
+        <p>Installed programs, a read-only view of the firewall rules, Microsoft Defender's real status, power plans, Windows Update controls, and shortcuts to the Windows consoles you would otherwise dig for.</p></div>
       </div>
       <div class="pillar">
         <span class="dot" style="background:var(--c-net)"></span>
         <div><h3>Clean and repair</h3>
-        <p>Size-first disk cleanup with a per-category breakdown, and a runner for SFC, DISM, chkdsk, network reset and Windows Update repair with streamed output.</p></div>
+        <p>A cleanup that labels every location and reports what it actually freed, a storage explorer, the WinSxS component-store cleanup, and a runner for SFC, DISM, chkdsk, network reset and Windows Update repair.</p></div>
       </div>
       <div class="pillar">
         <span class="dot" style="background:var(--c-ok)"></span>
         <div><h3>Safety</h3>
-        <p>Detect, record, plan, show, apply, <em>verify</em>, log, undo. An append-only change history. Per-tweak revert. Honest about what cannot be undone.</p></div>
-      </div>
-      <div class="pillar">
-        <span class="dot" style="background:var(--accent-2)"></span>
-        <div><h3>Understand</h3>
-        <p>Plain-language explanations, deterministic recommendations, crash insights built from what Windows already recorded, and a Learn section that debunks common myths.</p></div>
+        <p>Detect, record, plan, show, apply, <em>verify</em>, log, undo. An append-only change history and per-tweak revert. Nothing changes without an explicit action, and PowerX is honest about what cannot be undone.</p></div>
       </div>
     </div>
+  </section>
+
+  <section id="new" class="shell" aria-labelledby="new-title">
+    <p class="eyebrow reveal">What's new</p>
+    <h2 id="new-title" class="reveal">New in 0.1.26</h2>
+    <p class="lead prose section-lead reveal">
+      Two new pages, a command palette, sharper monitoring, repairs that always finish, and a
+      round of security hardening.
+    </p>
+    <ul class="news stagger">
+      <li style="--dot:var(--c-warn)">
+        <h3>Reliability page</h3>
+        <p>Restarts and shutdowns from the System log, with the program that asked for each restart. App crashes, failed updates and installs from Reliability Monitor, and the daily stability index.</p>
+        <p class="more"><a href="#reliability">See the Reliability page</a></p>
+      </li>
+      <li style="--dot:var(--c-net)">
+        <h3>A cleanup you can read</h3>
+        <p>Every location labelled "Safe to remove", "Rebuilds itself" or "Keep until diagnosed", a preview of its largest files, and estimated versus actually freed.</p>
+        <p class="more"><a href="#cleanup">See the Cleanup page</a></p>
+      </li>
+      <li style="--dot:var(--accent-2)">
+        <h3>Command palette</h3>
+        <p><kbd>Ctrl</kbd>+<kbd>K</kbd> fuzzy-searches every page, Windows settings shortcut and action. Pin favorites (they show on Home too) and get recents. <kbd>Ctrl</kbd>+<kbd>F</kbd> focuses the page's search, <kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>6</kbd> jump between sections.</p>
+      </li>
+      <li style="--dot:var(--c-cpu)">
+        <h3>Sharper monitoring</h3>
+        <p>Session minimum, average and peak for CPU, memory, GPU and network. A last-hour view of 10-second averages next to the recent view on the history charts. Lower idle CPU use.</p>
+      </li>
+      <li style="--dot:var(--c-mem)">
+        <h3>A Home that is yours</h3>
+        <p>Choose which cards Home shows. Uptime, system drive free space and a pending restart at a glance. A sidebar regrouped into Monitor, Diagnose, Optimize, Configure, Clean and repair, and a first-run welcome that says nothing changes until you act.</p>
+      </li>
+      <li style="--dot:var(--c-ok)">
+        <h3>Repairs that finish</h3>
+        <p>SFC, DISM, chkdsk, network reset and Windows Update reset keep running when you leave the page, and paired steps always complete. Code 3010 reads as "restart needed", not failure.</p>
+        <p class="more"><a href="#safety">Plus security hardening</a></p>
+      </li>
+    </ul>
   </section>
 
   <section id="features" class="shell" aria-labelledby="features-title">
@@ -431,7 +512,7 @@
 
     <div class="feature flip" id="configure">
       <div class="copy">
-        <p class="eyebrow reveal">Configure</p>
+        <p class="eyebrow reveal">Tweaks and profiles</p>
         <h3 class="reveal">Curated profiles, applied with a visible diff</h3>
         <p class="reveal">
           Recommended, Privacy, Potato mode, Gaming, Restore defaults. Each applies a named set
@@ -450,7 +531,32 @@
       </figure>
     </div>
 
-    <div class="feature">
+    <div class="feature" id="reliability">
+      <div class="copy">
+        <p class="eyebrow reveal">Reliability <span class="new">New</span></p>
+        <h3 class="reveal">When did it restart, and why?</h3>
+        <p class="reveal">
+          A timeline of the last 30 days from what Windows already logs. Clean shutdowns,
+          unexpected shutdowns, and restarts with the program that requested them, from the System
+          log. App crashes and hangs, Windows failures, update and driver installs and failed
+          updates, from Reliability Monitor, with its daily stability index as a chart. Plus
+          uptime, the last installed update and whether a restart is pending, and one click to copy
+          it all as a plain-text report.
+        </p>
+        <div class="tags reveal">
+          <span class="tag">Restart and shutdown history</span>
+          <span class="tag">Stability index chart</span>
+          <span class="tag">Pending-restart check</span>
+          <span class="tag">Copy as text</span>
+        </div>
+      </div>
+      <figure class="shot reveal">
+        <img src="assets/shot-reliability.png" width="1600" height="1000" loading="lazy" decoding="async"
+             alt="The PowerX Reliability page: a daily stability index chart above a timeline of restarts, unexpected shutdowns, application crashes and failed updates, with uptime, the last installed update and the pending-restart state in a summary row." />
+      </figure>
+    </div>
+
+    <div class="feature flip">
       <div class="copy">
         <p class="eyebrow reveal">Crash insights</p>
         <h3 class="reveal">Read what Windows already wrote down</h3>
@@ -473,7 +579,7 @@
       </figure>
     </div>
 
-    <div class="feature flip">
+    <div class="feature">
       <div class="copy">
         <p class="eyebrow reveal">Startup</p>
         <h3 class="reveal">Know what is slowing your boot</h3>
@@ -496,7 +602,7 @@
       </figure>
     </div>
 
-    <div class="feature">
+    <div class="feature flip">
       <div class="copy">
         <p class="eyebrow reveal">What changed</p>
         <h3 class="reveal">Answer "my PC got weird lately"</h3>
@@ -519,7 +625,7 @@
       </figure>
     </div>
 
-    <div class="feature flip">
+    <div class="feature">
       <div class="copy">
         <p class="eyebrow reveal">Network</p>
         <h3 class="reveal">See what your machine is talking to</h3>
@@ -541,19 +647,46 @@
       </figure>
     </div>
 
+    <div class="feature flip" id="cleanup">
+      <div class="copy">
+        <p class="eyebrow reveal">Cleanup <span class="new">New</span></p>
+        <h3 class="reveal">Know what you are deleting before you delete it</h3>
+        <p class="reveal">
+          Locations are grouped into temporary files, Windows caches, browser caches and diagnostic
+          data, and each one is labelled "Safe to remove", "Rebuilds itself" or "Keep until
+          diagnosed". Preview the largest files a location would delete, then see the estimate next
+          to what a run actually freed, which in-use files were skipped, and a history of past
+          cleanups. The WinSxS component store has its own analysis and the safe Microsoft cleanup.
+          A cleanup keeps running if you switch pages, and a folder that turns out to be a link to
+          somewhere else is never followed or emptied.
+        </p>
+        <div class="tags reveal">
+          <span class="tag">Labelled locations</span>
+          <span class="tag">Largest-files preview</span>
+          <span class="tag">Estimated vs freed</span>
+          <span class="tag">WinSxS cleanup</span>
+        </div>
+      </div>
+      <figure class="shot reveal">
+        <img src="assets/shot-cleanup.png" width="1600" height="1000" loading="lazy" decoding="async"
+             alt="The PowerX Cleanup page: groups for temporary files, Windows caches, browser caches and diagnostic data, each location with its size and a Safe to remove, Rebuilds itself or Keep until diagnosed label, and a summary of the estimated and actually freed space." />
+      </figure>
+    </div>
+
     <div class="feature">
       <div class="copy">
         <p class="eyebrow reveal">Storage explorer</p>
         <h3 class="reveal">Find where the space went</h3>
         <p class="reveal">
           Point it at a drive or a folder and it sizes every sub-folder, largest first, so you can
-          walk straight to the 40 GB you forgot about. Junctions and symlinks are skipped so
-          nothing is counted twice. Then open the folder in Explorer, or keep drilling.
+          walk straight to the 40 GB you forgot about. Or list the 50 largest files anywhere under
+          a folder. Junctions and symlinks are skipped so nothing is counted twice. Then open the
+          folder in Explorer, or keep drilling.
         </p>
         <div class="tags reveal">
           <span class="tag">Recursive folder sizes</span>
+          <span class="tag">50 largest files</span>
           <span class="tag">Click to drill in</span>
-          <span class="tag">No treemap to squint at</span>
         </div>
       </div>
       <figure class="shot reveal">
@@ -633,7 +766,7 @@
   <section id="cli" class="shell cli">
     <p class="eyebrow reveal">Same engine, no GUI required</p>
     <h2 class="reveal">Drive it from the terminal</h2>
-    <p class="lead prose reveal" style="margin-top:var(--s3)">
+    <p class="lead prose section-lead reveal">
       The <code>powerx</code> CLI and the desktop app share <code>PowerX.Core</code>. Tweak logic is
       never duplicated between them.
     </p>
@@ -657,11 +790,11 @@ dotnet run --project src/PowerX.Cli -- <span class="k">events</span> --24h
 dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-setup.json</pre>
   </section>
 
-  <section id="safety" class="safety">
+  <section id="safety" class="safety" aria-labelledby="safety-title">
     <div class="shell">
       <p class="eyebrow reveal">Safety is a feature</p>
-      <h2 class="reveal">Safer than the debloater you are thinking of</h2>
-      <p class="lead prose reveal" style="margin-top:var(--s3)">
+      <h2 id="safety-title" class="reveal">Safer than the debloater you are thinking of</h2>
+      <p class="lead prose section-lead reveal">
         The rules PowerX holds itself to, written into the spec, enforced in the code, checked by tests.
       </p>
       <ul class="rules stagger">
@@ -671,40 +804,74 @@ dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-s
         <li>No piracy, KMS or licence-bypass functionality. Ever.</li>
         <li>Live sampling runs off the UI thread. By default it samples every 2 seconds (0.5 seconds at the fastest setting) and slows down while the window is hidden.</li>
         <li>Tweaks cite evidence. Claims that do not survive scrutiny do not ship.</li>
+        <li>Cleanup refuses a folder that is a junction or symbolic link, so it can never be steered into emptying somewhere else.</li>
+        <li>Updates download into an administrator-only folder, and the MSI only runs, via the full <code>msiexec</code> path, once its size and SHA-256 match the published <code>version.json</code>.</li>
+        <li>The installer always installs to Program Files: an app that runs as administrator never lives in a folder a normal user can write to.</li>
+        <li>An imported setup file cannot apply a security-lowering tweak without a separate, explicit opt-in. System tools are started by their full System32 path.</li>
       </ul>
     </div>
   </section>
 
-  <section id="download" class="download">
+  <section id="download" class="download" aria-labelledby="download-title">
     <div class="shell">
       <p class="eyebrow reveal">Download</p>
-      <h2 class="reveal">Get PowerX 0.1.25</h2>
-      <p class="lead prose reveal" style="margin-top:var(--s3)">
-        64-bit Windows 10 (build 19041) or Windows 11. PowerX runs as administrator because it
-        manages system state. It is not code-signed yet, so Windows SmartScreen will show an
-        "unknown publisher" prompt: choose More info, then Run anyway.
+      <h2 id="download-title" class="reveal">Get PowerX <span data-version>0.1.26</span></h2>
+      <p class="lead prose section-lead reveal">
+        Free, for 64-bit Windows 10 (build 19041 or newer) and Windows 11. PowerX runs as
+        administrator because it manages system state, and it does nothing until you ask.
       </p>
 
       <div class="dl-grid stagger">
         <div class="dl-card">
           <h3>Installer (recommended)</h3>
-          <p>A single MSI. Installs to Program Files, adds a Start-menu entry and a desktop shortcut, and updates in place when a new version ships.</p>
-          <p class="dl-meta" id="dlMeta" hidden></p>
-          <a class="btn primary" id="dlInstaller" href="https://github.com/Nowalski/Power-X/releases/latest">Download the installer</a>
+          <p>A single MSI. Installs to Program Files, adds a Start-menu entry and a desktop shortcut, uninstalls cleanly, and updates in place when a new version ships.</p>
+          <span class="dl-file" id="dlInstallerName">PowerX-Setup-0.1.26-win-x64.msi</span>
+          <a class="btn primary" id="dlInstaller" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.26/PowerX-Setup-0.1.26-win-x64.msi">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
+            Download the installer
+          </a>
         </div>
         <div class="dl-card">
           <h3>Portable</h3>
-          <p>A zip you can unpack and run anywhere, including a USB stick. Nothing is written outside its own folder except its data folder, <code>%LOCALAPPDATA%\PowerX</code>, which holds settings, the change history and snapshots.</p>
-          <a class="btn" id="dlPortable" href="https://github.com/Nowalski/Power-X/releases/latest">Download the portable zip</a>
+          <p>A zip you can unpack and run anywhere, including a USB stick: start <code>PowerX.App.exe</code>. Nothing is written outside its own folder except its data folder, <code>%LOCALAPPDATA%\PowerX</code>, which holds settings, the change history and snapshots.</p>
+          <span class="dl-file" id="dlPortableName">PowerX-0.1.26-portable-win-x64.zip</span>
+          <a class="btn" id="dlPortable" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.26/PowerX-0.1.26-portable-win-x64.zip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
+            Download the portable zip
+          </a>
         </div>
       </div>
 
-      <p class="dl-all reveal"><a href="https://github.com/Nowalski/Power-X/releases">All releases and checksums</a></p>
-      <p class="dl-note reveal">
-        Every release lists a SHA-256 for each file. To check the installer:
-        <code>Get-FileHash .\PowerX-Setup-0.1.25-win-x64.msi</code> in PowerShell, and compare it to
-        the value on the <a href="https://github.com/Nowalski/Power-X/releases">releases page</a>.
+      <p class="dl-meta" id="dlMeta" aria-live="polite" hidden></p>
+      <p class="dl-all reveal">
+        <a id="dlNotes" href="https://github.com/Nowalski/Power-X/releases/tag/v0.1.26">Release notes for <span data-version>0.1.26</span></a>
+        <a href="https://github.com/Nowalski/Power-X/releases">All releases and checksums</a>
       </p>
+
+      <div class="install reveal" id="install">
+        <h3>Install and verify</h3>
+        <ol class="steps">
+          <li>
+            <b>Download</b> the installer above (or the portable zip) from the GitHub release.
+          </li>
+          <li>
+            <b>Check the SHA-256</b> (optional, recommended). In PowerShell, in the folder you saved it to:
+            <code class="cmd">Get-FileHash .\<span id="dlHashName">PowerX-Setup-0.1.26-win-x64.msi</span> -Algorithm SHA256</code>
+            The hash must match the one for that file in <code>SHA256SUMS.txt</code> on the
+            <a href="https://github.com/Nowalski/Power-X/releases">releases page</a>. If it does not, delete the file.
+          </li>
+          <li>
+            <b>Run the MSI.</b> PowerX is not code-signed yet, so Windows SmartScreen may show
+            "Windows protected your PC" with an unknown publisher. Choose <b>More info</b>, then
+            <b>Run anyway</b>. Only do that for a file whose hash matched.
+          </li>
+          <li>
+            <b>Approve the administrator prompt.</b> PowerX installs to Program Files and opens
+            with a short welcome. From then on it checks for updates once a day (you can turn that
+            off in Settings) and verifies every update's size and SHA-256 before it runs it.
+          </li>
+        </ol>
+      </div>
     </div>
   </section>
 
@@ -756,7 +923,7 @@ dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-s
     addEventListener("keydown", function (e) {
       if ((e.key === "Escape" || e.key === "Esc") && isOpen()) { setOpen(false); btn.focus(); }
     });
-    addEventListener("resize", function () { if (innerWidth > 820 && isOpen()) setOpen(false); });
+    addEventListener("resize", function () { if (innerWidth > 880 && isOpen()) setOpen(false); });
   }
 
   /* scroll reveals for below-the-fold content (the hero animates itself in CSS) */
@@ -804,34 +971,83 @@ dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-s
     sections.forEach(function (s) { spy.observe(s); });
   }
 
-  /* Download buttons: the static hrefs (releases/latest) always work. If the repo's own
-     version.json (the file the app's updater reads) is readable and sane, point the buttons
-     straight at the files and show what the installer is. Any failure leaves the links alone. */
+  /* Latest release (progressive enhancement). The hard-coded links point at this page's
+     version and always stay in place unless GitHub's public API answers with a sane release:
+     - same version: only show its date, installer size and SHA-256;
+     - newer version: also switch the version text and both download links to its assets.
+     One anonymous request, no cookies, no referrer, no third-party code. Any failure, an older
+     tag or an unexpected asset name leaves the page exactly as written. */
+  var CURRENT = "0.1.26";
+  var REPO = "https://github.com/Nowalski/Power-X/releases/";
   var inst = document.getElementById("dlInstaller"),
       port = document.getElementById("dlPortable"),
       meta = document.getElementById("dlMeta");
-  if (inst && port && meta && window.fetch && window.Promise) {
-    var base = "https://github.com/Nowalski/Power-X/releases/download/";
-    fetch("https://raw.githubusercontent.com/Nowalski/Power-X/main/version.json",
+  var parseVer = function (s) {
+    var m = /^v?(\d{1,4})\.(\d{1,4})\.(\d{1,6})$/.exec(String(s));
+    return m ? [+m[1], +m[2], +m[3]] : null;
+  };
+  var cmpVer = function (a, b) {
+    for (var i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+    return 0;
+  };
+  var setText = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
+  if (inst && port && meta && window.fetch && window.Promise && parseVer(CURRENT)) {
+    fetch("https://api.github.com/repos/Nowalski/Power-X/releases/latest",
           { cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (v) {
-        if (!v || typeof v.version !== "string" || !/^\d+\.\d+\.\d+$/.test(v.version)) return;
-        var dir = base + "v" + v.version + "/";
-        var url = v.installerUrl;
-        if (typeof url !== "string" || url.indexOf(dir) !== 0 ||
-            !/^[A-Za-z0-9._-]+\.msi$/.test(url.slice(dir.length))) return;
-        inst.href = url;
-        port.href = dir + "PowerX-" + v.version + "-portable-win-x64.zip";
-        var parts = ["Version " + v.version];
-        if (typeof v.installerBytes === "number" && isFinite(v.installerBytes) && v.installerBytes > 0)
-          parts.push((v.installerBytes / 1048576).toFixed(1) + " MB");
-        if (typeof v.installerSha256 === "string" && /^[0-9a-fA-F]{64}$/.test(v.installerSha256))
-          parts.push("SHA-256 begins " + v.installerSha256.slice(0, 16).toLowerCase());
-        meta.textContent = parts.join(", ");
+      .then(function (rel) {
+        if (!rel || rel.draft || rel.prerelease || typeof rel.tag_name !== "string") return;
+        var latest = parseVer(rel.tag_name);
+        if (!latest) return;
+        var order = cmpVer(latest, parseVer(CURRENT));
+        if (order < 0) return;                       /* this page is ahead of the API: keep it */
+        var ver = latest.join("."), tag = "v" + ver, dir = REPO + "download/" + tag + "/";
+        var msiName = "PowerX-Setup-" + ver + "-win-x64.msi",
+            zipName = "PowerX-" + ver + "-portable-win-x64.zip";
+        var msi = null, zip = null;
+        (Array.isArray(rel.assets) ? rel.assets : []).forEach(function (a) {
+          if (!a || typeof a.name !== "string" || a.browser_download_url !== dir + a.name) return;
+          if (a.name === msiName) msi = a;
+          else if (a.name === zipName) zip = a;
+        });
+        if (!msi) return;                            /* no installer under the expected name */
+
+        if (order > 0) {
+          inst.href = msi.browser_download_url;
+          setText("dlInstallerName", msiName);
+          setText("dlHashName", msiName);
+          if (zip) { port.href = zip.browser_download_url; setText("dlPortableName", zipName); }
+          else { port.href = REPO + "tag/" + tag; }
+          var notes = document.getElementById("dlNotes");
+          if (notes) notes.href = REPO + "tag/" + tag;
+          document.querySelectorAll("[data-version]").forEach(function (el) { el.textContent = ver; });
+        }
+
+        meta.textContent = "";
+        var parts = [];
+        var when = new Date(rel.published_at);
+        if (typeof rel.published_at === "string" && !isNaN(when.getTime())) {
+          var t = document.createElement("time");
+          t.dateTime = rel.published_at;
+          t.textContent = when.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+          parts.push(["Version " + ver + ", released ", t]);
+        } else {
+          parts.push(["Version " + ver]);
+        }
+        if (typeof msi.size === "number" && isFinite(msi.size) && msi.size > 0)
+          parts.push(["Installer " + (msi.size / 1048576).toFixed(1) + " MB"]);
+        if (typeof msi.digest === "string" && /^sha256:[0-9a-f]{64}$/.test(msi.digest)) {
+          var c = document.createElement("code");
+          c.textContent = msi.digest.slice(7);
+          parts.push(["Installer SHA-256 ", c]);
+        }
+        parts.forEach(function (p, i) {
+          if (i) meta.appendChild(document.createTextNode(". "));
+          p.forEach(function (n) { meta.appendChild(typeof n === "string" ? document.createTextNode(n) : n); });
+        });
         meta.hidden = false;
       })
-      .catch(function () { /* keep the static links */ });
+      .catch(function () { /* keep the hard-coded links */ });
   }
 })();
 </script>
