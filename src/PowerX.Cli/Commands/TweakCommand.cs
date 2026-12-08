@@ -70,7 +70,7 @@ internal static class TweakCommand
         g.AddRow("[grey]Category[/]", d.Category);
         g.AddRow("[grey]Risk[/]", RiskMarkup(d.Risk));
         g.AddRow("[grey]Recommended[/]", d.Recommended ? "[green]yes[/]" : "no");
-        g.AddRow("[grey]Restart[/]", d.Restart == RestartScope.None ? "none" : d.Restart.ToString());
+        g.AddRow("[grey]Restart[/]", d.Restart == RestartScope.None ? "none" : d.Restart.Label());
         g.AddRow("[grey]State[/]", StateMarkup(status.State));
         g.AddRow("[grey]What it does[/]", Markup.Escape(d.WhatItDoes));
         g.AddRow("[grey]Why[/]", Markup.Escape(d.WhyYouMightWant));
@@ -104,7 +104,7 @@ internal static class TweakCommand
             string suffix = dryRun ? "  [grey](dry-run)[/]" : "";
             AnsiConsole.MarkupLine($"{verb} {id}: {change}{suffix}");
             if (def.Restart != RestartScope.None && rec.PreviousState != rec.ResultingState)
-                AnsiConsole.MarkupLine($"[yellow]restart required:[/] {def.Restart}");
+                AnsiConsole.MarkupLine($"[yellow]restart required:[/] {def.Restart.Label()}");
             return 0;
         }
 

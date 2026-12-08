@@ -10,7 +10,7 @@ public sealed class TweakRow(TweakStatus status)
     public string Name => Def.Name;
     public string What => Def.WhatItDoes;
     public string Downside => $"Downside: {Def.Downside}" +
-        (Def.Restart == RestartScope.None ? "" : $"  ·  Restart: {Def.Restart}");
+        (Def.Restart == RestartScope.None ? "" : $"  ·  Needs {Def.Restart.Label()}");
     public string RiskLabel => Def.Risk switch
     {
         TweakRisk.SecurityTradeoff => "Security trade-off",

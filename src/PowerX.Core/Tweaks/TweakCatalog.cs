@@ -3,7 +3,7 @@ using Microsoft.Win32;
 namespace PowerX.Core.Tweaks;
 
 /// <summary>
-/// The verified tweak set. Every entry is HKCU-scoped (no elevation), fully reversible, and
+/// The verified tweak set. Every entry is fully reversible, states the privilege it needs, and
 /// carries at least one citation. Additions must follow docs/CONTRIBUTING.md ("Adding a tweak")
 /// and be listed in docs/TWEAK_CATALOG.md. No undocumented registry constants.
 /// </summary>
@@ -469,6 +469,144 @@ public static class TweakCatalog
                 new RegistryValueSpec(RegistryHive2.LocalMachine, WuPolicy, "ExcludeWUDriversInQualityUpdate", RegistryValueKind.DWord, 1, null)),
         },
 
+        new TweakDefinition
+        {
+            Id = "update.no-p2p-sharing",
+            Name = "Don't share updates with other PCs (Delivery Optimization)",
+            Category = "Windows Update",
+            Tags = ["update", "network", "bandwidth", "delivery-optimization"],
+            WhatItDoes = "Sets Delivery Optimization to download only from Microsoft, so this PC no longer downloads update pieces from, or uploads them to, other PCs.",
+            WhyYouMightWant = "Stops upload traffic you didn't ask for, which matters on a metered or slow connection.",
+            Downside = "On a home network with several Windows PCs, each one downloads its updates in full from Microsoft.",
+            Risk = TweakRisk.Low,
+            Privilege = PrivilegeLevel.Administrator,
+            Recommended = false,
+            Sources = [new Evidence("Policy DeliveryOptimization\\DODownloadMode = 0 (HTTP only, no peering)", "https://learn.microsoft.com/windows/deployment/do/waas-delivery-optimization-reference#download-mode")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", RegistryValueKind.DWord, 0, null)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "update.no-device-companion-apps",
+            Name = "Don't auto-install apps for new devices",
+            Category = "Windows Update",
+            Tags = ["update", "drivers", "bloat", "oem"],
+            WhatItDoes = "Sets the policy that stops Windows downloading device metadata and the companion apps that come with it when you plug in a monitor, mouse or laptop dock.",
+            WhyYouMightWant = "No surprise vendor apps (monitor tools, RGB centres, OEM hubs) after you connect hardware.",
+            Downside = "Devices fall back to generic names and icons in Settings, and you install a vendor's app yourself if you want it. Drivers still install.",
+            Risk = TweakRisk.Low,
+            Privilege = PrivilegeLevel.Administrator,
+            Recommended = false,
+            Sources = [new Evidence("Policy Device Metadata\\PreventDeviceMetadataFromNetwork", "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-deviceinstallation")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Device Metadata", "PreventDeviceMetadataFromNetwork", RegistryValueKind.DWord, 1, null)),
+        },
+
+        // ---------------------------------------------------------------- Privacy and suggestions (added 0.1.27)
+
+        new TweakDefinition
+        {
+            Id = "privacy.no-silent-app-installs",
+            Name = "Stop Windows installing suggested apps on its own",
+            Category = "Privacy",
+            Tags = ["privacy", "ads", "bloat", "suggestions"],
+            WhatItDoes = "Turns off the Content Delivery Manager feed that quietly installs promoted apps and games (the ones that turn up in Start after an update).",
+            WhyYouMightWant = "Apps you removed on the Debloat page stay gone, and new promoted ones don't appear.",
+            Downside = "None worth noting. Apps you install yourself are not affected.",
+            Risk = TweakRisk.Low,
+            Recommended = true,
+            Sources = [new Evidence("ContentDeliveryManager\\SilentInstalledAppsEnabled")],
+            Operation = new RegistryTweakOperation(Cdm("SilentInstalledAppsEnabled")),
+        },
+
+        new TweakDefinition
+        {
+            Id = "privacy.disable-tips-and-welcome",
+            Name = "Stop tips and the \"finish setting up\" screens",
+            Category = "Privacy",
+            Tags = ["privacy", "suggestions", "tips", "oobe"],
+            WhatItDoes = "Turns off the tips-and-tricks notifications, the \"what's new\" welcome page after updates, and the full-screen \"let's finish setting up your device\" prompt.",
+            WhyYouMightWant = "Those screens mostly push Microsoft 365, OneDrive backup and Game Pass.",
+            Downside = "You miss Microsoft's own pointers to new features after an update.",
+            Risk = TweakRisk.Low,
+            Recommended = false,
+            Sources = [new Evidence("ContentDeliveryManager SubscribedContent-310093Enabled, SubscribedContent-338389Enabled, SoftLandingEnabled; UserProfileEngagement\\ScoobeSystemSettingEnabled, the switches in Settings > System > Notifications > Additional settings")],
+            Operation = new RegistryTweakOperation(
+                Cdm("SubscribedContent-310093Enabled"),
+                Cdm("SubscribedContent-338389Enabled"),
+                Cdm("SoftLandingEnabled"),
+                new RegistryValueSpec(RegistryHive2.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement", "ScoobeSystemSettingEnabled", RegistryValueKind.DWord, 0, null)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "privacy.disable-app-launch-tracking",
+            Name = "Stop tracking which apps you open",
+            Category = "Privacy",
+            Tags = ["privacy", "start", "tracking"],
+            WhatItDoes = "Turns off \"Let Windows improve Start and search results by tracking app launches\".",
+            WhyYouMightWant = "Windows stops keeping a usage history of the programs you start.",
+            Downside = "Start's \"Most used\" list and some search ranking stop reflecting what you use.",
+            Risk = TweakRisk.Low,
+            Recommended = false,
+            Sources = [new Evidence("Explorer Advanced\\Start_TrackProgs, the switch in Settings > Privacy & security > General")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, Advanced, "Start_TrackProgs", RegistryValueKind.DWord, 0, 1)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "privacy.disable-activity-history",
+            Name = "Turn off activity history",
+            Category = "Privacy",
+            Tags = ["privacy", "timeline", "tracking"],
+            WhatItDoes = "Sets the policies that stop Windows recording and uploading your activity history (which files, sites and apps you used, and when).",
+            WhyYouMightWant = "Less local and cloud history of what you do on this PC.",
+            Downside = "Features that resume your work on another device lose that history.",
+            Risk = TweakRisk.Low,
+            Privilege = PrivilegeLevel.Administrator,
+            Recommended = false,
+            Sources = [new Evidence("Policy Windows\\System\\PublishUserActivities and UploadUserActivities", "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-privacy#enableactivityfeed")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "PublishUserActivities", RegistryValueKind.DWord, 0, null),
+                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "UploadUserActivities", RegistryValueKind.DWord, 0, null)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "privacy.no-feedback-prompts",
+            Name = "Never ask me for feedback",
+            Category = "Privacy",
+            Tags = ["privacy", "feedback", "notifications"],
+            WhatItDoes = "Sets \"Feedback frequency\" to Never, so Windows stops popping up surveys about how it is doing.",
+            WhyYouMightWant = "Fewer interruptions.",
+            Downside = "None. You can still send feedback from Feedback Hub whenever you like.",
+            Risk = TweakRisk.Low,
+            Recommended = false,
+            Sources = [new Evidence("Siuf\\Rules\\NumberOfSIUFInPeriod = 0, what Settings > Privacy & security > Diagnostics & feedback writes for Never")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, @"Software\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod", RegistryValueKind.DWord, 0, null)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "privacy.hide-settings-365-ads",
+            Name = "Hide Microsoft 365 and account ads in Settings",
+            Category = "Privacy",
+            Tags = ["privacy", "ads", "settings", "microsoft-365"],
+            WhatItDoes = "Sets the policy that removes the Microsoft 365, OneDrive and Game Pass promotion cards from the Settings Home page and the account pages.",
+            WhyYouMightWant = "Settings shows your settings, not subscriptions.",
+            Downside = "Real account warnings, such as a password problem, may also stop appearing there.",
+            Risk = TweakRisk.Low,
+            Privilege = PrivilegeLevel.Administrator,
+            MinBuild = 22621,
+            Recommended = false,
+            Sources = [new Evidence("Policy CloudContent\\DisableConsumerAccountStateContent", "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-experience#disableconsumeraccountstatecontent")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\CloudContent", "DisableConsumerAccountStateContent", RegistryValueKind.DWord, 1, null)),
+        },
+
         // ---------------------------------------------------------------- Privacy (machine-wide)
 
         new TweakDefinition
@@ -487,6 +625,288 @@ public static class TweakCatalog
             Operation = new RegistryTweakOperation(
                 new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", RegistryValueKind.DWord, 1, null),
                 new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "MaxTelemetryAllowed", RegistryValueKind.DWord, 1, null)),
+        },
+
+        // ---------------------------------------------------------------- Taskbar, Start, Explorer (added 0.1.27)
+
+        new TweakDefinition
+        {
+            Id = "taskbar.end-task",
+            Name = "Add \"End task\" to the taskbar right-click menu",
+            Category = "Taskbar",
+            Tags = ["taskbar", "kill", "hung"],
+            WhatItDoes = "Adds an \"End task\" item when you right-click an app on the taskbar. It closes the app straight away, the same as ending it in Task Manager.",
+            WhyYouMightWant = "A frozen app is gone in two clicks, without opening Task Manager or PowerX.",
+            Downside = "Easy to hit by mistake, and unsaved work in that app is lost.",
+            Risk = TweakRisk.Low,
+            MinBuild = 22631,
+            Recommended = false,
+            Sources = [new Evidence("Explorer Advanced\\TaskbarDeveloperSettings\\TaskbarEndTask, the switch in Settings > System > For developers")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, Advanced + @"\TaskbarDeveloperSettings", "TaskbarEndTask", RegistryValueKind.DWord, 1, null)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "taskbar.last-active-click",
+            Name = "Clicking a grouped taskbar app goes to its last window",
+            Category = "Taskbar",
+            Tags = ["taskbar", "windows", "focus"],
+            WhatItDoes = "When an app has several windows open, one click on its taskbar button brings back the window you used last instead of showing the thumbnails. Click again to cycle through the others.",
+            WhyYouMightWant = "Faster switching back to the window you were just in.",
+            Downside = "To pick a window from the thumbnails you hover instead of clicking.",
+            Risk = TweakRisk.Low,
+            Restart = RestartScope.Explorer,
+            Recommended = false,
+            Sources = [new Evidence("Explorer Advanced\\LastActiveClick")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, Advanced, "LastActiveClick", RegistryValueKind.DWord, 1, null)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "start.hide-phone-link",
+            Name = "Hide the phone panel in Start",
+            Category = "Start",
+            Tags = ["start", "phone-link", "mobile"],
+            WhatItDoes = "Removes the Phone Link \"mobile device\" panel from the side of the Start menu.",
+            WhyYouMightWant = "A smaller Start menu if you don't pair a phone with this PC.",
+            Downside = "Your phone's texts and calls are no longer one click away in Start. Phone Link itself still works.",
+            Risk = TweakRisk.Low,
+            MinBuild = 22631,
+            Recommended = false,
+            Sources = [new Evidence("Start\\Companions\\Microsoft.YourPhone_8wekyb3d8bbwe\\IsEnabled, the \"Show mobile device in Start\" switch")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Start\Companions\Microsoft.YourPhone_8wekyb3d8bbwe", "IsEnabled", RegistryValueKind.DWord, 0, 1)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "explorer.hide-home",
+            Name = "Hide Home in the File Explorer sidebar",
+            Category = "File Explorer",
+            Tags = ["explorer", "navigation", "home"],
+            WhatItDoes = "Removes the Home entry (recent and recommended files) from the navigation pane in File Explorer.",
+            WhyYouMightWant = "A shorter sidebar. Pairs well with \"Open File Explorer to This PC\".",
+            Downside = "The recent-files view is gone from the sidebar. Turn on \"Open File Explorer to This PC\" too, or Explorer may still open on Home.",
+            Risk = TweakRisk.Low,
+            Restart = RestartScope.Explorer,
+            MinBuild = 22621,
+            Recommended = false,
+            Sources = [new Evidence("Per-user CLSID {f874310e-b6b7-47dc-bc84-b9e6b38f5903}\\System.IsPinnedToNameSpaceTree = 0; revert removes the per-user override")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, HomeClsid, "", RegistryValueKind.String, "CLSID_MSGraphHomeFolder", null) { DeleteKeyTreeOnRevert = true },
+                new RegistryValueSpec(RegistryHive2.CurrentUser, HomeClsid, "System.IsPinnedToNameSpaceTree", RegistryValueKind.DWord, 0, null) { DeleteKeyTreeOnRevert = true }),
+        },
+
+        new TweakDefinition
+        {
+            Id = "explorer.hide-gallery",
+            Name = "Hide Gallery in the File Explorer sidebar",
+            Category = "File Explorer",
+            Tags = ["explorer", "navigation", "gallery", "photos"],
+            WhatItDoes = "Removes the Gallery entry (a photo timeline) from the navigation pane in File Explorer.",
+            WhyYouMightWant = "A shorter sidebar if you keep photos in folders or another app.",
+            Downside = "The photo timeline is no longer in Explorer. Your pictures are not affected.",
+            Risk = TweakRisk.Low,
+            Restart = RestartScope.Explorer,
+            MinBuild = 22621,
+            Recommended = false,
+            Sources = [new Evidence("Per-user CLSID {e88865ea-0e1c-4e20-9aa6-edcd0212c87c}\\System.IsPinnedToNameSpaceTree = 0; revert removes the per-user override")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, GalleryClsid, "System.IsPinnedToNameSpaceTree", RegistryValueKind.DWord, 0, null) { DeleteKeyTreeOnRevert = true }),
+        },
+
+        // ---------------------------------------------------------------- Input, appearance, power
+
+        new TweakDefinition
+        {
+            Id = "input.disable-sticky-keys-shortcut",
+            Name = "Stop Shift x5 turning on Sticky Keys",
+            Category = "Input",
+            Tags = ["input", "keyboard", "accessibility", "gaming"],
+            WhatItDoes = "Turns off the shortcut where pressing Shift five times asks to turn on Sticky Keys. Sticky Keys itself still works from Settings.",
+            WhyYouMightWant = "The prompt pops up in the middle of games and typing.",
+            Downside = "If you rely on that shortcut to turn Sticky Keys on, use Settings > Accessibility > Keyboard instead.",
+            Risk = TweakRisk.Low,
+            Restart = RestartScope.SignOut,
+            Recommended = false,
+            Sources = [new Evidence("Control Panel\\Accessibility\\StickyKeys\\Flags: 506 = hotkey off, 510 = Windows default (SKF_HOTKEYACTIVE)", "https://learn.microsoft.com/windows/win32/api/winuser/ns-winuser-stickykeys")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, @"Control Panel\Accessibility\StickyKeys", "Flags", RegistryValueKind.String, "506", "510")),
+        },
+
+        new TweakDefinition
+        {
+            Id = "appearance.dark-mode",
+            Name = "Use dark mode for Windows and apps",
+            Category = "Appearance",
+            Tags = ["appearance", "theme", "dark"],
+            WhatItDoes = "Switches both the Windows mode (taskbar, Start) and the default app mode to dark, the same as choosing Dark in Settings > Personalisation > Colours.",
+            WhyYouMightWant = "Easier on the eyes at night, and one click instead of a trip through Settings.",
+            Downside = "Undoing it goes back to Light, Windows' default, even if you had a mixed setting before.",
+            Risk = TweakRisk.Low,
+            Recommended = false,
+            Sources = [new Evidence("Themes\\Personalize\\AppsUseLightTheme and SystemUsesLightTheme")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", RegistryValueKind.DWord, 0, 1),
+                new RegistryValueSpec(RegistryHive2.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", RegistryValueKind.DWord, 0, 1)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "power.disable-fast-startup",
+            Name = "Turn off Fast Startup (full shutdowns)",
+            Category = "Power",
+            Tags = ["power", "boot", "shutdown", "dual-boot"],
+            WhatItDoes = "Makes Shut down a real shutdown instead of a partial hibernate of the Windows kernel.",
+            WhyYouMightWant = "Fixes the classic Fast Startup problems: drivers and updates that only settle after a restart, uptime that never resets, and a locked disk when you dual-boot Linux.",
+            Downside = "Cold boots take a few seconds longer, mostly noticeable on a hard drive.",
+            Risk = TweakRisk.Low,
+            Privilege = PrivilegeLevel.Administrator,
+            Restart = RestartScope.Reboot,
+            Recommended = false,
+            Sources = [new Evidence("Session Manager\\Power\\HiberbootEnabled (1 = Fast Startup on)", "https://learn.microsoft.com/troubleshoot/windows-client/setup-upgrade-and-drivers/fast-startup-causes-hibernation-shutdown-fail")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", RegistryValueKind.DWord, 0, 1)),
+        },
+
+        // ---------------------------------------------------------------- Windows AI
+
+        new TweakDefinition
+        {
+            Id = "ai.disable-copilot",
+            Name = "Turn off Windows Copilot",
+            Category = "Windows AI",
+            Tags = ["ai", "copilot", "taskbar", "privacy"],
+            WhatItDoes = "Hides the Copilot taskbar button and sets the \"Turn off Windows Copilot\" policy for your account and for the machine.",
+            WhyYouMightWant = "You don't use Copilot and want it out of the taskbar and the Win+C shortcut.",
+            Downside = "Newer builds ship Copilot as a normal Store app that ignores this policy. To get rid of that one, remove \"Copilot\" on the Debloat page as well.",
+            Risk = TweakRisk.Low,
+            Privilege = PrivilegeLevel.Administrator,
+            Restart = RestartScope.Explorer,
+            MinBuild = 22621,
+            Recommended = false,
+            Sources = [new Evidence("Policy WindowsCopilot\\TurnOffWindowsCopilot", "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-windowsai#turnoffwindowscopilot")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, Advanced, "ShowCopilotButton", RegistryValueKind.DWord, 0, null),
+                new RegistryValueSpec(RegistryHive2.CurrentUser, @"Software\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", RegistryValueKind.DWord, 1, null),
+                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", RegistryValueKind.DWord, 1, null)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "ai.disable-recall",
+            Name = "Turn off Recall snapshots",
+            Category = "Windows AI",
+            Tags = ["ai", "recall", "privacy", "snapshots"],
+            WhatItDoes = "Sets the policies that stop Recall saving screen snapshots and keep it from being turned on, for your account and for the machine.",
+            WhyYouMightWant = "Recall keeps a searchable record of everything on your screen. If you don't want that history on the disk at all, this keeps it off.",
+            Downside = "Only matters on Copilot+ PCs that have Recall. You can't search your screen history. Snapshots already saved are not deleted by this; clear them in Settings first.",
+            Risk = TweakRisk.Low,
+            Privilege = PrivilegeLevel.Administrator,
+            Restart = RestartScope.SignOut,
+            MinBuild = 26100,
+            Recommended = false,
+            Sources = [new Evidence("Policy WindowsAI\\DisableAIDataAnalysis, AllowRecallEnablement, TurnOffSavingSnapshots", "https://learn.microsoft.com/windows/client-management/manage-recall")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, WindowsAiUserPolicy, "DisableAIDataAnalysis", RegistryValueKind.DWord, 1, null),
+                new RegistryValueSpec(RegistryHive2.LocalMachine, WindowsAiPolicy, "DisableAIDataAnalysis", RegistryValueKind.DWord, 1, null),
+                new RegistryValueSpec(RegistryHive2.LocalMachine, WindowsAiPolicy, "AllowRecallEnablement", RegistryValueKind.DWord, 0, null),
+                new RegistryValueSpec(RegistryHive2.LocalMachine, WindowsAiPolicy, "TurnOffSavingSnapshots", RegistryValueKind.DWord, 1, null)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "ai.disable-click-to-do",
+            Name = "Turn off Click to Do",
+            Category = "Windows AI",
+            Tags = ["ai", "click-to-do", "privacy"],
+            WhatItDoes = "Sets the policy that turns off Click to Do, the Win+click overlay that analyses whatever is on screen and offers AI actions on it.",
+            WhyYouMightWant = "You don't use it and don't want on-screen content analysed.",
+            Downside = "The Win+click and Win+Q actions on text and images go away.",
+            Risk = TweakRisk.Low,
+            Privilege = PrivilegeLevel.Administrator,
+            Restart = RestartScope.SignOut,
+            MinBuild = 26100,
+            Recommended = false,
+            Sources = [new Evidence("Policy WindowsAI\\DisableClickToDo", "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-windowsai#disableclicktodo")],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.CurrentUser, WindowsAiUserPolicy, "DisableClickToDo", RegistryValueKind.DWord, 1, null),
+                new RegistryValueSpec(RegistryHive2.LocalMachine, WindowsAiPolicy, "DisableClickToDo", RegistryValueKind.DWord, 1, null)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "ai.disable-notepad-paint-ai",
+            Name = "Turn off AI features in Notepad and Paint",
+            Category = "Windows AI",
+            Tags = ["ai", "notepad", "paint", "copilot"],
+            WhatItDoes = "Sets the policies that remove Rewrite, Summarise and the other AI tools from Notepad, and Cocreator, Image Creator, generative fill and erase, and background removal from Paint.",
+            WhyYouMightWant = "Plain, offline Notepad and Paint with no AI buttons or sign-in prompts for them.",
+            Downside = "Those AI tools are gone until you undo this. Paint's normal tools are unaffected.",
+            Risk = TweakRisk.Low,
+            Privilege = PrivilegeLevel.Administrator,
+            Restart = RestartScope.Application,
+            MinBuild = 22621,
+            Recommended = false,
+            Sources =
+            [
+                new Evidence("Policy WindowsNotepad\\DisableAIFeatures", "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-windowsnotepad"),
+                new Evidence("Policy Paint\\DisableCocreator, DisableImageCreator, DisableGenerativeFill, DisableGenerativeErase, DisableRemoveBackground", "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-paint"),
+            ],
+            Operation = new RegistryTweakOperation(
+                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Policies\WindowsNotepad", "DisableAIFeatures", RegistryValueKind.DWord, 1, null),
+                Paint("DisableCocreator"),
+                Paint("DisableImageCreator"),
+                Paint("DisableGenerativeFill"),
+                Paint("DisableGenerativeErase"),
+                Paint("DisableRemoveBackground")),
+        },
+
+        // ---------------------------------------------------------------- Microsoft Edge
+
+        new TweakDefinition
+        {
+            Id = "edge.disable-ads-and-suggestions",
+            Name = "Quiet Microsoft Edge: no shopping, rewards or recommendations",
+            Category = "Microsoft Edge",
+            Tags = ["edge", "ads", "suggestions", "browser"],
+            WhatItDoes = "Uses Edge policies to turn off the shopping assistant, Microsoft Rewards, feature recommendations and Spotlight promotions, the news feed on the new-tab page, and the first-run setup screens.",
+            WhyYouMightWant = "A browser that stops promoting things to you. Your bookmarks, passwords and extensions are not touched.",
+            Downside = "Edge shows \"Your browser is managed by your organisation\" in its menu while any Edge policy is set. That only means a policy is in place.",
+            Risk = TweakRisk.Low,
+            Privilege = PrivilegeLevel.Administrator,
+            Restart = RestartScope.Application,
+            Recommended = false,
+            Sources = [new Evidence("Microsoft Edge browser policies", "https://learn.microsoft.com/deployedge/microsoft-edge-policies")],
+            Operation = new RegistryTweakOperation(
+                Edge("EdgeShoppingAssistantEnabled", 0),
+                Edge("ShowMicrosoftRewards", 0),
+                Edge("ShowRecommendationsEnabled", 0),
+                Edge("SpotlightExperiencesAndRecommendationsEnabled", 0),
+                Edge("NewTabPageContentEnabled", 0),
+                Edge("HideFirstRunExperience", 1)),
+        },
+
+        new TweakDefinition
+        {
+            Id = "edge.disable-copilot-sidebar",
+            Name = "Remove Copilot and the sidebar from Microsoft Edge",
+            Category = "Microsoft Edge",
+            Tags = ["edge", "ai", "copilot", "sidebar", "browser"],
+            WhatItDoes = "Uses Edge policies to turn off the sidebar with its Copilot button, Copilot reading the page you are on, and the inline \"Rewrite with Copilot\" in text boxes.",
+            WhyYouMightWant = "Pages you visit are not sent to Copilot, and the toolbar loses a button you never press.",
+            Downside = "The sidebar apps go too. Edge shows \"managed by your organisation\" while a policy is set.",
+            Risk = TweakRisk.Low,
+            Privilege = PrivilegeLevel.Administrator,
+            Restart = RestartScope.Application,
+            Recommended = false,
+            Sources = [new Evidence("Edge policies HubsSidebarEnabled, CopilotPageContext, ComposeInlineEnabled", "https://learn.microsoft.com/deployedge/microsoft-edge-policies")],
+            Operation = new RegistryTweakOperation(
+                Edge("HubsSidebarEnabled", 0),
+                Edge("CopilotPageContext", 0),
+                Edge("ComposeInlineEnabled", 0)),
         },
 
         // ---------------------------------------------------------------- Performance
@@ -661,6 +1081,19 @@ public static class TweakCatalog
                 new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA", RegistryValueKind.DWord, 0, 1)),
         },
     ];
+
+    private const string WindowsAiPolicy = @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI";
+    private const string WindowsAiUserPolicy = @"Software\Policies\Microsoft\Windows\WindowsAI";
+    private const string HomeClsid = @"Software\Classes\CLSID\{f874310e-b6b7-47dc-bc84-b9e6b38f5903}";
+    private const string GalleryClsid = @"Software\Classes\CLSID\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}";
+
+    private static RegistryValueSpec Paint(string name) => new(
+        RegistryHive2.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint",
+        name, RegistryValueKind.DWord, 1, null);
+
+    private static RegistryValueSpec Edge(string name, int applied) => new(
+        RegistryHive2.LocalMachine, @"SOFTWARE\Policies\Microsoft\Edge",
+        name, RegistryValueKind.DWord, applied, null);
 
     private const string WuPolicy = @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
 

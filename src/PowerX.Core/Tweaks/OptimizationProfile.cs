@@ -30,6 +30,7 @@ public static class Profiles
                 "search.disable-web-results",
                 "update.no-auto-restart",
                 "privacy.reduce-telemetry",
+                "privacy.no-silent-app-installs",
             ]),
 
         new("privacy", "Privacy", "Cuts down advertising, tracking and suggested content, and keeps everything compatible. Includes all the privacy items from Recommended plus a few more.",
@@ -43,6 +44,11 @@ public static class Profiles
                 "search.disable-web-results",
                 "start.disable-recommendations",
                 "explorer.disable-sync-provider-ads",
+                "privacy.no-silent-app-installs",
+                "privacy.disable-tips-and-welcome",
+                "privacy.disable-app-launch-tracking",
+                "privacy.disable-activity-history",
+                "privacy.no-feedback-prompts",
             ]),
 
         new("lowspec", "Potato mode (low-spec)", "For an old or weak PC. Turns off the visual effects, transparency and background work that cost the most on slow hardware, and trims the taskbar. Reversible from Change history, or by applying Restore defaults.",
@@ -70,6 +76,7 @@ public static class Profiles
                 "taskbar.hide-widgets",
                 "start.disable-recommendations",
                 "privacy.disable-suggested-content",
+                "input.disable-sticky-keys-shortcut",
             ]),
 
         new("restore", "Restore Windows defaults", "Puts every tweak PowerX has applied back to how Windows ships. Reads the change history to know what to undo.",

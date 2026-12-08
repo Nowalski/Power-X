@@ -283,7 +283,7 @@ public sealed partial class TweaksPage : Page
             if (result.Restart.Explorer) scopes.Add("Windows Explorer restart");
             if (result.Restart.SignOut) scopes.Add("sign out");
             if (result.Restart.Reboot) scopes.Add("reboot");
-            if (result.Restart.Application) scopes.Add("PowerX restart");
+            if (result.Restart.Application) scopes.Add("reopening the apps it affects");
             restartMsg = "\n\nTo take full effect: " + string.Join(", ", scopes) + ".";
         }
 
@@ -325,6 +325,7 @@ public sealed partial class TweaksPage : Page
                 s.Definition.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 s.Definition.Id.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 s.Definition.Category.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
+                s.Definition.WhatItDoes.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 s.Definition.Tags.Any(t => t.Contains(_filter, StringComparison.OrdinalIgnoreCase)));
 
         Sections.Children.Clear();
@@ -361,10 +362,11 @@ public sealed partial class TweaksPage : Page
         if (d.Recommended)
             chips.Children.Add(Chip("Recommended", (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"]));
         if (d.Restart != RestartScope.None)
-            chips.Children.Add(Chip($"needs {d.Restart}", (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
+            chips.Children.Add(Chip($"needs {d.Restart.Label()}", (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
 
-        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        title.Children.Add(new TextBlock { Text = d.Name, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], VerticalAlignment = VerticalAlignment.Center });
+        // Wraps, so a long name pushes its chips onto a second line instead of under the switch.
+        var title = new PowerX.App.Controls.WrapPanel { HorizontalSpacing = 10, VerticalSpacing = 4 };
+        title.Children.Add(new TextBlock { Text = d.Name, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
         title.Children.Add(chips);
 
         var text = new StackPanel { Spacing = 3 };
@@ -468,9 +470,7 @@ public sealed partial class TweaksPage : Page
 
         if (rec.PreviousState != rec.ResultingState && def.Restart != RestartScope.None)
         {
-            await Dialogs.InfoAsync("Restart required", def.Restart.HasFlag(RestartScope.Explorer)
-                    ? "This change takes effect after Windows Explorer restarts. You can do that from Home > Quick actions."
-                    : $"This change needs: {def.Restart}.", XamlRoot);
+            await Dialogs.InfoAsync("Restart required", def.Restart.Sentence(), XamlRoot);
         }
     }
 

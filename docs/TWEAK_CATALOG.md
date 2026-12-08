@@ -2,6 +2,19 @@
 
 > Generated from `TweakCatalog` by `powerx tweak docs`. Do not edit by hand.
 
+## Appearance
+
+### `appearance.dark-mode`: Use dark mode for Windows and apps
+
+- **What it does:** Switches both the Windows mode (taskbar, Start) and the default app mode to dark, the same as choosing Dark in Settings > Personalisation > Colours.
+- **Why you might want it:** Easier on the eyes at night, and one click instead of a trip through Settings.
+- **Downside:** Undoing it goes back to Light, Windows' default, even if you had a mixed setting before.
+- **Risk:** Low
+- **Restart:** none
+- **Privilege:** User
+- **Compatibility:** all supported builds
+- **Source:** Themes\Personalize\AppsUseLightTheme and SystemUsesLightTheme
+
 ## File Explorer
 
 ### `explorer.classic-context-menu`: Restore the classic right-click menu
@@ -36,6 +49,28 @@
 - **Privilege:** User
 - **Compatibility:** all supported builds
 - **Source:** Explorer Advanced\ShowSyncProviderNotifications
+
+### `explorer.hide-gallery`: Hide Gallery in the File Explorer sidebar
+
+- **What it does:** Removes the Gallery entry (a photo timeline) from the navigation pane in File Explorer.
+- **Why you might want it:** A shorter sidebar if you keep photos in folders or another app.
+- **Downside:** The photo timeline is no longer in Explorer. Your pictures are not affected.
+- **Risk:** Low
+- **Restart:** Explorer
+- **Privilege:** User
+- **Compatibility:** 22621 ≤ build
+- **Source:** Per-user CLSID {e88865ea-0e1c-4e20-9aa6-edcd0212c87c}\System.IsPinnedToNameSpaceTree = 0; revert removes the per-user override
+
+### `explorer.hide-home`: Hide Home in the File Explorer sidebar
+
+- **What it does:** Removes the Home entry (recent and recommended files) from the navigation pane in File Explorer.
+- **Why you might want it:** A shorter sidebar. Pairs well with "Open File Explorer to This PC".
+- **Downside:** The recent-files view is gone from the sidebar. Turn on "Open File Explorer to This PC" too, or Explorer may still open on Home.
+- **Risk:** Low
+- **Restart:** Explorer
+- **Privilege:** User
+- **Compatibility:** 22621 ≤ build
+- **Source:** Per-user CLSID {f874310e-b6b7-47dc-bc84-b9e6b38f5903}\System.IsPinnedToNameSpaceTree = 0; revert removes the per-user override
 
 ### `explorer.launch-to-this-pc`: Open File Explorer to This PC
 
@@ -86,6 +121,17 @@
 
 ## Input
 
+### `input.disable-sticky-keys-shortcut`: Stop Shift x5 turning on Sticky Keys
+
+- **What it does:** Turns off the shortcut where pressing Shift five times asks to turn on Sticky Keys. Sticky Keys itself still works from Settings.
+- **Why you might want it:** The prompt pops up in the middle of games and typing.
+- **Downside:** If you rely on that shortcut to turn Sticky Keys on, use Settings > Accessibility > Keyboard instead.
+- **Risk:** Low
+- **Restart:** SignOut
+- **Privilege:** User
+- **Compatibility:** all supported builds
+- **Source:** Control Panel\Accessibility\StickyKeys\Flags: 506 = hotkey off, 510 = Windows default (SKF_HOTKEYACTIVE) (<https://learn.microsoft.com/windows/win32/api/winuser/ns-winuser-stickykeys>)
+
 ### `privacy.disable-pointer-suggestions`: Disable "Enhance pointer precision" (mouse acceleration)
 
 - **What it does:** Turns off the Windows mouse acceleration curve, so pointer movement tracks your hand 1:1.
@@ -96,6 +142,30 @@
 - **Privilege:** User
 - **Compatibility:** all supported builds
 - **Source:** Control Panel\Mouse MouseSpeed / MouseThreshold1 / MouseThreshold2, the "Enhance pointer precision" checkbox
+
+## Microsoft Edge
+
+### `edge.disable-ads-and-suggestions`: Quiet Microsoft Edge: no shopping, rewards or recommendations
+
+- **What it does:** Uses Edge policies to turn off the shopping assistant, Microsoft Rewards, feature recommendations and Spotlight promotions, the news feed on the new-tab page, and the first-run setup screens.
+- **Why you might want it:** A browser that stops promoting things to you. Your bookmarks, passwords and extensions are not touched.
+- **Downside:** Edge shows "Your browser is managed by your organisation" in its menu while any Edge policy is set. That only means a policy is in place.
+- **Risk:** Low
+- **Restart:** Application
+- **Privilege:** Administrator
+- **Compatibility:** all supported builds
+- **Source:** Microsoft Edge browser policies (<https://learn.microsoft.com/deployedge/microsoft-edge-policies>)
+
+### `edge.disable-copilot-sidebar`: Remove Copilot and the sidebar from Microsoft Edge
+
+- **What it does:** Uses Edge policies to turn off the sidebar with its Copilot button, Copilot reading the page you are on, and the inline "Rewrite with Copilot" in text boxes.
+- **Why you might want it:** Pages you visit are not sent to Copilot, and the toolbar loses a button you never press.
+- **Downside:** The sidebar apps go too. Edge shows "managed by your organisation" while a policy is set.
+- **Risk:** Low
+- **Restart:** Application
+- **Privilege:** Administrator
+- **Compatibility:** all supported builds
+- **Source:** Edge policies HubsSidebarEnabled, CopilotPageContext, ComposeInlineEnabled (<https://learn.microsoft.com/deployedge/microsoft-edge-policies>)
 
 ## Multitasking
 
@@ -167,6 +237,19 @@
 - **Compatibility:** all supported builds
 - **Source:** Explorer\Serialize\StartupDelayInMSec
 
+## Power
+
+### `power.disable-fast-startup`: Turn off Fast Startup (full shutdowns)
+
+- **What it does:** Makes Shut down a real shutdown instead of a partial hibernate of the Windows kernel.
+- **Why you might want it:** Fixes the classic Fast Startup problems: drivers and updates that only settle after a restart, uptime that never resets, and a locked disk when you dual-boot Linux.
+- **Downside:** Cold boots take a few seconds longer, mostly noticeable on a hard drive.
+- **Risk:** Low
+- **Restart:** Reboot
+- **Privilege:** Administrator
+- **Compatibility:** all supported builds
+- **Source:** Session Manager\Power\HiberbootEnabled (1 = Fast Startup on) (<https://learn.microsoft.com/troubleshoot/windows-client/setup-upgrade-and-drivers/fast-startup-causes-hibernation-shutdown-fail>)
+
 ## Privacy
 
 ### `privacy.advertising-id`: Disable the advertising ID
@@ -179,6 +262,28 @@
 - **Privilege:** User
 - **Compatibility:** all supported builds
 - **Source:** AdvertisingInfo\Enabled (<https://learn.microsoft.com/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services#7-advertising-id>)
+
+### `privacy.disable-activity-history`: Turn off activity history
+
+- **What it does:** Sets the policies that stop Windows recording and uploading your activity history (which files, sites and apps you used, and when).
+- **Why you might want it:** Less local and cloud history of what you do on this PC.
+- **Downside:** Features that resume your work on another device lose that history.
+- **Risk:** Low
+- **Restart:** none
+- **Privilege:** Administrator
+- **Compatibility:** all supported builds
+- **Source:** Policy Windows\System\PublishUserActivities and UploadUserActivities (<https://learn.microsoft.com/windows/client-management/mdm/policy-csp-privacy#enableactivityfeed>)
+
+### `privacy.disable-app-launch-tracking`: Stop tracking which apps you open
+
+- **What it does:** Turns off "Let Windows improve Start and search results by tracking app launches".
+- **Why you might want it:** Windows stops keeping a usage history of the programs you start.
+- **Downside:** Start's "Most used" list and some search ranking stop reflecting what you use.
+- **Risk:** Low
+- **Restart:** none
+- **Privilege:** User
+- **Compatibility:** all supported builds
+- **Source:** Explorer Advanced\Start_TrackProgs, the switch in Settings > Privacy & security > General
 
 ### `privacy.disable-lockscreen-facts`: Hide lock screen tips and fun facts
 
@@ -201,6 +306,50 @@
 - **Privilege:** User
 - **Compatibility:** all supported builds
 - **Source:** ContentDeliveryManager SubscribedContent-* and SystemPaneSuggestionsEnabled, the values Settings flips
+
+### `privacy.disable-tips-and-welcome`: Stop tips and the "finish setting up" screens
+
+- **What it does:** Turns off the tips-and-tricks notifications, the "what's new" welcome page after updates, and the full-screen "let's finish setting up your device" prompt.
+- **Why you might want it:** Those screens mostly push Microsoft 365, OneDrive backup and Game Pass.
+- **Downside:** You miss Microsoft's own pointers to new features after an update.
+- **Risk:** Low
+- **Restart:** none
+- **Privilege:** User
+- **Compatibility:** all supported builds
+- **Source:** ContentDeliveryManager SubscribedContent-310093Enabled, SubscribedContent-338389Enabled, SoftLandingEnabled; UserProfileEngagement\ScoobeSystemSettingEnabled, the switches in Settings > System > Notifications > Additional settings
+
+### `privacy.hide-settings-365-ads`: Hide Microsoft 365 and account ads in Settings
+
+- **What it does:** Sets the policy that removes the Microsoft 365, OneDrive and Game Pass promotion cards from the Settings Home page and the account pages.
+- **Why you might want it:** Settings shows your settings, not subscriptions.
+- **Downside:** Real account warnings, such as a password problem, may also stop appearing there.
+- **Risk:** Low
+- **Restart:** none
+- **Privilege:** Administrator
+- **Compatibility:** 22621 ≤ build
+- **Source:** Policy CloudContent\DisableConsumerAccountStateContent (<https://learn.microsoft.com/windows/client-management/mdm/policy-csp-experience#disableconsumeraccountstatecontent>)
+
+### `privacy.no-feedback-prompts`: Never ask me for feedback
+
+- **What it does:** Sets "Feedback frequency" to Never, so Windows stops popping up surveys about how it is doing.
+- **Why you might want it:** Fewer interruptions.
+- **Downside:** None. You can still send feedback from Feedback Hub whenever you like.
+- **Risk:** Low
+- **Restart:** none
+- **Privilege:** User
+- **Compatibility:** all supported builds
+- **Source:** Siuf\Rules\NumberOfSIUFInPeriod = 0, what Settings > Privacy & security > Diagnostics & feedback writes for Never
+
+### `privacy.no-silent-app-installs`: Stop Windows installing suggested apps on its own
+
+- **What it does:** Turns off the Content Delivery Manager feed that quietly installs promoted apps and games (the ones that turn up in Start after an update).
+- **Why you might want it:** Apps you removed on the Debloat page stay gone, and new promoted ones don't appear.
+- **Downside:** None worth noting. Apps you install yourself are not affected.
+- **Risk:** Low · **Recommended**
+- **Restart:** none
+- **Privilege:** User
+- **Compatibility:** all supported builds
+- **Source:** ContentDeliveryManager\SilentInstalledAppsEnabled
 
 ### `privacy.reduce-telemetry`: Set diagnostic data to the minimum for this edition
 
@@ -296,6 +445,17 @@
 - **Compatibility:** 22621 ≤ build
 - **Source:** Start_IrisRecommendations under Explorer\Advanced
 
+### `start.hide-phone-link`: Hide the phone panel in Start
+
+- **What it does:** Removes the Phone Link "mobile device" panel from the side of the Start menu.
+- **Why you might want it:** A smaller Start menu if you don't pair a phone with this PC.
+- **Downside:** Your phone's texts and calls are no longer one click away in Start. Phone Link itself still works.
+- **Risk:** Low
+- **Restart:** none
+- **Privilege:** User
+- **Compatibility:** 22631 ≤ build
+- **Source:** Start\Companions\Microsoft.YourPhone_8wekyb3d8bbwe\IsEnabled, the "Show mobile device in Start" switch
+
 ## Taskbar
 
 ### `desktop.show-seconds-in-clock`: Show seconds in the taskbar clock
@@ -331,6 +491,17 @@
 - **Compatibility:** all supported builds
 - **Source:** Search\SearchboxTaskbarMode: 0 hidden, 1 icon, 2 box
 
+### `taskbar.end-task`: Add "End task" to the taskbar right-click menu
+
+- **What it does:** Adds an "End task" item when you right-click an app on the taskbar. It closes the app straight away, the same as ending it in Task Manager.
+- **Why you might want it:** A frozen app is gone in two clicks, without opening Task Manager or PowerX.
+- **Downside:** Easy to hit by mistake, and unsaved work in that app is lost.
+- **Risk:** Low
+- **Restart:** none
+- **Privilege:** User
+- **Compatibility:** 22631 ≤ build
+- **Source:** Explorer Advanced\TaskbarDeveloperSettings\TaskbarEndTask, the switch in Settings > System > For developers
+
 ### `taskbar.hide-chat`: Hide the Chat / Teams button
 
 - **What it does:** Removes the Microsoft Teams (Chat) button from the taskbar.
@@ -363,6 +534,64 @@
 - **Privilege:** User
 - **Compatibility:** 22000 ≤ build
 - **Source:** Explorer Advanced\TaskbarDa: 0 = hidden, 1 = shown
+
+### `taskbar.last-active-click`: Clicking a grouped taskbar app goes to its last window
+
+- **What it does:** When an app has several windows open, one click on its taskbar button brings back the window you used last instead of showing the thumbnails. Click again to cycle through the others.
+- **Why you might want it:** Faster switching back to the window you were just in.
+- **Downside:** To pick a window from the thumbnails you hover instead of clicking.
+- **Risk:** Low
+- **Restart:** Explorer
+- **Privilege:** User
+- **Compatibility:** all supported builds
+- **Source:** Explorer Advanced\LastActiveClick
+
+## Windows AI
+
+### `ai.disable-click-to-do`: Turn off Click to Do
+
+- **What it does:** Sets the policy that turns off Click to Do, the Win+click overlay that analyses whatever is on screen and offers AI actions on it.
+- **Why you might want it:** You don't use it and don't want on-screen content analysed.
+- **Downside:** The Win+click and Win+Q actions on text and images go away.
+- **Risk:** Low
+- **Restart:** SignOut
+- **Privilege:** Administrator
+- **Compatibility:** 26100 ≤ build
+- **Source:** Policy WindowsAI\DisableClickToDo (<https://learn.microsoft.com/windows/client-management/mdm/policy-csp-windowsai#disableclicktodo>)
+
+### `ai.disable-copilot`: Turn off Windows Copilot
+
+- **What it does:** Hides the Copilot taskbar button and sets the "Turn off Windows Copilot" policy for your account and for the machine.
+- **Why you might want it:** You don't use Copilot and want it out of the taskbar and the Win+C shortcut.
+- **Downside:** Newer builds ship Copilot as a normal Store app that ignores this policy. To get rid of that one, remove "Copilot" on the Debloat page as well.
+- **Risk:** Low
+- **Restart:** Explorer
+- **Privilege:** Administrator
+- **Compatibility:** 22621 ≤ build
+- **Source:** Policy WindowsCopilot\TurnOffWindowsCopilot (<https://learn.microsoft.com/windows/client-management/mdm/policy-csp-windowsai#turnoffwindowscopilot>)
+
+### `ai.disable-notepad-paint-ai`: Turn off AI features in Notepad and Paint
+
+- **What it does:** Sets the policies that remove Rewrite, Summarise and the other AI tools from Notepad, and Cocreator, Image Creator, generative fill and erase, and background removal from Paint.
+- **Why you might want it:** Plain, offline Notepad and Paint with no AI buttons or sign-in prompts for them.
+- **Downside:** Those AI tools are gone until you undo this. Paint's normal tools are unaffected.
+- **Risk:** Low
+- **Restart:** Application
+- **Privilege:** Administrator
+- **Compatibility:** 22621 ≤ build
+- **Source:** Policy WindowsNotepad\DisableAIFeatures (<https://learn.microsoft.com/windows/client-management/mdm/policy-csp-windowsnotepad>)
+- **Source:** Policy Paint\DisableCocreator, DisableImageCreator, DisableGenerativeFill, DisableGenerativeErase, DisableRemoveBackground (<https://learn.microsoft.com/windows/client-management/mdm/policy-csp-paint>)
+
+### `ai.disable-recall`: Turn off Recall snapshots
+
+- **What it does:** Sets the policies that stop Recall saving screen snapshots and keep it from being turned on, for your account and for the machine.
+- **Why you might want it:** Recall keeps a searchable record of everything on your screen. If you don't want that history on the disk at all, this keeps it off.
+- **Downside:** Only matters on Copilot+ PCs that have Recall. You can't search your screen history. Snapshots already saved are not deleted by this; clear them in Settings first.
+- **Risk:** Low
+- **Restart:** SignOut
+- **Privilege:** Administrator
+- **Compatibility:** 26100 ≤ build
+- **Source:** Policy WindowsAI\DisableAIDataAnalysis, AllowRecallEnablement, TurnOffSavingSnapshots (<https://learn.microsoft.com/windows/client-management/manage-recall>)
 
 ## Windows Update
 
@@ -398,6 +627,28 @@
 - **Privilege:** Administrator
 - **Compatibility:** all supported builds
 - **Source:** Group Policy "No auto-restart with logged on users": AU\NoAutoRebootWithLoggedOnUsers
+
+### `update.no-device-companion-apps`: Don't auto-install apps for new devices
+
+- **What it does:** Sets the policy that stops Windows downloading device metadata and the companion apps that come with it when you plug in a monitor, mouse or laptop dock.
+- **Why you might want it:** No surprise vendor apps (monitor tools, RGB centres, OEM hubs) after you connect hardware.
+- **Downside:** Devices fall back to generic names and icons in Settings, and you install a vendor's app yourself if you want it. Drivers still install.
+- **Risk:** Low
+- **Restart:** none
+- **Privilege:** Administrator
+- **Compatibility:** all supported builds
+- **Source:** Policy Device Metadata\PreventDeviceMetadataFromNetwork (<https://learn.microsoft.com/windows/client-management/mdm/policy-csp-deviceinstallation>)
+
+### `update.no-p2p-sharing`: Don't share updates with other PCs (Delivery Optimization)
+
+- **What it does:** Sets Delivery Optimization to download only from Microsoft, so this PC no longer downloads update pieces from, or uploads them to, other PCs.
+- **Why you might want it:** Stops upload traffic you didn't ask for, which matters on a metered or slow connection.
+- **Downside:** On a home network with several Windows PCs, each one downloads its updates in full from Microsoft.
+- **Risk:** Low
+- **Restart:** none
+- **Privilege:** Administrator
+- **Compatibility:** all supported builds
+- **Source:** Policy DeliveryOptimization\DODownloadMode = 0 (HTTP only, no peering) (<https://learn.microsoft.com/windows/deployment/do/waas-delivery-optimization-reference#download-mode>)
 
 ### `update.pin-feature-version`: Pause feature updates (pin to the current version)
 

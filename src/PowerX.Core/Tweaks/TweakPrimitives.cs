@@ -25,6 +25,28 @@ public enum RestartScope
     Reboot = 8,
 }
 
+public static class RestartScopeText
+{
+    /// <summary>A short label for a chip or a table cell, e.g. "sign-out". Empty for None.</summary>
+    public static string Label(this RestartScope scope)
+    {
+        var parts = new List<string>(4);
+        if (scope.HasFlag(RestartScope.Application)) parts.Add("app restart");
+        if (scope.HasFlag(RestartScope.Explorer)) parts.Add("Explorer restart");
+        if (scope.HasFlag(RestartScope.SignOut)) parts.Add("sign-out");
+        if (scope.HasFlag(RestartScope.Reboot)) parts.Add("reboot");
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>A sentence saying when a change takes effect.</summary>
+    public static string Sentence(this RestartScope scope) =>
+        scope.HasFlag(RestartScope.Reboot) ? "This change takes effect after you restart the PC."
+        : scope.HasFlag(RestartScope.SignOut) ? "This change takes effect after you sign out and back in."
+        : scope.HasFlag(RestartScope.Explorer) ? "This change takes effect after Windows Explorer restarts. You can do that from Home > Quick actions."
+        : scope.HasFlag(RestartScope.Application) ? "This change takes effect the next time you open the app it affects. Close and reopen it if it is running."
+        : "";
+}
+
 /// <summary>Current state of a tweak on this machine.</summary>
 public enum TweakState
 {
