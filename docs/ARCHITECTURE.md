@@ -28,7 +28,7 @@ The GUI and CLI never contain system logic. They render `PowerX.Core` results an
 | `PowerX.App` | WinUI 3 desktop app (WindowsAppSDK 1.8, unpackaged, x64). |
 | `PowerX.Core.Tests` | xUnit and FluentAssertions. |
 
-All projects target `net10.0-windows`; the WinUI app pins `net10.0-windows10.0.19041.0`.
+All projects target `net10.0-windows10.0.19041.0`.
 
 ## Core subsystems
 
@@ -37,7 +37,7 @@ One provider per metric domain: `CpuMetricsProvider`, `MemoryMetricsProvider`, `
 
 - Every provider returns `ProviderResult<T>`, which carries a quality signal, an optional value and an optional detail string.
 - Stateful providers (CPU, processes) keep the previous sample for delta maths and are called on a fixed cadence.
-- Sampling cadence is not the same as render cadence. Core samples once a second by default; the GUI interpolates for animation. When the window is hidden the cadence backs off.
+- Sampling cadence is not the same as render cadence. The app samples every 2 seconds by default (0.5 seconds at the fastest Settings option); the GUI interpolates for animation. When the window is hidden the cadence backs off.
 
 ### Processes, `PowerX.Core.Processes`
 `ProcessProvider.Enumerate()` makes one `NtQuerySystemInformation` call and returns a snapshot. CPU percent and I/O rate come from deltas against the previous snapshot. `BuildTree()` produces the parent-to-children map for the tree view. Path, publisher, signature, user, modules and handles are resolved lazily per process and cached.

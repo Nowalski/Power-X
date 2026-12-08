@@ -398,8 +398,8 @@
 
     <div class="specs">
       <div><b>5</b><span>sections, monitor to repair</span></div>
-      <div><b>35</b><span>evidence-backed tweaks</span></div>
-      <div><b>~90</b><span>curated debloat entries</span></div>
+      <div><b>57</b><span>evidence-backed tweaks</span></div>
+      <div><b>~150</b><span>curated debloat entries</span></div>
       <div><b>0</b><span>telemetry, ever</span></div>
     </div>
   </section>
@@ -589,7 +589,7 @@
         </div>
       </div>
       <figure class="shot reveal">
-        <img src="assets/shot-startup.png" width="1600" height="1050" loading="lazy" decoding="async"
+        <img src="assets/shot-startup.png" width="1600" height="1000" loading="lazy" decoding="async"
              alt="The PowerX Startup page: a card showing the last boot took 41.6 seconds, 6.7 seconds slower than the recent average, above a list of startup entries, some tagged High or Low impact." />
       </figure>
     </div>
@@ -612,7 +612,7 @@
         </div>
       </div>
       <figure class="shot reveal">
-        <img src="assets/shot-changes.png" width="1600" height="1050" loading="lazy" decoding="async"
+        <img src="assets/shot-changes.png" width="1600" height="1000" loading="lazy" decoding="async"
              alt="The PowerX What changed page: a diff between last week and today showing a new Spotify startup entry, a disabled Epic Games Launcher, a new scheduled task, a new service, a Discord version bump, Steam installed, CCleaner removed and an NVIDIA driver update." />
       </figure>
     </div>
@@ -634,7 +634,7 @@
         </div>
       </div>
       <figure class="shot reveal">
-        <img src="assets/shot-network.png" width="1560" height="1400" loading="lazy" decoding="async"
+        <img src="assets/shot-network.png" width="1600" height="1000" loading="lazy" decoding="async"
              alt="The PowerX Network page: live download and upload charts, adapter details, a listening-ports table showing which ports are reachable from the network, and a per-process connection list." />
       </figure>
     </div>
@@ -682,7 +682,7 @@
         </div>
       </div>
       <figure class="shot reveal">
-        <img src="assets/shot-storage.png" width="1600" height="1050" loading="lazy" decoding="async"
+        <img src="assets/shot-storage.png" width="1600" height="1000" loading="lazy" decoding="async"
              alt="The PowerX Storage explorer page: the top-level items on C: with their sizes and file counts, Windows, Program Files and Users at the top, and hiberfil.sys and pagefile.sys listed as large loose files." />
       </figure>
     </div>
@@ -705,7 +705,7 @@
         </div>
       </div>
       <figure class="shot reveal">
-        <img src="assets/shot-security.png" width="1600" height="980" loading="lazy" decoding="async"
+        <img src="assets/shot-security.png" width="1600" height="1000" loading="lazy" decoding="async"
              alt="The PowerX Security page: Microsoft Defender's protection state, the threats it has caught with dates and severity, quick and full scan buttons, and a box to check a file's hash against an open database." />
       </figure>
     </div>
@@ -727,7 +727,7 @@
         </div>
       </div>
       <figure class="shot reveal">
-        <img src="assets/shot-tasks.png" width="1600" height="1050" loading="lazy" decoding="async"
+        <img src="assets/shot-tasks.png" width="1600" height="1000" loading="lazy" decoding="async"
              alt="The PowerX Scheduled tasks page: telemetry and reporting tasks and third-party updaters in separate groups, each with a short note, a tag and an on/off switch." />
       </figure>
     </div>
@@ -749,7 +749,7 @@
         </div>
       </div>
       <figure class="shot reveal">
-        <img src="assets/shot-events.png" width="1600" height="1050" loading="lazy" decoding="async"
+        <img src="assets/shot-events.png" width="1600" height="1000" loading="lazy" decoding="async"
              alt="The PowerX Event log page: recent errors and warnings grouped by source and id, each with a count, a date range and a plain-language explanation." />
       </figure>
     </div>
@@ -825,7 +825,7 @@ dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-s
         </div>
         <div class="dl-card">
           <h3>Portable</h3>
-          <p>A zip you can unpack and run anywhere, including a USB stick: start <code>PowerX.App.exe</code>. Nothing is written outside its own folder except its data folder, <code>%LOCALAPPDATA%\PowerX</code>, which holds settings, the change history and snapshots.</p>
+          <p>A zip you can unpack and run anywhere, including a USB stick: start <code>PowerX.App.exe</code>. Nothing is written outside its own folder except its data folder, <code>%LOCALAPPDATA%\PowerX</code>, which holds settings, the change history and snapshots, and the administrator-only <code>%ProgramData%\PowerX</code>, which holds system reports and downloaded updates.</p>
           <span class="dl-file" id="dlPortableName">PowerX-0.1.27-portable-win-x64.zip</span>
           <a class="btn" id="dlPortable" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.27/PowerX-0.1.27-portable-win-x64.zip">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>

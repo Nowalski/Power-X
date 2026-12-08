@@ -6,7 +6,7 @@ dotnet build
 dotnet test
 dotnet run --project src/PowerX.Cli -- <command>
 ```
-Target framework: `net10.0-windows` (`net10.0-windows10.0.19041.0` for the WinUI app). Analyzers run at `latest-recommended`. Keep the interop surface small and commented. Every registry key and NT constant gets a comment saying what it is.
+Target framework: `net10.0-windows10.0.19041.0` for every project. Analyzers run at `latest-recommended`. Keep the interop surface small and commented. Every registry key and NT constant gets a comment saying what it is.
 
 ## Ground rules
 - The GUI and CLI contain no system logic. They call `PowerX.Core`. A registry write outside `TweakEngine` is a bug.

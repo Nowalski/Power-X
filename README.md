@@ -41,7 +41,7 @@ Grab the latest build from the [releases page](https://github.com/Nowalski/Power
 | | |
 |---|---|
 | **Installer** | `PowerX-Setup-<version>-win-x64.msi`. Per-machine install to Program Files, a Start-menu entry and a desktop shortcut, clean uninstall, in-place upgrade. |
-| **Portable** | `PowerX-<version>-portable-win-x64.zip`. Unpack and run `PowerX.App.exe`. Nothing is written outside the folder except a small change history and settings under `%LOCALAPPDATA%\PowerX`. |
+| **Portable** | `PowerX-<version>-portable-win-x64.zip`. Unpack and run `PowerX.App.exe`. Nothing is written outside the folder except a small change history and settings under `%LOCALAPPDATA%\PowerX`, and system reports and downloaded updates under the administrator-only `%ProgramData%\PowerX`. |
 
 Requirements: 64-bit Windows 10 build 19041 or Windows 11. PowerX runs as administrator because it manages system state. It is **not code-signed yet**, so SmartScreen shows an "unknown publisher" prompt: choose *More info*, then *Run anyway*. Each release lists a SHA-256 for every file so you can verify what you downloaded.
 
@@ -114,7 +114,7 @@ The MSI is built from [`installer/PowerX.wxs`](installer/PowerX.wxs) with WiX 5:
 ```
 dotnet tool install --global wix --version 5.0.2
 wix extension add -g WixToolset.UI.wixext/5.0.2
-pwsh installer/build.ps1        # -> publish/PowerX-Setup-<version>-win-x64.msi
+powershell -NoProfile -ExecutionPolicy Bypass -File installer\build.ps1   # Windows PowerShell 5.1 or pwsh -> publish\PowerX-Setup-<version>-win-x64.msi
 ```
 
 The app itself is unpackaged and unchanged. The MSI only lays down the self-contained publish folder, with the Visual C++ runtime bundled so it starts on a clean Windows install.
