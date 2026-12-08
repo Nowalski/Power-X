@@ -1,10 +1,10 @@
 {
-  "version": "0.1.27",
+  "version": "0.1.28",
   "published": "2026-12-08",
-  "notes": "22 new tweaks including Windows AI (Copilot, Recall, Click to Do), a quieter Microsoft Edge, End task on the taskbar and Fast Startup; about 150 debloat entries including PC-maker apps; fixes for clipped names and the Debloat filter.",
+  "notes": "An audit release: fixes for empty event views on non-Gregorian calendars, garbled power plan names on non-English Windows, snapshot comparisons and restore point times; safer elevated folder handling; Reliability chart label, aligned Settings dropdowns and other UI polish.",
   "url": "https://github.com/Nowalski/Power-X/releases",
   "minimumWindowsBuild": 19041,
-  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.27/PowerX-Setup-0.1.27-win-x64.msi",
-  "installerSha256": "c58b184370a8e5cbe4eb13ad202c2275a890ee4b5fab8831685afebfd58ff5be",
-  "installerBytes": 56560647
+  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.28/PowerX-Setup-0.1.28-win-x64.msi",
+  "installerSha256": "5093911c97235095cd7ac71483f47d88b914bcedfcd01e444e9668c2834f37a9",
+  "installerBytes": 71389323
 }
