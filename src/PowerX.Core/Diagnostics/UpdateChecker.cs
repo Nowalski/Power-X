@@ -114,7 +114,9 @@ public static class UpdateChecker
             if (!Version.TryParse(manifest.Version, out var latest))
                 return UpdateCheckResult.Failed($"Unrecognised version '{manifest.Version}'.");
 
-            bool newer = latest > Normalise(currentVersion);
+            // Both sides on three components: a manifest "0.1.27.0" (or "0.2") must compare equal to
+            // (or above) the running 0.1.27 by major.minor.patch alone, not by a stray revision.
+            bool newer = Normalise(latest) > Normalise(currentVersion);
             return Build(manifest, currentVersion, latest, newer, Environment.OSVersion.Version.Build);
         }
         catch (OperationCanceledException)

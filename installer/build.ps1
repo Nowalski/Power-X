@@ -21,7 +21,7 @@ $publishDir = Join-Path $OutDir "app"
 $versionProps = Join-Path $repo "Directory.Build.props"
 $m = Select-String -Path $versionProps -Pattern '<VersionPrefix>([^<]+)</VersionPrefix>' -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $m) { throw "Could not find VersionPrefix in Directory.Build.props." }
-$projectVersion = $m.Matches.Groups[1].Value
+$projectVersion = $m.Matches[0].Groups[1].Value
 if (-not $Version) {
     $Version = $projectVersion
 } elseif ($Version -ne $projectVersion) {

@@ -50,9 +50,13 @@
       </Files>
     </ComponentGroup>
 
-    <!-- Start-menu shortcut, in a "PowerX" program group. -->
+    <!-- Start-menu shortcut, in a "PowerX" program group. The shortcuts are per-machine (All
+         Users Start menu and Public desktop), so their key paths live in HKLM: an HKCU key path
+         would belong to whichever admin ran the install and be left behind in that profile when
+         someone else uninstalls. The GUIDs changed with the key paths; the major upgrade removes
+         the old components first. -->
     <Component Id="StartMenuShortcut" Directory="AppShortcutFolder"
-               Guid="1ABF4F02-F2A8-45D2-BA5D-C8C05E6C923A">
+               Guid="938EA879-598B-401C-B4FC-2DEED1C514A0">
       <Shortcut Id="PowerXStartMenu"
                 Name="PowerX"
                 Description="A native Windows control center"
@@ -60,19 +64,19 @@
                 WorkingDirectory="INSTALLFOLDER"
                 Icon="PowerXIcon" />
       <RemoveFolder Id="CleanShortcutFolder" On="uninstall" />
-      <RegistryValue Root="HKCU" Key="Software\PowerX" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+      <RegistryValue Root="HKLM" Key="Software\PowerX" Name="installed" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
     <!-- Desktop shortcut. -->
     <Component Id="DesktopShortcut" Directory="DesktopFolder"
-               Guid="7C3E2B10-4A9D-4E7C-9F21-2D6B8A0F5C34">
+               Guid="7E7B03A6-E318-4B77-9FDB-9014CEF2F345">
       <Shortcut Id="PowerXDesktop"
                 Name="PowerX"
                 Description="A native Windows control center"
                 Target="[INSTALLFOLDER]PowerX.App.exe"
                 WorkingDirectory="INSTALLFOLDER"
                 Icon="PowerXIcon" />
-      <RegistryValue Root="HKCU" Key="Software\PowerX" Name="desktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      <RegistryValue Root="HKLM" Key="Software\PowerX" Name="desktopShortcut" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
     <Feature Id="Main" Title="PowerX" Level="1">

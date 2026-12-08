@@ -57,7 +57,11 @@ public static class UpdateInstaller
             http.DefaultRequestHeaders.UserAgent.ParseAdd("PowerX-Updater");
 
             using var resp = await http.GetAsync(update.InstallerUrl, HttpCompletionOption.ResponseHeadersRead, ct);
-            resp.EnsureSuccessStatusCode();
+            // A manifest can name an asset that was never uploaded (or was taken down): say so
+            // plainly rather than surfacing HttpClient's generic status-code message.
+            if (!resp.IsSuccessStatusCode)
+                return new DownloadResult(false, null,
+                    $"The installer could not be downloaded (HTTP {(int)resp.StatusCode}). Get it from the releases page instead.");
 
             long total = resp.Content.Headers.ContentLength ?? update.InstallerBytes;
             if (total > 0 && total != update.InstallerBytes)

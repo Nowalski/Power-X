@@ -49,7 +49,7 @@ internal static class UpdateCommand
             if (dl.Ok && dl.Path is not null)
             {
                 AnsiConsole.MarkupLine($"[green]Verified.[/] {Markup.Escape(dl.Path)}");
-                AnsiConsole.MarkupLine("[grey]Run it to upgrade:[/] msiexec /i \"" + dl.Path + "\"");
+                AnsiConsole.MarkupLine("[grey]Run it to upgrade:[/] msiexec /i \"" + Markup.Escape(dl.Path) + "\"");
                 return 0;
             }
 
