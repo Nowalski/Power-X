@@ -14,6 +14,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The CLI is an exe with internal types; its pure formatting helpers are compiled in here
+         so they can be tested without referencing the executable or Spectre.Console. -->
+    <Compile Include="..\..\src\PowerX.Cli\Format.cs" Link="Cli\Format.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\PowerX.Core\PowerX.Core.csproj" />
   </ItemGroup>
 

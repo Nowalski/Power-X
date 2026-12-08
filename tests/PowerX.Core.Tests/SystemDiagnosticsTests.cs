@@ -129,11 +129,13 @@ public class SystemDiagnosticsTests
             entries[0].IsDirectory.Should().BeTrue();
             entries.Single(e => e.Name == "loose.bin").IsDirectory.Should().BeFalse();
 
-            // Streaming: loose files come back before any folder is measured.
+            // Streaming: loose files come back before any folder is measured. A synchronous
+            // IProgress records the order reports are made in; Progress<T> posts each report to
+            // the thread pool, which neither preserves order nor guarantees delivery by the time
+            // ScanAsync returns (the old version slept 50 ms and hoped).
             var order = new System.Collections.Concurrent.ConcurrentQueue<FolderEntry>();
-            await FolderSizer.ScanAsync(root, new Progress<FolderEntry>(order.Enqueue));
-            await Task.Delay(50);
-            order.Should().Contain(e => e.Name == "loose.bin");
+            await FolderSizer.ScanAsync(root, new SyncProgress<FolderEntry>(order.Enqueue));
+            order.Select(e => e.Name).Should().BeEquivalentTo(["loose.bin", "big", "small"]);
             order.TryPeek(out var first).Should().BeTrue();
             first!.Name.Should().Be("loose.bin");
         }
@@ -204,5 +206,10 @@ public class SystemDiagnosticsTests
         var info = BatteryHealth.ParseReport(xml);
         info.FullChargeRuntime.Should().Be(TimeSpan.FromMinutes(4 * 60 + 49));
         info.WearPercent.Should().Be(10);
+    }
+
+    private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
     }
 }
