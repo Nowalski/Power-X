@@ -1,5 +1,10 @@
 using System.Runtime.InteropServices;
 
+// Every native library this assembly calls is part of Windows. Load them from System32 only: the
+// default search tries the application folder first (and later the PATH and current directory), and
+// PowerX runs elevated, so a same-named DLL found there would run as administrator.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace PowerX.Core.Interop;
 
 internal static partial class Kernel32

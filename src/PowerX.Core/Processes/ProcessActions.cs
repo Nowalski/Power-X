@@ -177,7 +177,12 @@ public static class ProcessActions
             return ActionResult.Fail("Executable path is not available.");
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{imagePath}\"") { UseShellExecute = true });
+            // By full path (a bare "explorer.exe" is searched for in the current directory first),
+            // and with the user's normal rights where possible, like every other window PowerX opens.
+            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            string args = $"/select,\"{imagePath}\"";
+            if (ShellLauncher.StartUnelevated(explorer, args).Success) return ActionResult.Ok;
+            Process.Start(new ProcessStartInfo(explorer, args) { UseShellExecute = true });
             return ActionResult.Ok;
         }
         catch (Exception ex)

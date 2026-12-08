@@ -91,14 +91,26 @@ public static class DataFolder
         {
             // Only folders PowerX made itself, inside the admin-only reports folder, so nothing
             // unprivileged can have planted a link in here for this delete to follow.
-            if (SafeFolder.CheckDirectory(ReportsRoot) is not null) return;
-            foreach (var d in new DirectoryInfo(ReportsRoot).EnumerateDirectories())
+            // Any user may create folders in ProgramData, so the reports folder may have been made
+            // (and filled) by someone else before PowerX first ran: secure it before walking it,
+            // so nothing in it can be renamed or swapped for a junction during the delete.
+            if (MachineFolder("reports") is not { } root) return;
+            var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            foreach (var d in new DirectoryInfo(root).EnumerateDirectories())
             {
                 if ((d.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                if (d.Name.Length == 32 && d.CreationTimeUtc < DateTime.UtcNow.AddDays(-7))
+                if (d.Name.Length != 32 || d.CreationTimeUtc >= DateTime.UtcNow.AddDays(-7)) continue;
+                // A folder PowerX made is owned by Administrators (ProtectedFolder.Secure). One a
+                // user planted here is owned by that user, who can still change what is inside it
+                // (and its creation time), so it is never deleted recursively.
+                try
                 {
-                    try { d.Delete(recursive: true); } catch (Exception) { /* in use; next time */ }
+                    if (d.GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner ||
+                        !owner.Equals(administrators))
+                        continue;
+                    d.Delete(recursive: true);
                 }
+                catch (Exception) { /* in use; next time */ }
             }
         }
         catch (Exception) { /* best effort */ }

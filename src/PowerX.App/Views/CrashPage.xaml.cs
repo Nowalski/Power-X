@@ -131,7 +131,8 @@ public sealed partial class CrashPage : Page
                 try
                 {
                     var target = Directory.Exists(path) ? path : Path.GetDirectoryName(path) ?? path;
-                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{target}\"") { UseShellExecute = true });
+                    var r = PowerX.Core.Processes.ShellLauncher.Open(target);
+                    if (!r.Success) App.Log("Crash.OpenFolder", new InvalidOperationException(r.Message));
                 }
                 catch (Exception ex) { App.Log("Crash.OpenFolder", ex); }
             };

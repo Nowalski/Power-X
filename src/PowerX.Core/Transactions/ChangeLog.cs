@@ -15,13 +15,15 @@ public sealed class ChangeLog
     private readonly string _path;
     private readonly string _mutexName;
     private readonly Lock _gate = new();
+    private readonly bool _defaultLocation;
 
     public ChangeLog(string? path = null)
     {
+        _defaultLocation = path is null;
         _path = Path.GetFullPath(path ?? Path.Combine(Diagnostics.DataFolder.ReadPath, "change-history.jsonl"));
         string pathHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_path.ToUpperInvariant())));
         _mutexName = $"Local\\PowerX.ChangeLog.{pathHash}";
-        Diagnostics.SafeFolder.EnsureDirectory(Path.GetDirectoryName(_path)!);
+        FolderIsSafe();
     }
 
     /// <summary>
@@ -29,8 +31,21 @@ public sealed class ChangeLog
     /// replaced by any program of the user with a junction that sends the write elsewhere. So
     /// every write first checks the folder is still a real folder at the expected path, and is
     /// skipped when it is not. Reading carries on either way.
+    /// <para>
+    /// The default location must also be the one <see cref="Diagnostics.DataFolder.Writable"/>
+    /// approves. <see cref="Diagnostics.DataFolder.ReadPath"/> falls back to %LOCALAPPDATA% as the
+    /// shell reports it, which any program of the user can point at C:\Windows (HKCU User Shell
+    /// Folders); that folder is not a link, so the link check alone would let the elevated write
+    /// through.
+    /// </para>
     /// </summary>
-    private bool FolderIsSafe() => Diagnostics.SafeFolder.EnsureDirectory(Path.GetDirectoryName(_path)!);
+    private bool FolderIsSafe()
+    {
+        string dir = Path.GetDirectoryName(_path)!;
+        if (_defaultLocation)
+            return Diagnostics.DataFolder.Writable() is { } writable && Diagnostics.SafeFolder.SamePath(writable, dir);
+        return Diagnostics.SafeFolder.EnsureDirectory(dir);
+    }
 
     public void Append(ChangeRecord record)
     {
@@ -123,7 +138,7 @@ public sealed class ChangeLog
         var latest = new Dictionary<string, ChangeRecord>();
         foreach (var r in ReadAll())
         {
-            latest[r.TweakId] = r;
+            if (r.Success) latest[r.TweakId] = r;
         }
         return latest.Values
             .Where(r => r.Success

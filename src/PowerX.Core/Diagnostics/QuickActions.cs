@@ -79,6 +79,9 @@ public static partial class QuickActions
 
     public static ActionResult OpenSettings(string uri)
     {
+        // This starts the target elevated, so only a Settings page may go through it; anything
+        // else (a web address, a file) would start its registered program as administrator.
+        if (!ShellLauncher.MayOpenElevated(uri)) return ActionResult.Fail("Only ms-settings: pages can be opened here.");
         try
         {
             Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });

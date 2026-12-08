@@ -410,8 +410,8 @@ public sealed partial class ToolsPage : Page
         // The shell namespace itself, so nothing is created on disk. The old way made a
         // "GodMode.{...}" folder in %TEMP% on every click.
         Add(ShortcutRow1, "God Mode", () => Run("explorer.exe", "shell:::{ED7BA470-8E54-465E-825C-99712043E01C}"));
-        Add(ShortcutRow1, "Startup folder", () => Open("shell:startup"));
-        Add(ShortcutRow1, "Temp folder", () => Open(Path.GetTempPath()));
+        Add(ShortcutRow1, "Startup folder", () => PowerX.Core.Processes.ShellLauncher.Open(Environment.GetFolderPath(Environment.SpecialFolder.Startup)));
+        Add(ShortcutRow1, "Temp folder", () => PowerX.Core.Processes.ShellLauncher.Open(Path.GetTempPath()));
         Add(ShortcutRow1, "SoftwareDistribution", () => Open(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Windows), "SoftwareDistribution", "Download")));
         Add(ShortcutRow1, "Fonts", () => Open("shell:fonts"));

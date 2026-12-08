@@ -232,14 +232,15 @@ public static class StartupProvider
         try
         {
             if (entry.Source is StartupSource.StartupFolderUser)
-                Process.Start(new ProcessStartInfo(UserStartupFolder) { UseShellExecute = true });
+                return PowerX.Core.Processes.ShellLauncher.Open(UserStartupFolder);
             else if (entry.Source is StartupSource.StartupFolderCommon)
-                Process.Start(new ProcessStartInfo(CommonStartupFolder) { UseShellExecute = true });
+                return PowerX.Core.Processes.ShellLauncher.Open(CommonStartupFolder);
             else if (!string.IsNullOrEmpty(entry.ExecutablePath) && File.Exists(entry.ExecutablePath))
-                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{entry.ExecutablePath}\"") { UseShellExecute = true });
+                return PowerX.Core.Processes.ShellLauncher.StartUnelevated(
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
+                    $"/select,\"{entry.ExecutablePath}\"");
             else
                 return ActionResult.Fail("No file location available for this entry.");
-            return ActionResult.Ok;
         }
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
     }
