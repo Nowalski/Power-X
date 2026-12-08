@@ -86,7 +86,7 @@ public sealed partial class ReliabilityPage : Page
         Tiles.Children.Add(Tile("Up for", FormatSpan(s.Uptime),
             s.LastBoot is { } lb ? "since " + lb.ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture) : "",
             s.Uptime.TotalDays >= 14 ? Warn : null,
-            s.Uptime.TotalDays >= 14 ? "Long uptimes are fine, but some updates only finish on a restart." : null));
+            s.Uptime.TotalDays >= 14 ? "Long uptimes are fine, but some updates only finish on a restart. With Fast Startup on, Shut down does not reset this; Restart does (or turn Fast Startup off in Tweaks > Power)." : null));
         Tiles.Children.Add(Tile("Stability", s.CurrentStability is { } st ? $"{st:0.0} / 10" : "n/a",
             s.CurrentStability is null ? "no score recorded" : "Reliability Monitor", s.CurrentStability is < 5 ? Bad : s.CurrentStability is < 8 ? Warn : null));
         Tiles.Children.Add(Tile("Unexpected shutdowns", s.UnexpectedShutdowns.ToString(CultureInfo.CurrentCulture), $"last {_days} days",
