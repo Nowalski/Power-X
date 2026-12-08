@@ -4,6 +4,19 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-046 - Tweaks and debloat entries borrowed from a Win11Debloat comparison; polish of long names
+**Date** 2026-12-08
+**Decision** Owner request: compare PowerX with Raphire/Win11Debloat and take what is useful. Every item was re-expressed as a declarative, reversible `TweakDefinition` with its downside and a source, so it goes through the same detect, apply, verify, log and undo path as the rest.
+
+- **Taken (22 tweaks).** Windows AI: Copilot, Recall snapshots, Click to Do, AI in Notepad and Paint (policies, MinBuild 22621 or 26100). Microsoft Edge: shopping, Rewards, recommendations and news feed; the Copilot sidebar and page context (documented Edge policies; the downside names the "managed by your organisation" notice). Taskbar End task and last-active click, phone panel in Start, Home and Gallery in Explorer's sidebar (the per-user CLSID override is removed on undo), Sticky Keys shortcut, dark mode, Fast Startup. Privacy: silent installs of promoted apps (Recommended), tips and setup screens, app-launch tracking, activity history, feedback prompts, Microsoft 365 ads in Settings. Windows Update: peer-to-peer sharing (policy DODownloadMode 0), companion apps for new devices.
+- **Not taken.** Hiding Settings Home (`SettingsPageVisibility` is one shared string other tools and admins also write, so undo could wipe their value). Disabling the AI service by its `Start` value (would create a service key on machines without it). BitLocker auto-encryption, Storage Sense, location and Find My Device (security or recovery trade-offs PowerX would rather leave to Settings). Applying changes to another user or the default profile (Sysprep mode), which is a deployment tool's job.
+- **Debloat.** About 65 entries: new Teams, Bing apps, Sway, Journal, PC Manager, AI Hub, preinstalled games and trials, and PC-maker apps. Vendor tools that control fans, batteries or lighting (Lenovo Vantage, OMEN Gaming Hub, MSI Center) are Advanced, support tools Optional, only welcome and registration apps RecommendedRemovable. The Family and Instagram entries never matched their real package family names and were fixed.
+- **Polish.** Restart needs read as words (`RestartScopeText`). Tweak, Cleanup and Storage rows wrap or trim long names instead of clipping. Debloat keeps its category after Refresh.
+- **Packages:** servicing only, the four .NET 10 libraries 10.0.15 to 10.0.16. Everything else available is a new major or, for Windows App SDK, see D-043.
+
+**Status** Active (0.1.27).
+
+---
 ## D-045 - Reliability and Cleanup pages, work that survives navigation, lower idle CPU, elevated-write hardening
 **Date** 2026-11-30
 **Decision** A round of new features, reliability and security work, audited before and reviewed after by separate passes. Done:
