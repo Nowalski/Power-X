@@ -110,6 +110,8 @@ public sealed partial class RepairPage : Page
     private static string MemResultText(MemoryTestResult r)
     {
         string tested = Fmt.Bytes((ulong)r.BytesTested);
+        if (r.Passed && r.BytesTested == 0)
+            return "Not enough free memory to test. Close some programs and try again.";
         if (!r.Passed)
             return $"x {r.Errors.Count} error{Fmt.S(r.Errors.Count)} found. This RAM, or its overclock, is not stable. First at byte offset 0x{r.Errors[0].ByteOffset:X}."
                 + (r.Cancelled ? " (Stopped early.)" : "");

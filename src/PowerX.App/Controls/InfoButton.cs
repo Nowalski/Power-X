@@ -27,6 +27,10 @@ public sealed class InfoButton : Button
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        // The visible content is a bare "?", which is all a screen reader would announce.
+        if (string.IsNullOrEmpty(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(this)))
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this,
+                string.IsNullOrEmpty(Title) ? "More information" : "About " + Title);
         Flyout ??= new Flyout
         {
             Content = new StackPanel

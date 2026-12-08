@@ -1,7 +1,8 @@
 <Page
     x:Class="PowerX.App.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ctl="using:PowerX.App.Controls">
     <ScrollViewer Style="{StaticResource PageScrollStyle}">
         <StackPanel x:Name="Root" Spacing="16" Padding="0,0,0,24">
             <StackPanel Style="{StaticResource PageHeaderStyle}">
@@ -25,7 +26,7 @@
                             <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                        Text="The page you see at launch. Last page used picks up where you left off." />
                         </StackPanel>
-                        <ComboBox x:Name="StartPageBox" Grid.Column="1" MinWidth="160" VerticalAlignment="Center"
+                        <ComboBox x:Name="StartPageBox" Grid.Column="1" Width="180" VerticalAlignment="Center"
                                   SelectionChanged="StartPage_Changed">
                             <ComboBoxItem Content="Overview" Tag="home" />
                             <ComboBoxItem Content="Last page used" Tag="last" />
@@ -51,7 +52,7 @@
                             <TextBlock Text="Theme" />
                             <TextBlock Style="{StaticResource MutedStyle}" Text="Match Windows, or force a theme." />
                         </StackPanel>
-                        <ComboBox x:Name="ThemeBox" Grid.Column="1" MinWidth="160" VerticalAlignment="Center"
+                        <ComboBox x:Name="ThemeBox" Grid.Column="1" Width="180" VerticalAlignment="Center"
                                   SelectionChanged="Theme_Changed">
                             <ComboBoxItem Content="System" />
                             <ComboBoxItem Content="Light" />
@@ -70,7 +71,7 @@
                             <TextBlock Style="{StaticResource MutedStyle}"
                                        Text="Mica tints the desktop wallpaper behind the app. Acrylic is a stronger blur. None is a solid background and the cheapest to render." />
                         </StackPanel>
-                        <ComboBox x:Name="BackdropBox" Grid.Column="1" MinWidth="160" VerticalAlignment="Center"
+                        <ComboBox x:Name="BackdropBox" Grid.Column="1" Width="180" VerticalAlignment="Center"
                                   SelectionChanged="Backdrop_Changed">
                             <ComboBoxItem Content="Mica" Tag="Mica" />
                             <ComboBoxItem Content="Acrylic" Tag="Acrylic" />
@@ -103,7 +104,7 @@
                             <TextBlock Style="{StaticResource MutedStyle}"
                                        Text="How often PowerX queries Windows. Charts animate smoothly regardless." />
                         </StackPanel>
-                        <ComboBox x:Name="IntervalBox" Grid.Column="1" MinWidth="140" VerticalAlignment="Center"
+                        <ComboBox x:Name="IntervalBox" Grid.Column="1" Width="180" VerticalAlignment="Center"
                                   SelectionChanged="Interval_Changed">
                             <ComboBoxItem Content="0.5 s" Tag="500" />
                             <ComboBoxItem Content="1 s" Tag="1000" />
@@ -146,11 +147,12 @@
                 <StackPanel Spacing="10">
                     <TextBlock Text="Maintenance" Style="{StaticResource SectionHeaderStyle}" />
                     <Border Style="{StaticResource CardDividerStyle}" />
-                    <StackPanel Orientation="Horizontal" Spacing="10">
+                    <!-- WrapPanel so the three buttons stack at the minimum window width instead of clipping. -->
+                    <ctl:WrapPanel HorizontalSpacing="10" VerticalSpacing="10">
                         <Button Content="Open logs folder" Click="OpenLogs_Click" />
                         <Button Content="Restore all PowerX tweaks" Click="RestoreTweaks_Click" />
                         <Button x:Name="ReportButton" Content="Create system report" Click="Report_Click" />
-                    </StackPanel>
+                    </ctl:WrapPanel>
                     <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                Text="Restore all PowerX tweaks reverts every tweak this tool applied back to the Windows default, using the change history." />
                     <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"

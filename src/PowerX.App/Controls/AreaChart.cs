@@ -22,7 +22,20 @@ public sealed class AreaChart : Grid
     private readonly WShapes.Path _fill = new() { IsHitTestVisible = false };
     private readonly WShapes.Path _line = new() { StrokeThickness = 1.8, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false };
     private readonly Ellipse _dot = new() { Width = 7, Height = 7, IsHitTestVisible = false };
-    private readonly TextBlock _maxLabel = new() { FontSize = 10, IsHitTestVisible = false };
+    // The axis label is a child of the Grid (not the Canvas), so it is placed with Margin/alignment.
+    private readonly TextBlock _maxLabel = new()
+    {
+        FontSize = 10,
+        IsHitTestVisible = false,
+        HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Left,
+        VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Top,
+        Margin = new Thickness(6, 1, 0, 0),
+    };
+
+    // Plot inset from the top and bottom edges. With an axis label the top inset becomes a gutter
+    // the label sits in, so a line at the axis maximum runs just under the label, never through it.
+    private const double PlotPad = 3;
+    private const double LabelGutter = 16;
 
     private Color _accent = Colors.SteelBlue;
     private double[] _data = [];
@@ -46,7 +59,11 @@ public sealed class AreaChart : Grid
         Background = new SolidColorBrush(Color.FromArgb(0x12, 0x80, 0x80, 0x80));
         CornerRadius = new CornerRadius(6);
         _grid.Stroke = new SolidColorBrush(Color.FromArgb(0x30, 0x88, 0x88, 0x88));
-        _maxLabel.Foreground = new SolidColorBrush(Color.FromArgb(0x99, 0x88, 0x88, 0x88));
+        // The axis label is text, so it uses the design system's text.secondary per theme rather
+        // than a translucent grey that fell well under 4.5:1 on the light card background.
+        ApplyLabelTheme();
+        ActualThemeChanged += (_, _) => ApplyLabelTheme();
+        Loaded += (_, _) => ApplyLabelTheme();
 
         _lineGeo.Figures.Add(_lineFig);
         _fillGeo.Figures.Add(_fillFig);
@@ -104,6 +121,11 @@ public sealed class AreaChart : Grid
         Redraw();
     }
 
+    private void ApplyLabelTheme() =>
+        _maxLabel.Foreground = new SolidColorBrush(ActualTheme == ElementTheme.Light
+            ? Color.FromArgb(0xFF, 0x5C, 0x5C, 0x5C)
+            : Color.FromArgb(0xFF, 0xA0, 0xA0, 0xA0));
+
     private void ApplyAccent()
     {
         _line.Stroke = new SolidColorBrush(_accent);
@@ -134,19 +156,21 @@ public sealed class AreaChart : Grid
         _clip.Rect = new Rect(0, 0, w, h);
         if (!ReferenceEquals(Clip, _clip)) Clip = _clip;
 
-        // gridlines at 25/50/75%
+        _maxLabel.Text = MaxLabel ?? "";
+        double top = string.IsNullOrEmpty(MaxLabel) ? PlotPad : LabelGutter;
+        // Never let the gutter eat a short chart: keep at least half the height for the plot.
+        top = Math.Min(top, Math.Max(PlotPad, h / 2));
+        double plotH = Math.Max(1, h - top - PlotPad);
+
+        // gridlines at 25/50/75% of the plotted range
         double[] fracs = [0.25, 0.5, 0.75];
         for (int k = 0; k < 3; k++)
         {
-            double y = h - fracs[k] * h;
+            double y = h - PlotPad - fracs[k] * plotH;
             var fig = _gridGeo.Figures[k];
             fig.StartPoint = new Point(0, y);
             ((LineSegment)fig.Segments[0]).Point = new Point(w, y);
         }
-
-        _maxLabel.Text = MaxLabel ?? "";
-        Canvas.SetLeft(_maxLabel, 6);
-        Canvas.SetTop(_maxLabel, 4);
 
         int n = _data.Length;
         if (n < 2) { _dot.Visibility = Visibility.Collapsed; _lineFig.Segments.Clear(); _fillFig.Segments.Clear(); return; }
@@ -159,7 +183,7 @@ public sealed class AreaChart : Grid
         double x0 = (slots - n) * stepX;
         for (int i = 0; i < n; i++)
         {
-            double y = h - Math.Clamp(_data[i] / _max, 0, 1) * (h - 6) - 3;
+            double y = h - PlotPad - Math.Clamp(_data[i] / _max, 0, 1) * plotH;
             _pts[i] = new Point(x0 + i * stepX, y);
         }
 

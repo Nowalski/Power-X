@@ -90,6 +90,11 @@ public sealed partial class ProgramsPage : Page
 
         _view.Clear();
         foreach (var p in shown.Take(1000)) _view.Add(p);
+
+        EmptyText.Text = _all.Count == 0
+            ? "No installed programs were found. Press Rescan to read the list again."
+            : $"No programs match \"{_filter}\". Clear the search box to see all {_all.Count}.";
+        EmptyText.Visibility = _view.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void Uninstall_Click(object sender, RoutedEventArgs e)

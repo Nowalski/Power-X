@@ -76,6 +76,11 @@ public sealed partial class ServicesPage : Page
 
         _view.Clear();
         foreach (var vm in shown.Take(500)) _view.Add(vm);
+
+        EmptyText.Text = _all.Count == 0
+            ? "No services were found."
+            : "No services match this search and filter. Clear the search box or choose All.";
+        EmptyText.Visibility = _view.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---------------------------------------------------------------- actions

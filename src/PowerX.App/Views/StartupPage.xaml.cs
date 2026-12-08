@@ -213,6 +213,8 @@ public sealed partial class StartupPage : Page
             });
 
         var menuBtn = new Button { Content = "…", VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(10, 4, 10, 4) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(menuBtn, "More actions");
+        ToolTipService.SetToolTip(menuBtn, "More actions");
         var flyout = new MenuFlyout();
         var open = new MenuFlyoutItem { Text = "Open file location" };
         open.Click += (_, _) => { var r = StartupProvider.OpenLocation(entry); if (!r.Success) _ = Info("Open location", r.Message); };

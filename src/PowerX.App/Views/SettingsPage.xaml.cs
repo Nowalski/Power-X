@@ -147,6 +147,8 @@ public sealed partial class SettingsPage : Page
                 Tag = hex,
             };
             ToolTipService.SetToolTip(btn, name);
+            // Colour-only swatch: give it a spoken name, including which one is current.
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn, selected ? name + " (selected)" : name);
             btn.Click += Accent_Click;
             AccentSwatches.Children.Add(btn);
         }
@@ -268,7 +270,7 @@ public sealed partial class SettingsPage : Page
                     var path = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                         $"PowerX-report-{DateTime.Now:yyyy-MM-dd-HHmm}.md");
-                    File.WriteAllText(path, md);
+                    await File.WriteAllTextAsync(path, md);   // off the UI thread: Desktop may be a OneDrive folder
                     // Opened unelevated: the .md viewer is usually an editor, which should not
                     // run as administrator just because PowerX does.
                     var opened = PowerX.Core.Processes.ShellLauncher.Open(path);

@@ -30,6 +30,10 @@
             <Button x:Name="RefreshButton" Grid.Column="2" Content="Rescan" Click="Refresh_Click" />
         </Grid>
 
+        <!-- Empty state: a filter that matches nothing must not leave a blank panel. -->
+        <TextBlock x:Name="EmptyText" Grid.Row="2" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                   VerticalAlignment="Top" Margin="2,4,0,0" Visibility="Collapsed" />
+
         <ListView Grid.Row="2" x:Name="List" SelectionMode="None" ShowsScrollingPlaceholders="True">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">

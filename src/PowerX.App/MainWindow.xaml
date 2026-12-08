@@ -208,7 +208,8 @@
                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
                                     <Button Grid.Column="2" Tag="{Binding Key}" Click="PalettePin_Click" Padding="6,4"
                                             Background="Transparent" BorderThickness="0" IsTabStop="False"
-                                            ToolTipService.ToolTip="{Binding PinTip}">
+                                            ToolTipService.ToolTip="{Binding PinTip}"
+                                            AutomationProperties.Name="{Binding PinTip}">
                                         <FontIcon Glyph="{Binding PinGlyph}" FontSize="12" />
                                     </Button>
                                 </Grid>
