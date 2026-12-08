@@ -7,12 +7,12 @@
 
   <ItemGroup>
     <!-- Core -->
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.30" />
     <PackageVersion Include="Microsoft.Management.Infrastructure" Version="3.0.0" />
-    <PackageVersion Include="System.Diagnostics.EventLog" Version="10.0.15" />
-    <PackageVersion Include="System.Management" Version="10.0.15" />
-    <PackageVersion Include="System.ServiceProcess.ServiceController" Version="10.0.15" />
+    <PackageVersion Include="System.Diagnostics.EventLog" Version="10.0.16" />
+    <PackageVersion Include="System.Management" Version="10.0.16" />
+    <PackageVersion Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
 
     <!-- WinUI 3 desktop app -->
     <PackageVersion Include="Microsoft.WindowsAppSDK" Version="1.8.250907003" />

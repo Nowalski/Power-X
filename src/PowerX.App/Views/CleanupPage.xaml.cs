@@ -169,8 +169,9 @@ public sealed partial class CleanupPage : Page
             },
         };
 
-        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        title.Children.Add(new TextBlock { Text = t.Name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        // Wraps, so in a narrow window the safety chip moves under a long name instead of being cut off.
+        var title = new Controls.WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 4 };
+        title.Children.Add(new TextBlock { Text = t.Name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
         title.Children.Add(chip);
 
         var note = new TextBlock

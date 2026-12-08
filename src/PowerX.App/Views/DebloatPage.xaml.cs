@@ -70,7 +70,12 @@ public sealed partial class DebloatPage : Page
         var cats = new List<string> { "All categories" };
         cats.AddRange(_apps.Select(a => a.Category).Distinct().OrderBy(c => c));
         CategoryBox.ItemsSource = cats;
-        CategoryBox.SelectedIndex = 0;
+        // Keep the category picked before a Refresh. Category_Changed ignores this selection
+        // (the page is not loaded yet), so _category must be set here: before, the box went
+        // back to "All categories" while the list stayed filtered to the old category.
+        int keep = cats.IndexOf(_category);
+        if (keep < 0) { keep = 0; _category = "All categories"; }
+        CategoryBox.SelectedIndex = keep;
 
         RefreshButton.IsEnabled = true;
         _loaded = true;

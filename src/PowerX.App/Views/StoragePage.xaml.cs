@@ -180,7 +180,10 @@ public sealed partial class StoragePage : Page
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - frac, GridUnitType.Star) });
             bar.Children.Add(new Grid { Background = entry.IsDirectory ? accent : fileFill, CornerRadius = new CornerRadius(3.5) });
 
-            var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            // A ShrinkRow, not a horizontal StackPanel: the StackPanel measured at infinite width,
+            // so a long file name never trimmed and pushed its folder and file count off the card.
+            // Now the folder path gives way first, then the name trims with an ellipsis.
+            var title = new Controls.ShrinkRow { Spacing = 8 };
             title.Children.Add(new FontIcon
             {
                 Glyph = entry.IsDirectory ? "\uE8B7" : "\uE7C3",
@@ -188,24 +191,32 @@ public sealed partial class StoragePage : Page
                 Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
                 VerticalAlignment = VerticalAlignment.Center,
             });
-            title.Children.Add(new TextBlock
+            var nameText = new TextBlock
             {
                 Text = entry.Name,
                 Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
                 TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
                 VerticalAlignment = VerticalAlignment.Center,
-            });
+            };
+            ToolTipService.SetToolTip(nameText, entry.Path);
+            Controls.ShrinkRow.SetShrinkOrder(nameText, 2);
+            Controls.ShrinkRow.SetShrinkMin(nameText, 80);
+            title.Children.Add(nameText);
             // In the largest-files view the files come from anywhere below the scanned folder, so
             // say where each one lives (relative to it).
             if (largestView && _current is { } baseDir && System.IO.Path.GetDirectoryName(entry.Path) is { } dir)
             {
                 string rel = System.IO.Path.GetRelativePath(baseDir, dir);
-                title.Children.Add(new TextBlock
+                var relText = new TextBlock
                 {
                     Text = rel == "." ? "" : rel,
                     FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+                    TextWrapping = TextWrapping.NoWrap,
                     Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
-                });
+                };
+                Controls.ShrinkRow.SetShrinkOrder(relText, 1);
+                title.Children.Add(relText);
             }
             if (!entry.Pending && entry.IsDirectory && entry.FileCount > 0)
                 title.Children.Add(new TextBlock
