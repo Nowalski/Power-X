@@ -111,7 +111,9 @@ public sealed record MemoryHardware
     {
         26 => "DDR4",
         34 => "DDR5",
-        35 => "DDR5",
+        35 => "LPDDR5",   // SMBIOS 0x23; 0x22 is DDR5
+        30 => "LPDDR4",   // SMBIOS 0x1E: most current laptops, used to show as "Type 30"
+        29 => "LPDDR3",
         24 => "DDR3",
         21 => "DDR2",
         _ => legacy switch

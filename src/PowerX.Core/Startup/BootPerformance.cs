@@ -96,7 +96,11 @@ public static class BootPerformance
 
         foreach (var (id, xml, when) in events)
         {
-            if (bootsSeen > recentBoots || items.Count >= 400) break;
+            // Newest first, and each boot's 101-103 detail events are newer than its 100 marker,
+            // so they come before it here. Once the marker of the last wanted boot has been read,
+            // everything after belongs to older boots: stop. (">" used to take one boot too many,
+            // and its slow apps with it.)
+            if (bootsSeen >= recentBoots || items.Count >= 400) break;
 
             XElement? data;
             try { data = XElement.Parse(xml).Element(Ns + "EventData"); }

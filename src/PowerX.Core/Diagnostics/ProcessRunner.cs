@@ -28,6 +28,11 @@ public static class ProcessRunner
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                // Console tools write in the OEM code page of their hidden console (UTF-16 for
+                // sfc). Without this the pipe was read with the parent's console encoding, so on
+                // a non-English Windows names such as powercfg's "Höchstleistung" came out garbled.
+                StandardOutputEncoding = ConsoleOutput.For(file),
+                StandardErrorEncoding = ConsoleOutput.For(file),
             },
         };
 

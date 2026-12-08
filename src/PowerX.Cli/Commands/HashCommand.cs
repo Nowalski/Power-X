@@ -37,6 +37,7 @@ internal static class HashCommand
         }
 
         var r = HashLookup.CheckAsync(sha256).GetAwaiter().GetResult();
+        bool lookupFailed = r.Error is not null && !r.Found;
         if (r.Error is { } e && !r.Found)
             AnsiConsole.MarkupLineInterpolated($"[yellow]{r.Summary}[/] ({e})");
         else if (r.KnownMalicious)
@@ -45,6 +46,7 @@ internal static class HashCommand
             AnsiConsole.MarkupLineInterpolated($"[grey]CIRCL hashlookup:[/] {r.Summary}");
 
         AnsiConsole.MarkupLine("[grey]Only the hash was sent, over HTTPS, to hashlookup.circl.lu. PowerX is not an antivirus.[/]");
-        return 0;
+        // A lookup that never got an answer is not a result: scripts must be able to tell.
+        return lookupFailed ? 1 : 0;
     }
 }

@@ -77,7 +77,7 @@ public static class EventLogBrowser
         (int n, DateTimeOffset first, DateTimeOffset last, EventLevel2 lvl, string msg)> ReadOneLog(
         string log, DateTimeOffset since, string levelClause)
     {
-        string iso = since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        string iso = since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
         var groups = new Dictionary<(string log, string provider, int id),
             (int n, DateTimeOffset first, DateTimeOffset last, EventLevel2 lvl, string msg)>();
         try

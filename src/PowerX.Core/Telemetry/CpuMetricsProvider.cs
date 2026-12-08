@@ -38,7 +38,8 @@ public sealed class CpuMetricsProvider
             var perCpuUsage = new double[_logicalCount];
 
             double total = 0, kernelShare = 0;
-            if (_primed)
+            bool wasPrimed = _primed;
+            if (wasPrimed)
             {
                 long dIdle = idle - _prevIdle;
                 long dKernel = kernel - _prevKernel;
@@ -87,7 +88,7 @@ public sealed class CpuMetricsProvider
                 Timestamp = DateTimeOffset.UtcNow,
             };
 
-            if (!_primed) return ProviderResult<CpuMetrics>.Approximate(metrics, "priming");
+            if (!wasPrimed) return ProviderResult<CpuMetrics>.Approximate(metrics, "priming");
             return perCpu is null
                 ? ProviderResult<CpuMetrics>.Approximate(metrics, "per-core data unavailable")
                 : ProviderResult<CpuMetrics>.Ok(metrics);

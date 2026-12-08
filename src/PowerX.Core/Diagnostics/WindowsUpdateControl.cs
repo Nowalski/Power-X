@@ -144,8 +144,8 @@ public static class WindowsUpdateControl
         {
             var start = DateTimeOffset.UtcNow;
             var end = start.AddDays(Math.Clamp(days, 1, 35));
-            string s = start.ToString("yyyy-MM-ddTHH:mm:ssZ");
-            string e = end.ToString("yyyy-MM-ddTHH:mm:ssZ");
+            string s = start.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+            string e = end.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
 
             using var ux = Registry.LocalMachine.CreateSubKey(Ux, writable: true);
             ux.SetValue("PauseUpdatesStartTime", s, RegistryValueKind.String);
@@ -298,6 +298,10 @@ public static class WindowsUpdateControl
         key?.SetValue("Start", start, RegistryValueKind.DWord);
     }
 
+    // The value is an ISO 8601 UTC string ("2026-12-08T10:00:00Z"). Parsed with the invariant
+    // culture: with the current one, a display language on another calendar (Thai Buddhist, for
+    // one) read the year in that calendar, so an active pause showed as long expired.
     private static DateTimeOffset? ParseDate(string? s) =>
-        DateTimeOffset.TryParse(s, out var d) ? d : null;
+        DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d : null;
 }

@@ -14,6 +14,8 @@ internal static class MemTestCommand
             if (args[i] == "--gb") long.TryParse(args[i + 1], out gb);
             if (args[i] == "--passes") int.TryParse(args[i + 1], out passes);
         }
+        passes = Math.Clamp(passes, 1, 20);   // what MemoryTest.Run runs, so "of N passes" is true
+        gb = Math.Clamp(gb, 1, 1024);         // also keeps gb * 2^30 from overflowing
 
         long bytes = gb * 1024 * 1024 * 1024;
         long safe = MemoryTest.SafeMaxBytes();
@@ -45,6 +47,13 @@ internal static class MemTestCommand
 
         if (result is null) return 1;
         AnsiConsole.WriteLine();
+        if (result.BytesTested == 0 && !result.Cancelled)
+        {
+            // Free memory ran out before even one block could be allocated: nothing was tested,
+            // which used to be reported as "No errors".
+            AnsiConsole.MarkupLine("[yellow]Not enough free memory to run the test.[/] Close some programs and try again.");
+            return 1;
+        }
         if (result.Passed && result.Cancelled)
         {
             // Stopped (Ctrl+C) with no error found so far: that is not a pass.

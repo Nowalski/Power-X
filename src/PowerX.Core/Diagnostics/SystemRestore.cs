@@ -141,7 +141,14 @@ public static class SystemRestore
 
     private static DateTimeOffset ParseWmiDate(string? wmi)
     {
-        // yyyyMMddHHmmss.ffffff±UUU
+        // yyyyMMddHHmmss.ffffff±UUU. The offset matters: System Restore reports UTC ("-000"),
+        // and reading only the first 14 characters as local time put every restore point off by
+        // the time-zone offset. The converter applies the offset and returns local time.
+        if (wmi is { Length: >= 14 })
+        {
+            try { return new DateTimeOffset(ManagementDateTimeConverter.ToDateTime(wmi)); }
+            catch (Exception) { /* malformed suffix: fall back to the date and time digits */ }
+        }
         if (wmi is { Length: >= 14 } &&
             DateTimeOffset.TryParseExact(wmi[..14], "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var d))
             return d;

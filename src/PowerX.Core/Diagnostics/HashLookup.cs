@@ -76,7 +76,9 @@ public static class HashLookup
                 result = Parse(doc.RootElement);
             }
         }
-        catch (OperationCanceledException)
+        // Only the caller's token is a cancellation. HttpClient's own 8 s timeout also throws an
+        // OperationCanceledException, and used to be reported as "cancelled" instead of a failure.
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             return new HashResult(false, null, null, [], false, null, "The lookup was cancelled.", "cancelled");
         }

@@ -35,7 +35,7 @@ public static class EventLogCrashReader
     public static IReadOnlyList<EventCrashRecord> Read(DateTimeOffset since, int max = 300)
     {
         var result = new List<EventCrashRecord>();
-        string iso = since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        string iso = since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
 
         Query(result,
             "Application",

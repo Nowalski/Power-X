@@ -59,7 +59,9 @@ public static class MemoryTest
 
     public static MemoryTestResult Run(long bytesToTest, int passes, IProgress<MemoryTestProgress>? progress, CancellationToken ct)
     {
-        bytesToTest = Math.Clamp(bytesToTest, ChunkBytes, SafeMaxBytes());
+        // Math.Clamp throws when max < min, which SafeMaxBytes can be on a machine nearly out of
+        // memory; the allocation loop below then stops on its own low-memory check.
+        bytesToTest = Math.Clamp(bytesToTest, ChunkBytes, Math.Max(ChunkBytes, SafeMaxBytes()));
         passes = Math.Clamp(passes, 1, 20);
         int chunkCount = (int)(bytesToTest / ChunkBytes);
 

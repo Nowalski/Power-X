@@ -75,11 +75,14 @@ public static class ThermalInfo
             bool any = false;
             foreach (var o in results)
             {
-                any = true;
                 if (o["CurrentTemperature"] is not { } raw) continue;
                 // Tenths of a Kelvin, per the ACPI spec this class wraps.
                 double celsius = Convert.ToDouble(raw) / 10.0 - 273.15;
                 if (celsius is < -50 or > 150) continue;   // implausible — a broken/placeholder sensor
+                // Counted only once a usable reading is found, as in the fallback below: zones
+                // that are all placeholders used to count as support, so the fallback source was
+                // never tried and the page showed no system temperature at all.
+                any = true;
                 string name = o["InstanceName"]?.ToString() ?? "Thermal zone";
                 readings.Add(new ThermalReading { Name = CleanZoneName(name), Category = ThermalCategory.System, TemperatureC = celsius });
             }

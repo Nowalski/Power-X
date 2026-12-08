@@ -36,6 +36,12 @@ public static class ReverseDns
                 if (!string.Equals(entry.HostName, ip, StringComparison.OrdinalIgnoreCase))
                     name = entry.HostName;
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // The caller gave up (page left, names turned off). That is not a failed lookup:
+                // caching it would show this address without a name for the rest of the session.
+                return null;
+            }
             catch (Exception) { name = null; }   // NXDOMAIN, timeout, no network: just show the IP
         }
         Cache[ip] = name;

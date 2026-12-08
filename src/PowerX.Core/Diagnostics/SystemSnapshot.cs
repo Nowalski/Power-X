@@ -29,6 +29,14 @@ public sealed record ConfigSnapshot
     /// a newer PowerX, naming a source this one does not know, still loads.
     /// </summary>
     public List<string>? StartupSources { get; init; }
+
+    /// <summary>
+    /// Categories whose source could not be read when this snapshot was taken (a WMI or service
+    /// query that threw). Their list is empty because nothing was read, not because nothing is
+    /// there, so <see cref="SystemSnapshot.Diff"/> leaves them out instead of reporting every
+    /// driver or service as removed (and then added again). Null in older snapshots.
+    /// </summary>
+    public List<SnapshotCategory>? FailedCategories { get; init; }
 }
 
 public enum ChangeKind { Added, Removed, Changed }
@@ -80,15 +88,17 @@ public static class SystemSnapshot
         var tweaks = Task.Run(() => Safe(CaptureTweaks));
         Task.WaitAll(startup, tasks, services, programs, drivers, tweaks);
 
-        var items = new Dictionary<SnapshotCategory, List<SnapshotItem>>
+        var read = new (SnapshotCategory Category, List<SnapshotItem>? Items)[]
         {
-            [SnapshotCategory.Startup] = startup.Result,
-            [SnapshotCategory.ScheduledTask] = tasks.Result,
-            [SnapshotCategory.Service] = services.Result,
-            [SnapshotCategory.Program] = programs.Result,
-            [SnapshotCategory.Driver] = drivers.Result,
-            [SnapshotCategory.Tweak] = tweaks.Result,
+            (SnapshotCategory.Startup, startup.Result),
+            (SnapshotCategory.ScheduledTask, tasks.Result),
+            (SnapshotCategory.Service, services.Result),
+            (SnapshotCategory.Program, programs.Result),
+            (SnapshotCategory.Driver, drivers.Result),
+            (SnapshotCategory.Tweak, tweaks.Result),
         };
+        var items = read.ToDictionary(r => r.Category, r => r.Items ?? []);
+        var failed = read.Where(r => r.Items is null).Select(r => r.Category).ToList();
 
         string build = "";
         try { build = Registry_ReadBuild(); } catch { }
@@ -100,6 +110,7 @@ public static class SystemSnapshot
             Automatic = automatic,
             Items = items,
             StartupSources = SnapshotStartupSources.Select(s => s.ToString()).ToList(),
+            FailedCategories = failed.Count > 0 ? failed : null,
         };
     }
 
@@ -190,9 +201,10 @@ public static class SystemSnapshot
         return k?.GetValue("CurrentBuildNumber")?.ToString() ?? "";
     }
 
-    private static List<SnapshotItem> Safe(Func<List<SnapshotItem>> read)
+    /// <summary>Null when the source threw, so the caller can tell "could not read" from "empty".</summary>
+    private static List<SnapshotItem>? Safe(Func<List<SnapshotItem>> read)
     {
-        try { return read(); } catch (Exception) { return []; }
+        try { return read(); } catch (Exception) { return null; }
     }
 
     // ---------------------------------------------------------------- storage
@@ -264,6 +276,9 @@ public static class SystemSnapshot
 
         foreach (SnapshotCategory cat in Enum.GetValues<SnapshotCategory>())
         {
+            // A category one side could not read says nothing about what changed.
+            if (from.FailedCategories?.Contains(cat) == true || to.FailedCategories?.Contains(cat) == true) continue;
+
             // Two entries can legitimately share a key (an installer that registers the same
             // display name twice), so collapse rather than let ToDictionary throw.
             var before = ByKey(from.Items.GetValueOrDefault(cat));

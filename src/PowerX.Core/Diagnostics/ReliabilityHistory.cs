@@ -232,7 +232,6 @@ public static class ReliabilityHistory
                     }
                     catch (Exception) { /* one malformed record */ }
                 }
-                if (list.Count >= 1000) break;
             }
         }
         catch (Exception ex)
@@ -240,7 +239,10 @@ public static class ReliabilityHistory
             notes.Add("Reliability Monitor's records could not be read (" + ex.Message.Trim() + "). " +
                       "Windows collects them with the RacTask scheduled task; if it is disabled there is nothing to show.");
         }
+        // Cap after sorting, not while reading: WMI hands the records over oldest first, so
+        // stopping at 1000 kept the oldest ones and dropped the most recent crashes and updates.
         list.Sort((a, b) => b.When.CompareTo(a.When));
+        if (list.Count > 1000) list.RemoveRange(1000, list.Count - 1000);
         return list;
     }
 

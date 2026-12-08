@@ -39,11 +39,15 @@ public static class NetTools
                 onLine($"Could not ping {host}. Check the name or address is correct and that you're online.");
                 return;
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;   // stopped: not an error, and the summary of what was sent still applies
+            }
             catch (Exception ex)
             {
                 onLine($"Error: {ex.Message}");
             }
-            try { await Task.Delay(700, ct); } catch (OperationCanceledException) { return; }
+            try { await Task.Delay(700, ct); } catch (OperationCanceledException) { break; }
         }
 
         onLine("");

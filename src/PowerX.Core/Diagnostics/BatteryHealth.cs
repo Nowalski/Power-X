@@ -35,7 +35,7 @@ public sealed record BatteryInfo
 
     public string Health => WearPercent switch
     {
-        0 when FullChargeCapacityMwh == 0 => "unknown",
+        0 when FullChargeCapacityMwh == 0 || DesignCapacityMwh == 0 => "unknown",
         <= 15 => "good",
         <= 30 => "fair",
         <= 50 => "worn",
@@ -72,7 +72,20 @@ public static class BatteryHealth
                     {
                         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                         timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                        await p.WaitForExitAsync(timeout.Token);
+                        try
+                        {
+                            await p.WaitForExitAsync(timeout.Token);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            // Timed out or cancelled: do not leave powercfg running behind us.
+                            try { p.Kill(entireProcessTree: true); } catch (Exception) { /* already gone */ }
+                            // Only the caller's cancellation is a cancellation. The 30 s limit
+                            // used to surface as one too, so a slow report looked like the user
+                            // had cancelled and no error was shown.
+                            if (ct.IsCancellationRequested) throw;
+                            return live with { HasBattery = true, Error = "powercfg did not finish the battery report within 30 seconds." };
+                        }
                     }
                 }
 

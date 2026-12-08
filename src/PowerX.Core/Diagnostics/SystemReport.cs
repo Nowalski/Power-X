@@ -234,7 +234,7 @@ public static class SystemReport
     private static (Dictionary<string, (int n, DateTimeOffset last)> Counts, string? Problem) ReadOneEventLog(
         string logName, DateTimeOffset since)
     {
-        string iso = since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        string iso = since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", global::System.Globalization.CultureInfo.InvariantCulture);
         var counts = new Dictionary<string, (int n, DateTimeOffset last)>();
         try
         {

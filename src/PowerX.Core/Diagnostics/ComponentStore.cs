@@ -149,7 +149,15 @@ public static class ComponentStore
 
         DateTimeOffset? lastCleanup = null;
         var dm = Regex.Match(text, @"Date of Last Cleanup\s*:\s*(.+)");
-        if (dm.Success && DateTimeOffset.TryParse(dm.Groups[1].Value.Trim(), out var d)) lastCleanup = d;
+        // DISM prints "2026-09-01 10:22:13". Invariant first: the current culture reads that year
+        // in its own calendar (Thai Buddhist, for one) and put the last cleanup centuries back.
+        if (dm.Success)
+        {
+            string raw = dm.Groups[1].Value.Trim();
+            if (DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var d)
+                || DateTimeOffset.TryParse(raw, out d))
+                lastCleanup = d;
+        }
 
         return new ComponentStoreInfo
         {
