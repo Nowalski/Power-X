@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -392,6 +392,22 @@ public static partial class CleanupScanner
         finalPath.Length > rootFinalWithSeparator.Length &&
         finalPath.StartsWith(rootFinalWithSeparator, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// <paramref name="path"/> in its \\?\ form when it is too long for a plain Win32 call.
+    /// CreateFile is called directly here, not through .NET's file APIs (which add the prefix
+    /// themselves), so on a default install (long paths not enabled) every item deeper than
+    /// MAX_PATH failed to open: browser caches and leftover node_modules in %TEMP% were counted
+    /// as "failed" on every run and never freed. The paths come from the directory walk, so they
+    /// are already full and normalised, which the prefix requires.
+    /// </summary>
+    internal static string ExtendedLengthPath(string path)
+    {
+        if (path.Length < 248 || path.StartsWith(@"\\?\", StringComparison.Ordinal) ||
+            path.StartsWith(@"\\.\", StringComparison.Ordinal) || !Path.IsPathFullyQualified(path))
+            return path;
+        return path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
+    }
+
     /// <summary>Delete one item through a handle that never follows a link, only when its final path is inside <paramref name="rootFinal"/>.</summary>
     internal static bool TryDeleteContained(string path, bool isDirectory, string rootFinal, out long length)
     {
@@ -399,7 +415,7 @@ public static partial class CleanupScanner
         try
         {
             uint flags = FILE_FLAG_OPEN_REPARSE_POINT | (isDirectory ? FILE_FLAG_BACKUP_SEMANTICS : 0);
-            using var h = CreateFile(path, DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_ALL, 0, OPEN_EXISTING, flags, 0);
+            using var h = CreateFile(ExtendedLengthPath(path), DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_ALL, 0, OPEN_EXISTING, flags, 0);
             if (h.IsInvalid) return false;
 
             string? final = FinalPath(h);
