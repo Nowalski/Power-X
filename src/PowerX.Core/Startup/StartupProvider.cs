@@ -177,15 +177,20 @@ public static class StartupProvider
             using var key = root.OpenSubKey(subKey, writable: true);
             if (key is null) return ActionResult.Ok;   // key not present, nothing to remove
 
-            object? current = key.GetValue(entry.Name);
+            // Unexpanded and with its type: a REG_EXPAND_SZ command such as
+            // "%ProgramFiles%\App\app.exe" used to be stashed as the expanded REG_SZ text, so the
+            // copy put back by hand was not the entry that had been removed.
+            object? current = key.GetValue(entry.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
             if (current is null) return ActionResult.Ok;   // already gone
+            var kind = key.GetValueKind(entry.Name);
 
             // stash for manual recovery (best-effort, always in HKCU)
             try
             {
                 using var bak = Registry.CurrentUser.CreateSubKey(RemovedBackup, writable: true);
                 string hive = machine ? "HKLM" : "HKCU";
-                bak.SetValue($"{hive}\\{subKey}\\{entry.Name}", current.ToString() ?? "", RegistryValueKind.String);
+                var (backupValue, backupKind) = BackupOf(current, kind);
+                bak.SetValue($"{hive}\\{subKey}\\{entry.Name}", backupValue, backupKind);
             }
             catch (Exception) { /* backup is a courtesy, not a requirement */ }
 
@@ -195,6 +200,13 @@ public static class StartupProvider
         catch (UnauthorizedAccessException) { return ActionResult.Fail("Administrator rights required for this entry."); }
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
     }
+
+    /// <summary>The value and type to stash a removed Run value as: the original, for the
+    /// string types Run keys hold, so it can be copied back exactly; any other type as text.</summary>
+    internal static (object Value, RegistryValueKind Kind) BackupOf(object value, RegistryValueKind kind) =>
+        kind is RegistryValueKind.String or RegistryValueKind.ExpandString && value is string
+            ? (value, kind)
+            : (value.ToString() ?? "", RegistryValueKind.String);
 
     public static ActionResult SetEnabled(StartupEntry entry, bool enabled)
     {
