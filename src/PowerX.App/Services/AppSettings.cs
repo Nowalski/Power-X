@@ -69,6 +69,13 @@ public sealed class AppSettings
                     // Settings from before the welcome existed: this is someone upgrading, not a
                     // first launch, so they do not get the first-run welcome.
                     if (!json.Contains("\"WelcomeDone\"", StringComparison.Ordinal)) s.WelcomeDone = true;
+                    // An explicit null in the file (hand-edited, or written by a tool) overrides
+                    // the initialisers above, and the Home page and the Processes page then threw
+                    // on every launch reading these.
+                    s.PinnedCommands ??= new List<string>();
+                    s.RecentCommands ??= new List<string>();
+                    s.HiddenHomeCards ??= new List<string>();
+                    s.ProcessColumnWidths ??= "";
                     return s;
                 }
             }
