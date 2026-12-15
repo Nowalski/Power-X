@@ -11,38 +11,54 @@ public sealed partial class EventLogPage : Page
     private string _filter = "";
     private bool _loaded;
 
+    /// <summary>Set once the XAML is built, so the window box's initial selection does not start
+    /// a load of its own. Not <see cref="_loaded"/>: that is false while a load runs and after one
+    /// failed, and Refresh, the window box and Warnings used to do nothing at all then.</summary>
+    private bool _ready;
+
+    /// <summary>Which load is the newest. A load overtaken by another (the window changed while
+    /// it ran) drops its result instead of showing the old window's events under the new one.</summary>
+    private int _loadGen;
+
     public EventLogPage()
     {
         InitializeComponent();
         PageLayout.CapListPage(this);
+        _ready = true;
         _ = LoadAsync();
     }
 
-    private void Filter_Changed(object sender, TextChangedEventArgs e) { if (_loaded) { _filter = Filter.Text.Trim(); Render(); } }
-    private void Reload(object sender, RoutedEventArgs e) { if (_loaded) _ = LoadAsync(); }
-    private void Reload(object sender, SelectionChangedEventArgs e) { if (_loaded) _ = LoadAsync(); }
+    private void Filter_Changed(object sender, TextChangedEventArgs e) { _filter = Filter.Text.Trim(); if (_loaded) Render(); }
+    private void Reload(object sender, RoutedEventArgs e) { if (_ready) _ = LoadAsync(); }
+    private void Reload(object sender, SelectionChangedEventArgs e) { if (_ready) _ = LoadAsync(); }
 
     private async Task LoadAsync()
     {
+        int gen = ++_loadGen;
         _loaded = false;
         RefreshButton.IsEnabled = false;
         Summary.Text = "Reading the event logs...";
         var window = WindowBox.SelectedIndex switch { 0 => TimeSpan.FromHours(24), 2 => TimeSpan.FromDays(30), _ => TimeSpan.FromDays(7) };
         bool warnings = WarnToggle.IsChecked == true;
 
+        IReadOnlyList<EventGroup> groups;
         try
         {
-            _all = Services.DemoData.Active
+            groups = Services.DemoData.Active
                 ? Services.DemoData.EventGroups()
                 : await EventLogBrowser.ReadAsync(window, warnings);
         }
         catch (Exception ex)
         {
             App.Log("EventLog.Load", ex);
+            if (gen != _loadGen) return;
             Summary.Text = "Could not read the event logs: " + ex.Message;
+            RefreshButton.IsEnabled = true;
             return;
         }
-        finally { RefreshButton.IsEnabled = true; }
+        if (gen != _loadGen) return;   // a newer load is running and shows its own result
+        RefreshButton.IsEnabled = true;
+        _all = groups;
         _loaded = true;
         Render();
     }

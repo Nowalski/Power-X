@@ -22,9 +22,9 @@ public sealed partial class FirewallPage : Page
         _ = LoadAsync();
     }
 
-    private void Filter_Changed(object sender, TextChangedEventArgs e) { if (_loaded) { _filter = Filter.Text.Trim(); Render(); } }
-    private void Filter_Toggled(object sender, SelectionChangedEventArgs e) { if (_loaded) { _dir = DirBox.SelectedIndex; Render(); } }
-    private void Toggle_Click(object sender, RoutedEventArgs e) { if (_loaded) { _reviewOnly = ReviewOnly.IsChecked == true; Render(); } }
+    private void Filter_Changed(object sender, TextChangedEventArgs e) { _filter = Filter.Text.Trim(); if (_loaded) Render(); }
+    private void Filter_Toggled(object sender, SelectionChangedEventArgs e) { _dir = (sender as ComboBox)?.SelectedIndex ?? 0; if (_loaded) Render(); }
+    private void Toggle_Click(object sender, RoutedEventArgs e) { _reviewOnly = ReviewOnly.IsChecked == true; if (_loaded) Render(); }
 
     private void OpenFw_Click(object sender, RoutedEventArgs e)
     {

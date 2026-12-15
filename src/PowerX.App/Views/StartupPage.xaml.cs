@@ -112,16 +112,14 @@ public sealed partial class StartupPage : Page
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)
     {
-        if (!_loaded) return;
         _filter = Filter.Text.Trim();
-        Render();
+        if (_loaded) Render();
     }
 
     private void BrokenOnly_Click(object sender, RoutedEventArgs e)
     {
-        if (!_loaded) return;
         _brokenOnly = BrokenOnly.IsChecked == true;
-        Render();
+        if (_loaded) Render();
     }
 
     private void Render()

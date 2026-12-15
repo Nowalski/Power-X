@@ -23,8 +23,8 @@ public sealed partial class DriversPage : Page
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
 
-    private void Filter_Changed(object sender, TextChangedEventArgs e) { if (_loaded) { _filter = Filter.Text.Trim(); Render(); } }
-    private void OldOnly_Click(object sender, RoutedEventArgs e) { if (_loaded) { _oldOnly = OldOnly.IsChecked == true; Render(); } }
+    private void Filter_Changed(object sender, TextChangedEventArgs e) { _filter = Filter.Text.Trim(); if (_loaded) Render(); }
+    private void OldOnly_Click(object sender, RoutedEventArgs e) { _oldOnly = OldOnly.IsChecked == true; if (_loaded) Render(); }
 
     private async Task LoadAsync()
     {

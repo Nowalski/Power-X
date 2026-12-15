@@ -20,8 +20,8 @@ public sealed partial class TasksPage : Page
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
-    private void Filter_Changed(object sender, TextChangedEventArgs e) { if (_loaded) { _filter = Filter.Text.Trim(); Render(); } }
-    private void Filter_Toggled(object sender, RoutedEventArgs e) { _reviewedOnly = ReviewedOnly.IsChecked == true; Render(); }
+    private void Filter_Changed(object sender, TextChangedEventArgs e) { _filter = Filter.Text.Trim(); if (_loaded) Render(); }
+    private void Filter_Toggled(object sender, RoutedEventArgs e) { _reviewedOnly = ReviewedOnly.IsChecked == true; if (_loaded) Render(); }
 
     private async Task LoadAsync()
     {

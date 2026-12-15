@@ -84,9 +84,8 @@ public sealed partial class DebloatPage : Page
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)
     {
-        if (!_loaded) return;
         _filter = Filter.Text.Trim();
-        Render();
+        if (_loaded) Render();
     }
 
     private void Category_Changed(object sender, SelectionChangedEventArgs e)

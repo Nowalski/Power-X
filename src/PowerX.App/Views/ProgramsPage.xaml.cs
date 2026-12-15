@@ -59,16 +59,14 @@ public sealed partial class ProgramsPage : Page
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)
     {
-        if (!_loaded) return;
         _filter = Filter.Text.Trim();
-        Render();
+        if (_loaded) Render();
     }
 
     private void Sort_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (!_loaded) return;
-        _sort = SortBox.SelectedIndex;
-        Render();
+        _sort = (sender as ComboBox)?.SelectedIndex ?? 0;
+        if (_loaded) Render();
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
