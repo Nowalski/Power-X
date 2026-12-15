@@ -38,7 +38,15 @@ public sealed partial class ReliabilityPage : Page
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
-        if (_summary is null) _ = LoadAsync();
+        if (_summary is null) { _ = LoadAsync(); return; }
+        // The page is cached and keeps its last result, but "Up for" and "Last update ... ago"
+        // count from now: coming back hours later showed the uptime from the first visit (and
+        // Copy report copied it). Move the uptime on from the boot time and draw again.
+        if (!_loading && _summary.LastBoot is { } boot)
+        {
+            _summary = _summary with { Uptime = DateTimeOffset.Now - boot };
+            Render(_summary);
+        }
     }
 
     private async Task LoadAsync()
