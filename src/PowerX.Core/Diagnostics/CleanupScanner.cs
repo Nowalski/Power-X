@@ -15,6 +15,13 @@ public sealed record CleanupTarget
     /// <summary>Special-cased: emptied via the shell API rather than file deletion.</summary>
     public bool IsRecycleBin { get; init; }
 
+    /// <summary>
+    /// Which files under <see cref="Paths"/> belong to this target. "*" (everything) for a
+    /// folder that is all cache; a narrower pattern where the folder holds other things too.
+    /// Folders are only pruned when the pattern is "*".
+    /// </summary>
+    public string FilePattern { get; init; } = "*";
+
     public long SizeBytes { get; set; }
     public int FileCount { get; set; }
 
@@ -88,7 +95,11 @@ public static partial class CleanupScanner
             {
                 Id = "thumb-cache", Name = "Thumbnail cache", RecommendedDefault = false,
                 Description = "Explorer's thumbnail database. Rebuilds automatically (first browse of a folder is slower).",
+                // Only the thumbcache_*.db files, as Disk Cleanup's Thumbnails item does. The
+                // folder also holds the icon cache and Explorer's startup logs, which this target
+                // used to delete (and count) too, though it only says "thumbnail database".
                 Paths = User(@"Microsoft\Windows\Explorer"), PresetSkipReason = userSkip,
+                FilePattern = "thumbcache_*.db",
             },
             new CleanupTarget
             {
@@ -210,7 +221,7 @@ public static partial class CleanupScanner
             if (!Directory.Exists(root)) continue;
             try
             {
-                foreach (var file in Directory.EnumerateFiles(root, "*", Recurse))
+                foreach (var file in Directory.EnumerateFiles(root, target.FilePattern, Recurse))
                 {
                     try { size += new FileInfo(file).Length; count++; }
                     catch (Exception) { /* locked / gone between listing and stat */ }
@@ -269,7 +280,7 @@ public static partial class CleanupScanner
                 continue;
             }
 
-            foreach (var file in SafeEnumerate(root))
+            foreach (var file in SafeEnumerate(root, target.FilePattern))
             {
                 if (ct.IsCancellationRequested) break;
                 if (TryDeleteContained(file, isDirectory: false, rootFinal, out long len))
@@ -286,7 +297,9 @@ public static partial class CleanupScanner
                 else failed++;
             }
             // remove now-empty subdirectories (never the root itself). Deleting a directory by
-            // handle fails on its own when it is not empty, so there is no emptiness race.
+            // handle fails on its own when it is not empty, so there is no emptiness race. Not
+            // for a target that owns only some files here: the folders are not its to remove.
+            if (target.FilePattern != "*") continue;
             foreach (var dir in SafeEnumerateDirs(root).OrderByDescending(d => d.Length))
                 TryDeleteContained(dir, isDirectory: true, rootFinal, out _);
         }
@@ -424,10 +437,10 @@ public static partial class CleanupScanner
         }
     }
 
-    private static IEnumerable<string> SafeEnumerate(string root)
+    private static IEnumerable<string> SafeEnumerate(string root, string pattern)
     {
         IEnumerable<string> files;
-        try { files = Directory.EnumerateFiles(root, "*", Recurse); }
+        try { files = Directory.EnumerateFiles(root, pattern, Recurse); }
         catch (Exception) { yield break; }
         foreach (var f in files) yield return f;
     }

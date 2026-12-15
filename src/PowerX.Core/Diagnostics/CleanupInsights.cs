@@ -123,7 +123,7 @@ public static class CleanupInsights
                 var di = new DirectoryInfo(root);
                 if (CleanupScanner.RefuseRoot(root, out _) is not null) continue;   // the cleanup refuses it too
                 int n = 0;
-                foreach (var f in di.EnumerateFiles("*", opts))
+                foreach (var f in di.EnumerateFiles(target.FilePattern, opts))
                 {
                     if ((++n & 0x3FF) == 0) ct.ThrowIfCancellationRequested();
                     try { Offer(top, new CleanupPreviewItem(f.FullName, f.Length, f.LastWriteTimeUtc), count); }

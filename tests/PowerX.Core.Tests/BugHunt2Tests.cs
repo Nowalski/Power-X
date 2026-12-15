@@ -27,6 +27,15 @@ public class BugHunt2Tests
     }
 
     [Fact]
+    public void The_thumbnail_target_owns_only_the_thumbnail_cache_files()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // BuildTargets reads the shell's folders
+        var targets = CleanupScanner.BuildTargets();
+        targets.Single(t => t.Id == "thumb-cache").FilePattern.Should().Be("thumbcache_*.db");
+        targets.Where(t => t.Id != "thumb-cache").Should().OnlyContain(t => t.FilePattern == "*");
+    }
+
+    [Fact]
     public void Only_not_found_errors_count_as_the_delay_task_being_gone()
     {
         StartupDelay.IsNotFound(new FileNotFoundException()).Should().BeTrue();
