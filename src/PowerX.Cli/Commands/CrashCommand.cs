@@ -105,6 +105,10 @@ internal static class CrashCommand
         var v = args[idx + 1].Trim().ToLowerInvariant();
         var num = new string(v.TakeWhile(char.IsDigit).ToArray());
         if (!int.TryParse(num, out var days)) return null;
-        return v.EndsWith('w') ? days * 7 : v.EndsWith('h') ? Math.Max(1, days / 24) : days;
+        // At least a day (a 0-day window finds nothing), and bounded so "w" cannot overflow into
+        // a negative window: event logs and WER keep far less than ten years anyway.
+        days = Math.Min(days, 3650);
+        days = v.EndsWith('w') ? days * 7 : v.EndsWith('h') ? days / 24 : days;
+        return Math.Clamp(days, 1, 3650);
     }
 }
