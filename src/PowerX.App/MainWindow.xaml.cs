@@ -306,6 +306,13 @@ public sealed partial class MainWindow : Window
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        // A selection made from code (Ctrl+K, Ctrl+1..6, a link on a page, the start page setting)
+        // can be an item scrolled out of the pane; bring it into view so the highlight is visible.
+        // Low priority, after layout: at startup the container has not been arranged yet. An item
+        // that is already visible does not scroll.
+        if (args.SelectedItemContainer is { } container)
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => container.StartBringIntoView());
+
         if (args.IsSettingsSelected)
         {
             _currentTag = "settings";
