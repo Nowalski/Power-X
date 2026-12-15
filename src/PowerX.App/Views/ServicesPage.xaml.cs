@@ -91,7 +91,9 @@ public sealed partial class ServicesPage : Page
                 s.Description.Contains(_filter, StringComparison.OrdinalIgnoreCase));
 
         _view.Clear();
-        foreach (var vm in shown.Take(500)) _view.Add(vm);
+        // No cap: a virtualizing ListView (in a star row). Windows 11 has well over 300 services
+        // and the 500 it used to stop at could hide the end of "All" without a word.
+        foreach (var vm in shown) _view.Add(vm);
 
         EmptyText.Text = _all.Count == 0
             ? "No services were found."

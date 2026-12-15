@@ -131,13 +131,15 @@ public sealed partial class ReliabilityPage : Page
     {
         if (_summary is null) return;
         string kind = (KindBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "problems";
+        // No cap: RecordList is an ItemsRepeater in its own ScrollViewer (MaxHeight 420), so it
+        // virtualizes; the 300 it used to stop at hid older records without a word.
         var rows = _summary.Records.Where(r => kind switch
         {
             "problems" => r.Category is ReliabilityCategory.AppFailure or ReliabilityCategory.WindowsFailure || r.Failed,
             "updates" => r.Category == ReliabilityCategory.Update,
             "installs" => r.Category is ReliabilityCategory.Install or ReliabilityCategory.Driver,
             _ => true,
-        }).Take(300).Select(r => new ReliabilityRowVm(
+        }).Select(r => new ReliabilityRowVm(
             r.When.ToString("dd MMM HH:mm", CultureInfo.CurrentCulture),
             (r.Failed ? "Failed: " : r is { Source: "MsiInstaller", EventId: 1034 } ? "Removed: " : "")
                 + (r.Product.Length > 0 ? r.Product : r.Source),

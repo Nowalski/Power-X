@@ -162,6 +162,10 @@ public sealed partial class StoragePage : Page
 
     private void Largest_Click(object sender, RoutedEventArgs e) => RenderNow();
 
+    /// <summary>Rows are built cards in a plain StackPanel (every one realized), so a folder with
+    /// thousands of entries stops here and says so; the rest are the smallest ones.</summary>
+    private const int MaxRows = 400;
+
     private void RenderNow()
     {
         bool largestView = LargestToggle.IsChecked == true;
@@ -173,7 +177,7 @@ public sealed partial class StoragePage : Page
                 .OrderBy(e => e.Pending)                       // measured first
                 .ThenByDescending(e => e.SizeBytes)
                 .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
-                .Take(400)
+                .Take(MaxRows)
                 .ToList();
 
         long max = ordered.Where(e => !e.Pending).Select(e => e.SizeBytes).DefaultIfEmpty(1).Max();
@@ -292,6 +296,11 @@ public sealed partial class StoragePage : Page
                 });
             }
         }
+
+        if (!largestView
+            && ListCapNote.Build(ordered.Count, _entries.Count,
+                   "The rest are smaller (or still being measured).") is { } note)
+            List.Children.Add(note);
     }
 
     private void Drill_Click(object sender, RoutedEventArgs e)

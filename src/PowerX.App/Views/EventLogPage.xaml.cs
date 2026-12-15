@@ -95,12 +95,8 @@ public sealed partial class EventLogPage : Page
         List.Children.Clear();
         foreach (var g in list.Take(MaxRows))
             List.Children.Add(BuildRow(g));
-        if (list.Count > MaxRows)
-            List.Children.Add(new TextBlock
-            {
-                Text = $"Showing the first {MaxRows} of {list.Count}. Search to narrow the list, or use Export CSV for all of them.",
-                Style = (Style)Application.Current.Resources["MutedStyle"], TextWrapping = TextWrapping.Wrap,
-            });
+        if (Services.ListCapNote.Build(Math.Min(MaxRows, list.Count), list.Count) is { } note)
+            List.Children.Add(note);
         if (List.Children.Count == 0)
             List.Children.Add(new TextBlock { Text = "No entries match.", Style = (Style)Application.Current.Resources["MutedStyle"] });
     }

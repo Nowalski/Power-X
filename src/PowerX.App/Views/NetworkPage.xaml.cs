@@ -334,7 +334,9 @@ public sealed partial class NetworkPage : Page
     }
 
     private void RenderConnections() =>
-        ListSync.Sync(_conns, FilteredConnections().Take(400)
+        // No cap: the rows are an ItemsRepeater inside its own ScrollViewer (MaxHeight 380), which
+        // virtualizes, so a machine with thousands of connections still realizes one screenful.
+        ListSync.Sync(_conns, FilteredConnections()
             .Select(c => new ConnVm(c.ProcessName, c.Protocol, c.LocalEndpoint, RemoteText(c), c.State))
             .ToList());
 

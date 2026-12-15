@@ -87,7 +87,9 @@ public sealed partial class ProgramsPage : Page
         };
 
         _view.Clear();
-        foreach (var p in shown.Take(1000)) _view.Add(p);
+        // No cap: the list is a virtualizing ListView (in a star row), so only the rows on screen
+        // are realized. The 1000 it used to stop at hid the rest of a big machine's programs.
+        foreach (var p in shown) _view.Add(p);
 
         EmptyText.Text = _all.Count == 0
             ? "No installed programs were found. Press Rescan to read the list again."
