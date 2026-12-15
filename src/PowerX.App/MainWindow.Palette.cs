@@ -115,6 +115,9 @@ public sealed partial class MainWindow
                 }
                 finally { TweakSession.End(); }
                 _commands = null; // rebuild so the label flips
+                // Home's pinned buttons too: run from there, the button went on saying "Apply"
+                // for a tweak it had just applied.
+                PinsChanged?.Invoke(this, EventArgs.Empty);
             }));
         }
 
@@ -124,6 +127,10 @@ public sealed partial class MainWindow
     /// <summary>The pinned commands, in pin order, for the Home page.</summary>
     internal IReadOnlyList<PaletteCommand> PinnedCommands()
     {
+        // Rebuilt, as when the palette opens: a pinned tweak's "Apply" or "Revert" label was
+        // otherwise the one from whenever the list was last built, from before a change on the
+        // Tweaks page or in Settings.
+        _commands = null;
         var byKey = Commands.ToDictionary(c => c.Key);
         return AppSettings.Current.PinnedCommands.Where(byKey.ContainsKey).Select(k => byKey[k]).ToList();
     }
