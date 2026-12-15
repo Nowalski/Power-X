@@ -37,6 +37,11 @@ public static class StartupDelay
             return ActionResult.Fail("Only registry Run entries with a known program file can be delayed here.");
         if (seconds is < 5 or > 600)
             return ActionResult.Fail("Pick a delay between 5 and 600 seconds.");
+        // A switched-off entry does not run at sign-in. Delaying it would start the program
+        // again through the task, and undoing the delay would switch the entry on: both are
+        // the opposite of what the user had chosen.
+        if (!entry.Enabled)
+            return ActionResult.Fail("This entry is switched off, so it does not start at sign-in. Switch it on first if you want it to start later.");
 
         string exe = entry.ExecutablePath!;
         string args = ArgumentsFrom(entry.Command, exe);
@@ -119,12 +124,27 @@ public static class StartupDelay
             {
                 folder = svc.GetFolder($"\\{TaskFolder}");
                 folder.DeleteTask($"Delayed - {Sanitize(entry.Name)}", 0);
-                // tidy the folder if it is now empty
-                dynamic remaining = folder.GetTasks(1);
-                try { if (remaining.Count == 0) { root = svc.GetFolder("\\"); root.DeleteFolder(TaskFolder, 0); } }
-                finally { Release(remaining); }
             }
-            catch (Exception) { /* task already gone */ }
+            catch (Exception ex) when (IsNotFound(ex)) { /* task already gone */ }
+            catch (Exception ex)
+            {
+                // The task is still there. Switching the original entry back on now would start
+                // the program twice at every sign-in, so leave both as they are.
+                return ActionResult.Fail("Could not remove the delay task, so the original entry was left switched off: "
+                    + (ex is UnauthorizedAccessException ? "Administrator rights are required." : ex.Message));
+            }
+
+            // tidy the folder if it is now empty
+            if (folder is not null)
+            {
+                try
+                {
+                    dynamic remaining = folder.GetTasks(1);
+                    try { if (remaining.Count == 0) { root = svc.GetFolder("\\"); root.DeleteFolder(TaskFolder, 0); } }
+                    finally { Release(remaining); }
+                }
+                catch (Exception) { /* an empty folder left behind is harmless */ }
+            }
 
             var enabled = StartupProvider.SetEnabled(entry, true);
             return enabled.Success ? ActionResult.Ok
@@ -133,6 +153,13 @@ public static class StartupDelay
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
         finally { Release(folder); Release(root); Release(svc); }
     }
+
+    /// <summary>The Task Scheduler error for a task or folder that does not exist
+    /// (ERROR_FILE_NOT_FOUND / ERROR_PATH_NOT_FOUND), whichever exception type it arrives as.</summary>
+    internal static bool IsNotFound(Exception ex) =>
+        ex is System.Reflection.TargetInvocationException { InnerException: { } inner }
+            ? IsNotFound(inner)
+            : unchecked((uint)ex.HResult) is 0x80070002 or 0x80070003;
 
     private static string ArgumentsFrom(string command, string exe)
     {

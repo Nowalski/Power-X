@@ -25,4 +25,39 @@ public class BugHunt2Tests
         // Anything a Run key should not hold is still kept, as text.
         StartupProvider.BackupOf(42, RegistryValueKind.DWord).Should().Be(("42", RegistryValueKind.String));
     }
+
+    [Fact]
+    public void Only_not_found_errors_count_as_the_delay_task_being_gone()
+    {
+        StartupDelay.IsNotFound(new FileNotFoundException()).Should().BeTrue();
+        StartupDelay.IsNotFound(new COMException("gone", unchecked((int)0x80070002))).Should().BeTrue();
+        StartupDelay.IsNotFound(new COMException("no folder", unchecked((int)0x80070003))).Should().BeTrue();
+        StartupDelay.IsNotFound(new TargetInvocationException(new COMException("gone", unchecked((int)0x80070002))))
+            .Should().BeTrue();
+
+        StartupDelay.IsNotFound(new UnauthorizedAccessException()).Should().BeFalse();
+        StartupDelay.IsNotFound(new COMException("busy", unchecked((int)0x80070020))).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_switched_off_entry_is_not_delayed()
+    {
+        string exe = Path.Combine(Path.GetTempPath(), $"px-delay-{Guid.NewGuid():N}.exe");
+        File.WriteAllText(exe, "");
+        try
+        {
+            var entry = new StartupEntry
+            {
+                Name = "Test", Command = $"\"{exe}\"", Source = StartupSource.RunUser,
+                Enabled = false, ExecutablePath = exe,
+            };
+            StartupDelay.CanDelay(entry).Should().BeTrue();
+
+            var result = StartupDelay.Delay(entry, 30);
+
+            result.Success.Should().BeFalse();
+            result.Message.Should().Contain("switched off");
+        }
+        finally { File.Delete(exe); }
+    }
 }

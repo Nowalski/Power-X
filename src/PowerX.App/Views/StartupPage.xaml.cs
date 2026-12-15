@@ -228,10 +228,14 @@ public sealed partial class StartupPage : Page
             flyout.Items.Add(remove);
         }
 
-        if (!Services.DemoData.Active && StartupDelay.CanDelay(entry))
+        // A delayed entry is switched off by the delay itself, so Undo is offered whatever the
+        // switch says; a new delay only for an entry that is on (a switched-off one does not
+        // start at sign-in, and delaying it would start it again).
+        bool delayed = !Services.DemoData.Active && StartupDelay.CanDelay(entry) && StartupDelay.IsDelayed(entry);
+        if (!Services.DemoData.Active && StartupDelay.CanDelay(entry) && (delayed || entry.Enabled))
         {
             flyout.Items.Add(new MenuFlyoutSeparator());
-            if (StartupDelay.IsDelayed(entry))
+            if (delayed)
             {
                 var undo = new MenuFlyoutItem { Text = "Remove start-up delay" };
                 undo.Click += async (_, _) =>
