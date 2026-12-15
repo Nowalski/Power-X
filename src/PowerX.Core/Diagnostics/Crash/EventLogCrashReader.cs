@@ -97,7 +97,7 @@ public static class EventLogCrashReader
                     App = NullIf(P(0)),
                     AppVersion = NullIf(P(1)),
                     FaultModule = NullIf(P(3)),
-                    ExceptionCode = Hex(P(6)),
+                    ExceptionCode = ExceptionCodeText(e.Properties.Count > 6 ? e.Properties[6].Value : null),
                     FaultModulePath = NullIf(P(11)),
                     RecordId = e.RecordId ?? 0,
                 };
@@ -212,11 +212,27 @@ public static class EventLogCrashReader
 
     private static string? NullIf(string s) => string.IsNullOrWhiteSpace(s) || s == "unknown" ? null : s;
 
-    private static string? Hex(string s)
+    /// <summary>
+    /// The exception code of an Application Error (1000) event as "0x" plus hex digits.
+    /// The event stores it as hex text without a prefix ("c0000005"). Codes such as 0x40000015
+    /// (abort) or 0x80000003 (breakpoint) are all decimal digits, and reading those as a decimal
+    /// number turned them into a different code. Numeric property values are formatted as the
+    /// 32-bit code they are.
+    /// </summary>
+    internal static string? ExceptionCodeText(object? value)
     {
-        s = s.Trim();
+        switch (value)
+        {
+            case null: return null;
+            case uint u: return $"0x{u:x8}";
+            case int i: return $"0x{unchecked((uint)i):x8}";
+            case long l: return $"0x{unchecked((uint)l):x8}";
+            case ulong ul: return $"0x{unchecked((uint)ul):x8}";
+        }
+
+        string s = value.ToString()?.Trim() ?? "";
         if (s.Length == 0) return null;
         if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) return s.ToLowerInvariant();
-        return long.TryParse(s, out var _) ? $"0x{long.Parse(s):x}" : $"0x{s}";
+        return s.All(Uri.IsHexDigit) ? "0x" + s.ToLowerInvariant() : s;
     }
 }

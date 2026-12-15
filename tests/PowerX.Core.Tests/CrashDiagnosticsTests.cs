@@ -259,3 +259,29 @@ public class CrashExceptionDescriptionTests
     public void Common_codes_have_a_plain_description(string code, string expectedFragment)
         => CrashScanner.DescribeException(code).Should().Contain(expectedFragment);
 }
+
+public class EventExceptionCodeTests
+{
+    [Theory]
+    [InlineData("c0000005", "0xc0000005")]
+    [InlineData("80000003", "0x80000003")]     // all digits, but still hex: a breakpoint
+    [InlineData("40000015", "0x40000015")]     // abort()
+    [InlineData("0xC0000409", "0xc0000409")]
+    [InlineData("  e0434352 ", "0xe0434352")]
+    [InlineData("", null)]
+    public void Text_codes_are_read_as_hex(string raw, string? expected) =>
+        EventLogCrashReader.ExceptionCodeText(raw).Should().Be(expected);
+
+    [Fact]
+    public void Numeric_codes_are_formatted_as_32_bit_hex()
+    {
+        EventLogCrashReader.ExceptionCodeText(0xc0000005u).Should().Be("0xc0000005");
+        EventLogCrashReader.ExceptionCodeText(unchecked((int)0x80000003)).Should().Be("0x80000003");
+        EventLogCrashReader.ExceptionCodeText(null).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_breakpoint_code_from_the_event_is_described_as_one() =>
+        CrashScanner.DescribeException(EventLogCrashReader.ExceptionCodeText("80000003")!)
+            .Should().Contain("breakpoint");
+}
