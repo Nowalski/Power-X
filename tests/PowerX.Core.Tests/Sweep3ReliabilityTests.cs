@@ -59,8 +59,13 @@ public class ExitCodeClassificationTests
         // stopped in-process, where the service state says which it was.
         wu.Steps.Where(s => s.File == "stop")
             .Should().HaveCount(4).And.OnlyContain(s => s.InProcess != null && !s.AlwaysRun);
-        wu.Steps.Where(s => s.Arguments.StartsWith("start ", StringComparison.Ordinal))
-            .Should().HaveCount(4).And.OnlyContain(s => s.AlwaysRun);
+        // Started in-process too: net start exits 2 for a service that is already running again
+        // (CryptSvc often is), which failed a reset that had worked.
+        wu.Steps.Where(s => s.File == "start")
+            .Should().HaveCount(4).And.OnlyContain(s => s.InProcess != null && s.AlwaysRun);
+        wu.Steps.Should().NotContain(s => s.File == "net.exe");
+        wu.Steps.Select(s => s.Arguments).Where((_, i) => wu.Steps[i].File == "start")
+            .Should().Equal("wuauserv", "cryptSvc", "bits", "msiserver");
         wu.Steps.Where(s => s.File == "rename").Should().HaveCount(2, "both caches are renamed by PowerX itself");
 
         var ip = CommandRunner.Jobs.Single(j => j.Title == "Release & renew IP address");

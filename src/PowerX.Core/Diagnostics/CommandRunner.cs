@@ -194,10 +194,14 @@ public static class CommandRunner
                 RenameAsideStep(Path.Combine(Win, "SoftwareDistribution")),
                 RenameAsideStep(Path.Combine(Environment.SystemDirectory, "catroot2")),
                 // The services come back whatever happened above: stopped, or a step failed.
-                new("net.exe", "start wuauserv") { AlwaysRun = true },
-                new("net.exe", "start cryptSvc") { AlwaysRun = true },
-                new("net.exe", "start bits") { AlwaysRun = true },
-                new("net.exe", "start msiserver") { AlwaysRun = true },
+                // Started through the SCM too: net start exits 2 when a service is already
+                // running, and Cryptographic Services in particular is often started again by
+                // something else seconds after it stops, so a reset that worked was reported
+                // as failed.
+                StartServiceStep("wuauserv"),
+                StartServiceStep("cryptSvc"),
+                StartServiceStep("bits"),
+                StartServiceStep("msiserver"),
             }, Destructive: true),
         new("Windows Update", "Reset the Microsoft Store cache",
             "Clears the Store's local cache. Opens the Store when done. Fixes many Store download failures.",
@@ -367,6 +371,47 @@ public static class CommandRunner
         catch (Exception ex)
         {
             onLine($"Could not stop {name}: {ex.Message}");
+            return 1;
+        }
+    }
+
+    /// <summary>A restore step that starts a service again (see <see cref="StartService"/>).</summary>
+    private static Step StartServiceStep(string name) =>
+        new("start", name) { AlwaysRun = true, InProcess = onLine => StartService(name, TimeSpan.FromSeconds(45), onLine) };
+
+    /// <summary>Start a service and wait until it runs. 0 when it is running (or already was, or
+    /// does not exist on this edition), 1 when it would not start in time or Windows refused.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static int StartService(string name, TimeSpan timeout, Action<string> onLine)
+    {
+        try
+        {
+            using var sc = new System.ServiceProcess.ServiceController(name);
+            sc.Refresh();
+            if (sc.Status == System.ServiceProcess.ServiceControllerStatus.Running)
+            {
+                onLine($"{name} is already running.");
+                return 0;
+            }
+            onLine($"Starting {name}...");
+            if (sc.Status != System.ServiceProcess.ServiceControllerStatus.StartPending) sc.Start();
+            sc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, timeout);
+            onLine($"{name} started.");
+            return 0;
+        }
+        catch (InvalidOperationException ex) when (ex.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: 1060 })
+        {
+            onLine($"{name} is not installed on this PC, nothing to start.");   // ERROR_SERVICE_DOES_NOT_EXIST
+            return 0;
+        }
+        catch (InvalidOperationException ex) when (ex.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: 1056 })
+        {
+            onLine($"{name} is already running.");   // ERROR_SERVICE_ALREADY_RUNNING: started in between
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            onLine($"Could not start {name}: {ex.Message}");
             return 1;
         }
     }
