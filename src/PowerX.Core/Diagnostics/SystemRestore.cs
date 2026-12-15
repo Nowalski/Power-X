@@ -61,13 +61,20 @@ public static class SystemRestore
     /// </summary>
     public static ActionResult Create(string description)
     {
+        // The value as it was, with its type: a setting stored as anything but a DWORD (a QWORD
+        // or a string, written by a script or another tool) used to be deleted afterwards rather
+        // than put back, because only an int was recognised.
         object? priorFrequency = null;
+        RegistryValueKind priorKind = RegistryValueKind.Unknown;
+        bool wrote = false;
         try
         {
             using (var cfg = Registry.LocalMachine.CreateSubKey(Config, writable: true))
             {
-                priorFrequency = cfg.GetValue("SystemRestorePointCreationFrequency");
-                cfg.SetValue("SystemRestorePointCreationFrequency", 0, RegistryValueKind.DWord);
+                priorFrequency = cfg.GetValue(Frequency, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                if (priorFrequency is not null) priorKind = cfg.GetValueKind(Frequency);
+                wrote = true;
+                cfg.SetValue(Frequency, 0, RegistryValueKind.DWord);
             }
 
             var scope = Connect();
@@ -88,20 +95,27 @@ public static class SystemRestore
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
         finally
         {
-            try
+            // Only after this call wrote the value: when reading it failed, nothing was changed,
+            // and deleting it here would remove the user's own setting.
+            if (wrote)
             {
-                using var cfg = Registry.LocalMachine.OpenSubKey(Config, writable: true);
-                if (cfg is not null)
+                try
                 {
-                    if (priorFrequency is int p)
-                        cfg.SetValue("SystemRestorePointCreationFrequency", p, RegistryValueKind.DWord);
-                    else
-                        cfg.DeleteValue("SystemRestorePointCreationFrequency", throwOnMissingValue: false);
+                    using var cfg = Registry.LocalMachine.OpenSubKey(Config, writable: true);
+                    if (cfg is not null)
+                    {
+                        if (priorFrequency is not null)
+                            cfg.SetValue(Frequency, priorFrequency, priorKind);
+                        else
+                            cfg.DeleteValue(Frequency, throwOnMissingValue: false);
+                    }
                 }
+                catch (Exception) { /* best effort — leaving the throttle off is the only downside */ }
             }
-            catch (Exception) { /* best effort — leaving the throttle off is the only downside */ }
         }
     }
+
+    private const string Frequency = "SystemRestorePointCreationFrequency";
 
     public static IReadOnlyList<RestorePoint> List()
     {
