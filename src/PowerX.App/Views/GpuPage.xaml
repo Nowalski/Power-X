@@ -91,13 +91,17 @@
                                 <DataTemplate x:DataType="local:CoreVm">
                                     <Grid ColumnSpacing="12" Padding="0,3">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" MinWidth="96" />
+                                            <ColumnDefinition Width="104" />
                                             <ColumnDefinition Width="*" MinWidth="60" />
                                             <ColumnDefinition Width="46" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" FontSize="12"
+                                        <!-- Fixed label column so every engine's bar starts at the same x (an Auto
+                                             column sized to each row's own label). OneWay: the rows are reused
+                                             and relabelled in place when the set of busy engines changes. -->
+                                        <TextBlock Text="{x:Bind Label, Mode=OneWay}" VerticalAlignment="Center" FontSize="12"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                   TextTrimming="CharacterEllipsis" />
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTipService.ToolTip="{x:Bind Label, Mode=OneWay}" />
                                         <ctl:LoadBar Grid.Column="1" Value="{x:Bind Usage, Mode=OneWay}" Animated="False" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{x:Bind Text, Mode=OneWay}" VerticalAlignment="Center"
                                                    HorizontalAlignment="Right" Style="{StaticResource MonoStyle}" />
@@ -141,10 +145,10 @@
                                 <DataTemplate x:DataType="local:NameValueVm">
                                     <Grid Padding="0,3" ColumnSpacing="14">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" MinWidth="110" />
+                                            <ColumnDefinition Width="120" />
                                             <ColumnDefinition Width="*" MinWidth="90" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind Name}" FontSize="12" VerticalAlignment="Top"
+                                        <TextBlock Text="{x:Bind Name}" FontSize="12" VerticalAlignment="Top" TextWrapping="Wrap"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <TextBlock Grid.Column="1" Text="{x:Bind Value}" FontSize="12"
                                                    VerticalAlignment="Top" TextWrapping="Wrap" />

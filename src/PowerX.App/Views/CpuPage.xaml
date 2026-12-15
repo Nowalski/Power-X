@@ -77,12 +77,15 @@
                         <ItemsControl x:Name="Spec">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="local:NameValueVm">
+                                    <!-- A fixed label column, not Auto: every row is its own Grid, so an
+                                         Auto column sized to each row's own label and the values started
+                                         at a different x on the rows with a long label. -->
                                     <Grid Padding="0,4" ColumnSpacing="14">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" MinWidth="96" />
+                                            <ColumnDefinition Width="132" />
                                             <ColumnDefinition Width="*" MinWidth="90" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind Name}" FontSize="12" VerticalAlignment="Top"
+                                        <TextBlock Text="{x:Bind Name}" FontSize="12" VerticalAlignment="Top" TextWrapping="Wrap"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <TextBlock Grid.Column="1" Text="{x:Bind Value, Mode=OneWay}" FontSize="12"
                                                    VerticalAlignment="Top" TextWrapping="Wrap" />
