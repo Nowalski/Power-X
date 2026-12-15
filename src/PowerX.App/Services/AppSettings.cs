@@ -19,6 +19,10 @@ public sealed class AppSettings
     public int ReorderSeconds { get; set; } = 3;
     public string ProcessColumnWidths { get; set; } = "";
     public bool ConfirmProcessActions { get; set; } = true;
+    /// <summary>Processes: same-name processes share one expandable line.</summary>
+    public bool ProcessGrouping { get; set; } = true;
+    /// <summary>Processes: sections (Apps, Background, Windows) the user folded away.</summary>
+    public List<string> CollapsedProcessSections { get; set; } = [];
     public bool BackgroundThrottle { get; set; } = true;
     public bool AutoCheckUpdates { get; set; } = true;
     /// <summary>The page PowerX opens on: a navigation tag ("home", "health", "processes"...), or
@@ -76,6 +80,7 @@ public sealed class AppSettings
                     s.RecentCommands ??= new List<string>();
                     s.HiddenHomeCards ??= new List<string>();
                     s.ProcessColumnWidths ??= "";
+                    s.CollapsedProcessSections ??= new List<string>();
                     return s;
                 }
             }

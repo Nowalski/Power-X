@@ -99,6 +99,28 @@ internal static class Design
         return Bars[step] = new SolidColorBrush(c);
     }
 
+    // Monogram tiles for processes without an icon: muted, mid-tone colours that carry white text
+    // on both themes. Picked by a hash of the name, so a program keeps its colour.
+    private static readonly SolidColorBrush[] MonogramBrushes =
+    [
+        new(Color.FromArgb(0xFF, 0x3E, 0x6F, 0xC4)),
+        new(Color.FromArgb(0xFF, 0x7A, 0x52, 0xC0)),
+        new(Color.FromArgb(0xFF, 0x2E, 0x8C, 0x84)),
+        new(Color.FromArgb(0xFF, 0xB0, 0x6A, 0x2C)),
+        new(Color.FromArgb(0xFF, 0x5E, 0x7D, 0x3A)),
+        new(Color.FromArgb(0xFF, 0xA8, 0x47, 0x6B)),
+        new(Color.FromArgb(0xFF, 0x4F, 0x5B, 0x6E)),
+        new(Color.FromArgb(0xFF, 0x2F, 0x7F, 0xB0)),
+    ];
+
+    public static SolidColorBrush Monogram(string name)
+    {
+        // A stable hash (string.GetHashCode is randomised per run).
+        uint h = 2166136261;
+        foreach (char c in name.ToLowerInvariant()) h = (h ^ c) * 16777619;
+        return MonogramBrushes[h % (uint)MonogramBrushes.Length];
+    }
+
     private static Color Rgb(byte r, byte g, byte b) => Color.FromArgb(0xFF, r, g, b);
 
     private static Color Lerp(Color a, Color b, double t) => Color.FromArgb(0xFF,

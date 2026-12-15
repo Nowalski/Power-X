@@ -11,14 +11,31 @@
              numbers under it end. The Name header uses NameColHeader, whose 12 px left padding
              matches the Name cell's margin. -->
         <Style x:Key="ColHeader" TargetType="Button" BasedOn="{StaticResource TextBlockButtonStyle}">
-            <Setter Property="Padding" Value="4,4,8,4" />
+            <!-- 26 px on top leaves room for the column's total (HeaderTotal) above the label. -->
+            <Setter Property="Padding" Value="4,26,8,5" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Bottom" /> 
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Right" />
             <Setter Property="FontSize" Value="12" />
         </Style>
         <Style x:Key="NameColHeader" TargetType="Button" BasedOn="{StaticResource ColHeader}">
-            <Setter Property="Padding" Value="12,4,6,4" />
+            <Setter Property="Padding" Value="12,26,6,5" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+        <!-- A column's total (all CPU, memory in use, all disk I/O, all threads) drawn over the top
+             of its header button. Not hit-testable, so a click anywhere in the cell still sorts. -->
+        <Style x:Key="HeaderTotal" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="0,5,8,0" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style x:Key="ToolbarIconText" TargetType="StackPanel">
+            <Setter Property="Orientation" Value="Horizontal" />
+            <Setter Property="Spacing" Value="6" />
         </Style>
     </Page.Resources>
 
@@ -39,23 +56,66 @@
 
         <StackPanel Grid.Row="0" Style="{StaticResource PageHeaderStyle}">
             <TextBlock Text="Processes" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" VerticalAlignment="Center" />
+                <!-- Shown while the list holds its order because the pointer is over it. -->
+                <Border x:Name="HoldPill" Visibility="Collapsed" CornerRadius="10" Padding="8,1,10,2"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}" VerticalAlignment="Center"
+                        ToolTipService.ToolTip="Rows stay where they are while the pointer is over the list, so nothing moves out from under it. The numbers keep updating; the order catches up when you move away.">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <FontIcon Glyph="&#xE72E;" FontSize="10" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="Order held" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </StackPanel>
 
-        <Grid Grid.Row="1" ColumnSpacing="10">
+        <Grid Grid.Row="1" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Filter by name or PID…" TextChanged="Filter_TextChanged" />
-            <Button Grid.Column="1" Content="Reset columns" FontSize="12" Click="ResetColumns_Click" />
-            <ToggleButton x:Name="FreezeButton" Grid.Column="2" MinWidth="96" Click="Freeze_Click">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE916;" FontSize="12" />
+            <ToggleButton x:Name="GroupButton" Grid.Column="1" Click="Group_Click"
+                          ToolTipService.ToolTip="Show processes with the same name as one line you can expand"
+                          AutomationProperties.Name="Group by app">
+                <StackPanel Style="{StaticResource ToolbarIconText}">
+                    <FontIcon Glyph="&#xE8FD;" FontSize="12" />
+                    <TextBlock Text="Group" />
+                </StackPanel>
+            </ToggleButton>
+            <ToggleButton x:Name="FreezeButton" Grid.Column="2" Click="Freeze_Click"
+                          ToolTipService.ToolTip="Stop updating the list (numbers and order) until you click again"
+                          AutomationProperties.Name="Freeze">
+                <StackPanel Style="{StaticResource ToolbarIconText}">
+                    <FontIcon x:Name="FreezeGlyph" Glyph="&#xE769;" FontSize="12" />
                     <TextBlock Text="Freeze" />
                 </StackPanel>
             </ToggleButton>
+            <Button Grid.Column="3" Click="ResetColumns_Click" ToolTipService.ToolTip="Reset column widths"
+                    AutomationProperties.Name="Reset column widths">
+                <FontIcon Glyph="&#xE72C;" FontSize="12" />
+            </Button>
+            <Button x:Name="DetailsButton" Grid.Column="4" Click="DetailsSelected_Click" IsEnabled="False"
+                    ToolTipService.ToolTip="Details of the selected process (or double-click a row)"
+                    AutomationProperties.Name="Details">
+                <StackPanel Style="{StaticResource ToolbarIconText}">
+                    <FontIcon Glyph="&#xE946;" FontSize="12" />
+                    <TextBlock Text="Details" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="EndButton" Grid.Column="5" Click="EndSelected_Click" IsEnabled="False"
+                    ToolTipService.ToolTip="End the selected process or app (Delete)"
+                    AutomationProperties.Name="End task">
+                <StackPanel Style="{StaticResource ToolbarIconText}">
+                    <FontIcon Glyph="&#xE711;" FontSize="12" />
+                    <TextBlock Text="End task" />
+                </StackPanel>
+            </Button>
         </Grid>
 
         <!-- Header row. HeaderGrid has the same geometry as a list row: it starts at the row's
@@ -81,6 +141,11 @@
                     <Button Grid.Column="3" Style="{StaticResource ColHeader}" Tag="mem"  Click="Header_Click" x:Name="HMem"  Content="Memory" />
                     <Button Grid.Column="4" Style="{StaticResource ColHeader}" Tag="io"   Click="Header_Click" x:Name="HIo"   Content="Disk I/O" />
                     <Button Grid.Column="5" Style="{StaticResource ColHeader}" Tag="thr"  Click="Header_Click" x:Name="HThr"  Content="Threads" />
+
+                    <TextBlock Grid.Column="2" x:Name="TotalCpu" Style="{StaticResource HeaderTotal}" />
+                    <TextBlock Grid.Column="3" x:Name="TotalMem" Style="{StaticResource HeaderTotal}" />
+                    <TextBlock Grid.Column="4" x:Name="TotalIo" Style="{StaticResource HeaderTotal}" />
+                    <TextBlock Grid.Column="5" x:Name="TotalThr" Style="{StaticResource HeaderTotal}" />
                 </ctl:ResizeGrid>
 
                 <!-- thin guide shown while hovering / dragging a boundary -->
@@ -99,7 +164,8 @@
                   IsItemClickEnabled="True" ItemClick="List_ItemClick" GotFocus="List_GotFocus"
                   ShowsScrollingPlaceholders="False"
                   ContainerContentChanging="List_ContainerContentChanging"
-                  IsDoubleTapEnabled="True" DoubleTapped="List_DoubleTapped">
+                  IsDoubleTapEnabled="True" DoubleTapped="List_DoubleTapped"
+                  PointerEntered="List_PointerEntered" PointerExited="List_PointerExited">
             <ListView.ItemContainerTransitions>
                 <TransitionCollection />
             </ListView.ItemContainerTransitions>
@@ -112,7 +178,7 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:ProcessRow">
-                    <Grid Height="30" Padding="0,0,8,0">
+                    <Grid Height="{x:Bind RowHeight, Mode=OneWay}" Padding="0,0,8,0">
                         <Grid.ContextFlyout>
                             <MenuFlyout Opening="Menu_Opening" Closed="Menu_Closed">
                                 <MenuFlyoutItem Text="End task" Icon="Cancel" Click="End_Click" />
@@ -157,27 +223,59 @@
                                    Margin="0,2,0,2" RadiusX="1.5" RadiusY="1.5" IsHitTestVisible="False"
                                    Fill="{x:Bind CpuBar, Mode=OneWay}" />
 
-                        <TextBlock Grid.Column="0" Text="{x:Bind Name, Mode=OneWay}" VerticalAlignment="Center"
-                                   Margin="12,0,0,0" TextTrimming="CharacterEllipsis" />
+                        <!-- Section heading ("Apps (4)"), spanning the row. A click folds it (see List_ItemClick). -->
+                        <StackPanel Grid.ColumnSpan="6" Orientation="Horizontal" Spacing="8" Margin="8,10,0,0"
+                                    VerticalAlignment="Center" Visibility="{x:Bind SectionVisibility, Mode=OneWay}">
+                            <FontIcon Glyph="{x:Bind ChevronGlyph, Mode=OneWay}" FontSize="10"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind SectionText, Mode=OneWay}" FontWeight="SemiBold" FontSize="14" />
+                        </StackPanel>
+
+                        <!-- Name cell: chevron (groups), the program's icon or a monogram, the name. -->
+                        <Grid Grid.Column="0" Margin="{x:Bind NameIndent, Mode=OneWay}" ColumnSpacing="6"
+                              Visibility="{x:Bind ItemVisibility, Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Width="22" Height="22" Padding="0" MinWidth="0" MinHeight="0"
+                                    Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                                    Visibility="{x:Bind ChevronVisibility, Mode=OneWay}" Click="Chevron_Click"
+                                    AutomationProperties.Name="Expand or collapse">
+                                <FontIcon Glyph="{x:Bind ChevronGlyph, Mode=OneWay}" FontSize="10"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Button>
+                            <Image Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center"
+                                   Source="{x:Bind Icon, Mode=OneWay}" Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
+                            <Border Grid.Column="1" Width="16" Height="16" CornerRadius="4" VerticalAlignment="Center"
+                                    Background="{x:Bind MonogramBrush, Mode=OneWay}" Visibility="{x:Bind MonogramVisibility, Mode=OneWay}">
+                                <TextBlock Text="{x:Bind MonogramText, Mode=OneWay}" FontSize="10" FontWeight="SemiBold"
+                                           Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                <Run Text="{x:Bind Name, Mode=OneWay}" /><Run Text="{x:Bind CountText, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </TextBlock>
+                        </Grid>
                         <!-- Every value ends 8 px left of its column's right edge (the CPU and
                              Memory pills: 1 px margin + 7 px inside), matching ColHeader's padding. -->
-                        <TextBlock Grid.Column="1" Text="{x:Bind Pid, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                        <TextBlock Visibility="{x:Bind ItemVisibility, Mode=OneWay}" Grid.Column="1" Text="{x:Bind Pid, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
                                    Margin="0,0,8,0" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <Border Grid.Column="2" Background="{x:Bind CpuHeat, Mode=OneWay}" CornerRadius="4" Margin="1,2">
+                        <Border Visibility="{x:Bind ItemVisibility, Mode=OneWay}" Grid.Column="2" Background="{x:Bind CpuHeat, Mode=OneWay}" CornerRadius="4" Margin="1,2">
                             <TextBlock Text="{x:Bind CpuText, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
                                        Margin="0,0,7,0" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
                                        FontWeight="{x:Bind CpuWeight, Mode=OneWay}" />
                         </Border>
-                        <Border Grid.Column="3" Background="{x:Bind MemHeat, Mode=OneWay}" CornerRadius="4" Margin="1,2">
+                        <Border Visibility="{x:Bind ItemVisibility, Mode=OneWay}" Grid.Column="3" Background="{x:Bind MemHeat, Mode=OneWay}" CornerRadius="4" Margin="1,2">
                             <TextBlock Text="{x:Bind WorkingSet, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
                                        Margin="0,0,7,0" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
                                        FontWeight="{x:Bind MemWeight, Mode=OneWay}" />
                         </Border>
-                        <TextBlock Grid.Column="4" Text="{x:Bind Io, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                        <TextBlock Visibility="{x:Bind ItemVisibility, Mode=OneWay}" Grid.Column="4" Text="{x:Bind Io, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
                                    Margin="0,0,8,0" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="5" Text="{x:Bind Threads, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                        <TextBlock Visibility="{x:Bind ItemVisibility, Mode=OneWay}" Grid.Column="5" Text="{x:Bind Threads, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
                                    Margin="0,0,8,0" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>

@@ -240,6 +240,20 @@ internal static class DemoData
     private static readonly HashSet<string> ThirdParty =
         ["chrome.exe", "Code.exe", "Spotify.exe", "steam.exe", "steamwebhelper.exe", "obs64.exe", "Teams.exe", "nvcontainer.exe"];
 
+    // Demo processes that stand for programs with a window open, for the Processes page's Apps section.
+    private static readonly HashSet<string> WindowedNames = new(StringComparer.OrdinalIgnoreCase)
+        { "chrome.exe", "Code.exe", "Spotify.exe", "steam.exe", "obs64.exe", "Teams.exe" };
+
+    /// <summary>The demo PIDs that "own a window": the first process of each windowed name.</summary>
+    public static HashSet<int> WindowedPids(ProcessSnapshot snap)
+    {
+        var pids = new HashSet<int>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in snap.Processes)
+            if (WindowedNames.Contains(p.Name) && seen.Add(p.Name)) pids.Add(p.Pid);
+        return pids;
+    }
+
     public static ProcessSnapshot Processes(long tick)
     {
         var list = new List<ProcessInfo>(Base.Length);
