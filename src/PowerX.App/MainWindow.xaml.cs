@@ -271,20 +271,6 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// Make every {ThemeResource} under the window resolve again, after App.ApplyAccent changed
-    /// the accent colours they derive from. WinUI re-resolves theme references only when an
-    /// element's actual theme changes, so the root flips to the opposite theme and straight back
-    /// to the one the user chose: the same mechanism the theme setting uses, and nothing is drawn
-    /// in between.
-    /// </summary>
-    public void RefreshThemeResources()
-    {
-        if (Content is not FrameworkElement root) return;
-        root.RequestedTheme = root.ActualTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
-        ApplyTheme();
-    }
-
     public void ApplyBackdrop()
     {
         // Mica needs Windows 11, and neither material works without the compositor effects (a

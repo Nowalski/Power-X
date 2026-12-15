@@ -17,65 +17,11 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        ApplyAccent();
+        // Before the window exists, so the first frame already has the chosen accent.
+        Services.AccentTheme.Apply();
         Window = new MainWindow();
         Window.Activate();
     }
-
-    private static readonly string[] AccentKeys =
-    [
-        "SystemAccentColor",
-        "SystemAccentColorLight1", "SystemAccentColorLight2", "SystemAccentColorLight3",
-        "SystemAccentColorDark1", "SystemAccentColorDark2", "SystemAccentColorDark3",
-    ];
-
-    /// <summary>
-    /// Override the accent colour and its six tints in the app's resources, so a custom accent
-    /// flows through every brush derived from them. "System" removes the overrides, which hands
-    /// those keys back to Windows' own accent. At launch this runs before any brush resolves
-    /// them; when the setting changes later, <see cref="MainWindow.RefreshThemeResources"/> makes
-    /// the window resolve them again.
-    /// </summary>
-    internal static void ApplyAccent()
-    {
-        try
-        {
-            var res = Current.Resources;
-            var hex = Services.AppSettings.Current.Accent;
-            if (string.IsNullOrWhiteSpace(hex) || hex.Equals("System", StringComparison.OrdinalIgnoreCase)
-                || !TryParseHex(hex, out var baseColor))
-            {
-                foreach (var key in AccentKeys)
-                    if (res.ContainsKey(key)) res.Remove(key);
-                return;
-            }
-
-            res["SystemAccentColor"] = baseColor;
-            res["SystemAccentColorLight1"] = Mix(baseColor, 255, 0.20);
-            res["SystemAccentColorLight2"] = Mix(baseColor, 255, 0.40);
-            res["SystemAccentColorLight3"] = Mix(baseColor, 255, 0.60);
-            res["SystemAccentColorDark1"] = Mix(baseColor, 0, 0.20);
-            res["SystemAccentColorDark2"] = Mix(baseColor, 0, 0.40);
-            res["SystemAccentColorDark3"] = Mix(baseColor, 0, 0.60);
-        }
-        catch (Exception ex) { Log("ApplyAccent", ex); }
-    }
-
-    private static bool TryParseHex(string hex, out Windows.UI.Color color)
-    {
-        color = default;
-        hex = hex.TrimStart('#');
-        if (hex.Length != 6 || !uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var v))
-            return false;
-        color = Windows.UI.Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v);
-        return true;
-    }
-
-    private static Windows.UI.Color Mix(Windows.UI.Color c, byte toward, double amount) => Windows.UI.Color.FromArgb(
-        255,
-        (byte)(c.R + (toward - c.R) * amount),
-        (byte)(c.G + (toward - c.G) * amount),
-        (byte)(c.B + (toward - c.B) * amount));
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {

@@ -159,10 +159,8 @@ public sealed partial class SettingsPage : Page
         if (sender is not Button { Tag: string hex }) return;
         AppSettings.Current.Accent = hex;
         AppSettings.Current.Save();
-        // Live, like the theme: new colours into the app's resources, then the window resolves
-        // its theme references again so every accent brush picks them up.
-        App.ApplyAccent();
-        App.Window?.RefreshThemeResources();
+        // Live: recolours the accent brushes every control already uses (see AccentTheme).
+        AccentTheme.Apply();
         BuildAccentSwatches(hex);
     }
 
