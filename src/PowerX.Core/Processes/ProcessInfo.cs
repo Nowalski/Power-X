@@ -41,6 +41,8 @@ public enum SignatureStatus
     TrustedPublisher,
     MicrosoftSigned,
     VerificationUnavailable,
+    /// <summary>Signed, but the signature does not verify (tampered file, untrusted or bad certificate).</summary>
+    Invalid,
 }
 
 /// <summary>Full result of one enumeration pass.</summary>

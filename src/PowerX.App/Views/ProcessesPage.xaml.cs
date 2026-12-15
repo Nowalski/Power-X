@@ -1127,19 +1127,22 @@ public sealed partial class ProcessesPage : Page
 
     private async Task ShowDetails(ProcTarget row)
     {
-        var inspector = new Controls.ProcessInspector(row.Pid, row.Name);
+        // A group opens on its main process with a picker for the others.
+        var inspector = new Controls.ProcessInspector(row.Pid, row.Name, row.StartedAt, row.Members);
         var dialog = new ContentDialog
         {
             Content = inspector,
             CloseButtonText = "Close",
             XamlRoot = XamlRoot,
         };
-        // A ContentDialog clamps its content to ContentDialogMaxWidth, which is 548 by default.
-        // The inspector used to declare a fixed 700 width, so every value column was laid out at
-        // 700 and then clipped at the dialog edge, cutting long text ("About", the image path)
-        // mid-word with no scrollbar to reveal it. The inspector now stretches instead of forcing
-        // a width, and the dialog is allowed to be wide enough to be worth reading.
-        dialog.Resources["ContentDialogMaxWidth"] = 760.0;
+        // A ContentDialog clamps its content to ContentDialogMaxWidth (548 by default) and
+        // ContentDialogMaxHeight. The inspector sizes itself to the window within these and
+        // scrolls its cards inside, so raise both enough for it to be worth reading.
+        dialog.Resources["ContentDialogMaxWidth"] = 840.0;
+        dialog.Resources["ContentDialogMaxHeight"] = 1000.0;
+        // The dialog opens in a popup, outside the window content that carries PowerX's own theme
+        // setting: follow the page so a Light choice on a dark Windows is not shown a dark dialog.
+        if ((XamlRoot?.Content ?? App.Window?.Content) is FrameworkElement themed) dialog.RequestedTheme = themed.ActualTheme;
         try { await Services.Dialogs.ShowAsync(dialog); }
         finally { inspector.Dispose(); }
     }

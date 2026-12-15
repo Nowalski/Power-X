@@ -24,23 +24,7 @@ public static class ProcessDetailsProvider
     public static ProcessDetails Resolve(int pid)
     {
         string? path = QueryImagePath(pid);
-        string? desc = null, company = null, version = null;
-
-        if (path is not null && File.Exists(path))
-        {
-            try
-            {
-                var fi = FileVersionInfo.GetVersionInfo(path);
-                desc = Clean(fi.FileDescription);
-                company = Clean(fi.CompanyName);
-                version = Clean(fi.ProductVersion) ?? Clean(fi.FileVersion);
-            }
-            catch (Exception)
-            {
-                // unreadable version resource — leave nulls
-            }
-        }
-
+        var (desc, company, version) = DescribeFile(path);
         var (elevated, integrity) = QueryToken(pid);
 
         return new ProcessDetails
@@ -53,6 +37,22 @@ public static class ProcessDetailsProvider
             IsElevated = elevated,
             IntegrityLevel = integrity,
         };
+    }
+
+    /// <summary>The version resource of an executable: description, company and version, each
+    /// null when the file has none or cannot be read. Reads the file, so keep it off the UI thread.</summary>
+    public static (string? Description, string? Company, string? Version) DescribeFile(string? path)
+    {
+        if (path is null || !File.Exists(path)) return (null, null, null);
+        try
+        {
+            var fi = FileVersionInfo.GetVersionInfo(path);
+            return (Clean(fi.FileDescription), Clean(fi.CompanyName), Clean(fi.ProductVersion) ?? Clean(fi.FileVersion));
+        }
+        catch (Exception)
+        {
+            return (null, null, null);   // unreadable version resource
+        }
     }
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
