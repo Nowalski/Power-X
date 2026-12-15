@@ -34,14 +34,24 @@ public sealed class BucketedRing
     public void Add(double value, long at)
     {
         if (double.IsNaN(value) || double.IsInfinity(value)) return;
-        if (_bucketStart == long.MinValue) _bucketStart = at - at % _bucketTicks;
+        if (_bucketStart == long.MinValue) _bucketStart = BucketStart(at);
         if (at >= _bucketStart + _bucketTicks)
         {
             Flush();
-            _bucketStart = at - at % _bucketTicks;
+            _bucketStart = BucketStart(at);
         }
         _sum += value;
         _n++;
+    }
+
+    // The start of the bucket holding at, rounding down. "at - at % bucket" rounds toward zero,
+    // so for a negative tick (the demo seed reaches an hour back from Environment.TickCount64,
+    // which is below zero for the first hour after boot) the bucket started after its own first
+    // sample and the next bucket's samples were averaged into it.
+    private long BucketStart(long at)
+    {
+        long r = at % _bucketTicks;
+        return r < 0 ? at - r - _bucketTicks : at - r;
     }
 
     private void Flush()
