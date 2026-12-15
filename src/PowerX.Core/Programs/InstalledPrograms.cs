@@ -131,18 +131,29 @@ public static class InstalledPrograms
         }
 
         // Unquoted: the path itself can contain spaces (e.g. C:\Program Files\App\unins.exe /S).
-        // Split at the first executable-extension boundary, not the first space.
+        // Split at the first executable-extension boundary, not the first space. "First" is
+        // across every extension: checking one extension at a time (and the end of the string
+        // before anything else) took "cmd.exe /c start C:\Tools\app.exe" as one file name,
+        // because it ends in ".exe", and "C:\run.bat --app x.exe --y" as "C:\run.bat --app x.exe".
+        // The Startup page then flagged such working Run entries as broken and offered to delete them.
+        int best = -1;
         foreach (var ext in ExeExtensions)
         {
-            if (command.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
-                return (command, "");
-            int i = command.IndexOf(ext + " ", StringComparison.OrdinalIgnoreCase);
-            if (i >= 0)
+            for (int from = 0; from < command.Length;)
             {
+                int i = command.IndexOf(ext, from, StringComparison.OrdinalIgnoreCase);
+                if (i < 0) break;
                 int cut = i + ext.Length;
-                return (command[..cut], command[cut..].Trim());
+                if (cut == command.Length || command[cut] == ' ')
+                {
+                    if (best < 0 || cut < best) best = cut;
+                    break;
+                }
+                from = i + 1;
             }
         }
+        if (best > 0)
+            return (command[..best], command[best..].Trim());
 
         // No recognisable extension — fall back to the first space.
         int space = command.IndexOf(' ');
