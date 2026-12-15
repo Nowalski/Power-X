@@ -13,10 +13,10 @@ internal static class StatusCommand
         var t = new Table().Border(TableBorder.Rounded).HideHeaders();
         t.AddColumn("k");
         t.AddColumn("v");
-        t.AddRow("Windows", $"{info.WindowsEdition}  ({info.DisplayVersion}, build {info.BuildString})");
-        t.AddRow("Architecture", info.Architecture);
-        t.AddRow("Machine", info.MachineName + (info.IsElevated ? "  [yellow](elevated)[/]" : ""));
-        t.AddRow("CPU", $"{info.CpuName}  · {info.LogicalProcessors} logical");
+        t.AddRow("Windows", Markup.Escape($"{info.WindowsEdition}  ({info.DisplayVersion}, build {info.BuildString})"));
+        t.AddRow("Architecture", Markup.Escape(info.Architecture));
+        t.AddRow("Machine", Markup.Escape(info.MachineName) + (info.IsElevated ? "  [yellow](elevated)[/]" : ""));
+        t.AddRow("CPU", Markup.Escape($"{info.CpuName}  · {info.LogicalProcessors} logical"));
         t.AddRow("Memory", Format.Bytes(info.TotalPhysicalMemory));
         if (info.InstallDate is { } d) t.AddRow("Installed", d.LocalDateTime.ToString("yyyy-MM-dd"));
         AnsiConsole.Write(new Panel(t).Header("[teal]System[/]").Border(BoxBorder.None));
@@ -24,7 +24,7 @@ internal static class StatusCommand
         var ci = CpuInfo.Query();
         var cput = new Table().Border(TableBorder.Rounded).HideHeaders();
         cput.AddColumn("k"); cput.AddColumn("v");
-        cput.AddRow("Processor", $"{ci.Name}");
+        cput.AddRow("Processor", Markup.Escape(ci.Name));
         cput.AddRow("Topology", $"{ci.Packages} socket · {ci.PhysicalCores} cores · {ci.LogicalProcessors} threads" +
             (ci.IsHybrid ? $" ({ci.PerformanceCores}P + {ci.EfficiencyCores}E)" : "") +
             (ci.HyperThreading ? " · SMT on" : ""));
@@ -39,11 +39,11 @@ internal static class StatusCommand
             var mt = new Table().Border(TableBorder.Rounded);
             mt.AddColumn("Slot"); mt.AddColumn("Size"); mt.AddColumn("Type"); mt.AddColumn("Speed"); mt.AddColumn("Part");
             foreach (var dimm in mh.Modules)
-                mt.AddRow(dimm.Slot, Format.Bytes(dimm.CapacityBytes), dimm.Type,
+                mt.AddRow(Markup.Escape(dimm.Slot), Format.Bytes(dimm.CapacityBytes), Markup.Escape(dimm.Type),
                     $"{(dimm.ConfiguredSpeedMtps > 0 ? dimm.ConfiguredSpeedMtps : dimm.SpeedMtps)} MT/s",
                     Markup.Escape($"{dimm.Manufacturer} {dimm.PartNumber}".Trim()));
             AnsiConsole.Write(new Panel(mt).Header(
-                $"[teal]Memory[/]  {mh.DominantType} · {mh.EffectiveSpeedMtps} MT/s · {mh.SlotsUsed}/{mh.SlotsTotal} slots").Border(BoxBorder.None));
+                $"[teal]Memory[/]  {Markup.Escape(mh.DominantType)} · {mh.EffectiveSpeedMtps} MT/s · {mh.SlotsUsed}/{mh.SlotsTotal} slots").Border(BoxBorder.None));
         }
 
         var cpu = new CpuMetricsProvider();
@@ -68,7 +68,7 @@ internal static class StatusCommand
         }
         else
         {
-            live.AddRow("CPU", "[grey]unavailable[/]", c.Detail ?? "");
+            live.AddRow("CPU", "[grey]unavailable[/]", Markup.Escape(c.Detail ?? ""));
         }
 
         if (m.HasValue)
@@ -83,7 +83,7 @@ internal static class StatusCommand
         }
         else
         {
-            live.AddRow("Memory", "[grey]unavailable[/]", m.Detail ?? "");
+            live.AddRow("Memory", "[grey]unavailable[/]", Markup.Escape(m.Detail ?? ""));
         }
 
         using var gpu = new GpuMetricsProvider();
@@ -94,11 +94,11 @@ internal static class StatusCommand
         {
             var gm = g.Value!;
             live.AddRow("GPU", Format.Heat(gm.UtilizationPercent),
-                $"{string.Join(" · ", gm.Engines.Take(3).Select(e => $"{e.Engine} {e.Percent:0}%"))} · VRAM {Format.Bytes(gm.DedicatedMemoryUsed)}");
+                Markup.Escape($"{string.Join(" · ", gm.Engines.Take(3).Select(e => $"{e.Engine} {e.Percent:0}%"))} · VRAM {Format.Bytes(gm.DedicatedMemoryUsed)}"));
         }
         else
         {
-            live.AddRow("GPU", "[grey]unavailable[/]", g.Detail ?? "");
+            live.AddRow("GPU", "[grey]unavailable[/]", Markup.Escape(g.Detail ?? ""));
         }
 
         var net = new NetworkMetricsProvider();
@@ -108,8 +108,8 @@ internal static class StatusCommand
         if (n.HasValue)
         {
             foreach (var iface in n.Value!.Interfaces.Where(i => i.IsUp).Take(3))
-                live.AddRow($"Net: {iface.Name}", "",
-                    $"↓ {Format.Rate(iface.ReceiveBytesPerSec)}  ↑ {Format.Rate(iface.SendBytesPerSec)}  · {iface.Type} {(iface.LinkSpeedBps > 0 ? $"{iface.LinkSpeedBps / 1_000_000} Mbps" : "")}");
+                live.AddRow(Markup.Escape($"Net: {iface.Name}"), "",
+                    Markup.Escape($"↓ {Format.Rate(iface.ReceiveBytesPerSec)}  ↑ {Format.Rate(iface.SendBytesPerSec)}  · {iface.Type} {(iface.LinkSpeedBps > 0 ? $"{iface.LinkSpeedBps / 1_000_000} Mbps" : "")}"));
         }
 
         AnsiConsole.Write(new Panel(live).Header("[teal]Live[/]").Border(BoxBorder.None));

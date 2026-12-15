@@ -19,7 +19,7 @@ internal static class CleanCommand
         table.AddColumn(new TableColumn("Size").RightAligned());
         table.AddColumn("Recommended");
         foreach (var t in targets)
-            table.AddRow(t.Name, t.FileCount.ToString("N0"), Format.Bytes((ulong)t.SizeBytes),
+            table.AddRow(Markup.Escape(t.Name), t.FileCount.ToString("N0"), Format.Bytes((ulong)t.SizeBytes),
                 t.RecommendedDefault ? "[green]✓[/]" : "");
         AnsiConsole.Write(table);
         AnsiConsole.MarkupLineInterpolated($"[grey]Total reclaimable:[/] {Format.Bytes((ulong)targets.Sum(t => t.SizeBytes))}");
