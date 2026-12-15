@@ -204,9 +204,20 @@ public sealed partial class SettingsPage : Page
     {
         CheckUpdatesButton.IsEnabled = false;
         UpdateCheckStatus.Text = "Checking…";
-        if (App.Window is not null) await App.Window.CheckForUpdatesAsync(silent: false);
-        UpdateCheckStatus.Text = UpdateStatusText(AppSettings.Current);
-        CheckUpdatesButton.IsEnabled = true;
+        try
+        {
+            if (App.Window is not null) await App.Window.CheckForUpdatesAsync(silent: false);
+        }
+        catch (Exception ex)
+        {
+            // Without this the button stayed off and the line said "Checking…" for good.
+            App.Log("Settings.CheckUpdates", ex);
+        }
+        finally
+        {
+            UpdateCheckStatus.Text = UpdateStatusText(AppSettings.Current);
+            CheckUpdatesButton.IsEnabled = true;
+        }
     }
 
     private async void Report_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
