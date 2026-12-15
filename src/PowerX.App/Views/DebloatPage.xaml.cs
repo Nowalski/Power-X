@@ -64,8 +64,7 @@ public sealed partial class DebloatPage : Page
         _apps = installed.Select(a => new AppVm { App = a }).ToList();
         foreach (var vm in _apps) vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AppVm.Selected)) UpdateSelection(); };
 
-        int removable = _apps.Count(a => a.CanRemove);
-        Summary.Text = $"{_apps.Count} app{Fmt.S(_apps.Count)} installed · {removable} removable · {_apps.Count(a => a.App.Catalog is not null)} in the curated catalog";
+        UpdateSummary();
 
         var cats = new List<string> { "All categories" };
         cats.AddRange(_apps.Select(a => a.Category).Distinct().OrderBy(c => c));
@@ -80,6 +79,14 @@ public sealed partial class DebloatPage : Page
         RefreshButton.IsEnabled = true;
         _loaded = true;
         Render();
+    }
+
+    /// <summary>The counts line. Also after a removal: it used to keep the numbers from the
+    /// scan, so it went on counting apps that were already gone until Refresh.</summary>
+    private void UpdateSummary()
+    {
+        int removable = _apps.Count(a => a.CanRemove);
+        Summary.Text = $"{_apps.Count} app{Fmt.S(_apps.Count)} installed · {removable} removable · {_apps.Count(a => a.App.Catalog is not null)} in the curated catalog";
     }
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)
@@ -187,6 +194,7 @@ public sealed partial class DebloatPage : Page
             if (result.Success)
             {
                 _apps.Remove(vm);
+                UpdateSummary();
                 Render();
             }
             else
@@ -230,6 +238,7 @@ public sealed partial class DebloatPage : Page
                 }
                 finally { vm.Removing = false; }
             }
+            UpdateSummary();
             Render();
         }
         finally { SetBusy(false); }
