@@ -3,22 +3,27 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using PowerX.App.Services;
 using PowerX.Core.Processes;
+using PowerX.Core.Telemetry;
+using Windows.System;
+using Windows.UI;
 
 namespace PowerX.App.Views;
 
 public sealed partial class ProcessesPage : Page
 {
-    // The list is a row of fixed slots, one per visible position (see ProcessRow). Each refresh
-    // sorts the snapshot and writes process i into slot i. Items are only added or removed at the
-    // end, and only when the number of processes shown changes, so the ListView never moves,
-    // re-creates or animates a row: the rows stay put and the values in them change. It used to
-    // keep one item per PID, re-sort it with Move/Insert every third tick and cut the list at 300
-    // rows, so rows slid about, vanished at the cut-off and the order lagged and then jumped.
+    // The list is a row of fixed slots, one per visible line (see ProcessRow). Each refresh
+    // works out the lines (section titles, groups, processes), sorts them and writes line i into
+    // slot i. Items are only added or removed at the end, and only when the number of lines
+    // changes, so the ListView never moves, re-creates or animates a row: the rows stay put and
+    // the values in them change. It used to keep one item per PID, re-sort it with Move/Insert
+    // every third tick and cut the list at 300 rows, so rows slid about, vanished at the cut-off
+    // and the order lagged and then jumped.
     private readonly ObservableCollection<ProcessRow> _rows = [];
-    private readonly List<ProcessInfo> _shown = [];
+    private readonly List<Line> _lines = [];
     private ProcessSnapshot? _shownSnap;   // the snapshot on screen; a sort while frozen re-sorts it
     private IDisposable? _subscription;
     private string _filter = "";
@@ -27,12 +32,53 @@ public sealed partial class ProcessesPage : Page
     private bool _loaded;
     private ulong _totalRam;
 
-    // Selection belongs to a process, not to a slot: the PID is remembered when the user picks a
-    // row, and each refresh highlights whichever slot now holds it (ProcessRow.SelectionOpacity).
-    // It is not the ListView's own selection: moving that from slot to slot while the list has
-    // keyboard focus (it does once a row has been clicked) also moves focus to the new slot and
-    // scrolls it into view, so the list chased the selected process up and down as it re-ranked.
-    private int _selectedPid;
+    // Grouped view (Task Manager's): sections, and same-name processes folded into one line.
+    private bool _grouped = AppSettings.Current.ProcessGrouping;
+    private readonly HashSet<string> _expanded = [];
+    private readonly HashSet<string> _groupKeys = [];
+
+    // Selection belongs to a line's key ("p:PID" or "g:…"), not to a slot: it is remembered when
+    // the user picks a row, and each refresh highlights whichever slot now holds it. It is not the
+    // ListView's own selection: moving that from slot to slot while the list has keyboard focus
+    // also moves focus to the new slot and scrolls it into view, so the list chased the selected
+    // process up and down as it re-ranked.
+    private string _selectedKey = "";
+    private readonly Dictionary<string, Line> _lineByKey = [];
+
+    // Held order. While the pointer is over the list (and for a moment after it leaves) each
+    // refresh keeps the lines in the order they were in, and only the values change; a process
+    // that starts meanwhile goes to the end of its section. So the line you are pointing at is
+    // still the one under the cursor when you click it, and a click never lands on a process that
+    // has just jumped into its place. A sort, a filter or the group switch re-sorts at once.
+    private readonly Dictionary<string, int> _ranks = [];
+    private bool _pointerOverList;
+    private DateTime _holdUntil;
+    private static readonly TimeSpan HoldAfterLeave = TimeSpan.FromSeconds(1.2);
+
+    // A minute of disk history for the Disk tile (the hub keeps none: it is the sum of the
+    // per-process I/O rates the list already has).
+    private readonly MetricRing _diskRing = new(60);
+    private const int SparkSamples = 60;
+
+    /// <summary>One line of the list as worked out for this refresh, before it is written into a slot.</summary>
+    private sealed class Line
+    {
+        public required ProcessRowKind Kind { get; init; }
+        public required string Key { get; init; }
+        public string Display { get; init; } = "";
+        public string Name { get; init; } = "";
+        public int Pid { get; init; }
+        public double Cpu { get; init; }
+        public ulong Mem { get; init; }
+        public double Io { get; init; }
+        public int Threads { get; init; }
+        public ProcessInfo? Process { get; init; }
+        public ProcessGroup? Group { get; init; }
+        public string? Path { get; init; }
+        public string? ParentKey { get; init; }
+        public string SectionTitle { get; init; } = "";
+        public int SectionIndex { get; init; }
+    }
 
     public ProcessesPage()
     {
@@ -40,34 +86,79 @@ public sealed partial class ProcessesPage : Page
         PageLayout.CapListPage(this);
         List.ItemsSource = _rows;
         _totalRam = TelemetryHub.Instance.LastMemory?.Value?.TotalPhysical ?? 0;
+        GroupButton.IsChecked = _grouped;
+        CpuSpark.Accent = Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5);
+        MemSpark.Accent = Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0);
+        DiskSpark.Accent = Color.FromArgb(0xFF, 0xE0, 0x9B, 0x3A);
+        GpuSpark.Accent = Color.FromArgb(0xFF, 0x3F, 0xB9, 0x50);
+        NetSpark.Accent = Color.FromArgb(0xFF, 0x33, 0xB0, 0xA6);
         _loaded = true;
+        InitHeaders();
         UpdateHeaderGlyphs();
         InitColumns();
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e) => _subscription = TelemetryHub.Instance.Subscribe(OnTick);
-    protected override void OnNavigatedFrom(NavigationEventArgs e) => _subscription?.Dispose();
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        ProcessVisuals.Instance.Changed += Visuals_Changed;
+        _subscription = TelemetryHub.Instance.Subscribe(OnTick);
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        ProcessVisuals.Instance.Changed -= Visuals_Changed;
+        _subscription?.Dispose();
+    }
+
+    /// <summary>Icons and friendly names arrive in the background: draw them into the rows on
+    /// screen, in the order already shown.</summary>
+    private void Visuals_Changed(object? sender, EventArgs e)
+    {
+        if (_shownSnap is { } snap && !_menuOpen) Render(snap, resort: false);
+    }
 
     // ---------------------------------------------------------------- refresh
 
     private bool _menuOpen;
 
-    /// <summary>The process a right-click menu was opened on, copied when it opened. The slot
-    /// under the cursor shows another process after the next refresh, and the menu's actions
-    /// (and the confirmation dialogs they await) must still act on the one the user clicked.</summary>
+    /// <summary>The line a right-click menu was opened on, copied when it opened. The slot under
+    /// the cursor may show another line after the next refresh, and the menu's actions (and the
+    /// confirmation dialogs they await) must still act on the one the user clicked.</summary>
     private ProcTarget? _menuTarget;
 
-    /// <param name="StartedAt">When the process started, read as the menu opened: with the PID it
-    /// names one process, so an ID Windows has since handed to another program is not acted on
-    /// (see <see cref="ProcessActions.EndTask(int, long?)"/>).</param>
-    private sealed record ProcTarget(int Pid, string Name, long? StartedAt = null);
+    /// <param name="StartedAt">When the process started, read as the target was taken: with the
+    /// PID it names one process, so an ID Windows has since handed to another program is not acted
+    /// on (see <see cref="ProcessActions.EndTask(int, long?)"/>).</param>
+    /// <param name="Members">For a group, every process in it (PID and start time); null for one process.</param>
+    private sealed record ProcTarget(int Pid, string Name, string Display, long? StartedAt = null,
+        IReadOnlyList<(int Pid, long? StartedAt)>? Members = null)
+    {
+        public bool IsGroup => Members is { Count: > 1 };
+    }
+
+    private ProcTarget? TargetFor(string key)
+    {
+        if (!_lineByKey.TryGetValue(key, out var line) || line.Kind == ProcessRowKind.Section) return null;
+        if (line.Group is { Members.Count: > 1 } g)
+            return new ProcTarget(g.Main.Pid, g.Name, line.Display, ProcessActions.StartTimeOf(g.Main.Pid),
+                g.Members.Select(m => (m.Pid, ProcessActions.StartTimeOf(m.Pid))).ToList());
+        return line.Pid > 0 ? new ProcTarget(line.Pid, line.Name, line.Display, ProcessActions.StartTimeOf(line.Pid)) : null;
+    }
 
     private void Menu_Opening(object sender, object e)
     {
         _menuOpen = true;
-        _menuTarget = sender is FlyoutBase { Target: FrameworkElement { DataContext: ProcessRow r } } && r.Pid > 0
-            ? new ProcTarget(r.Pid, r.Name, ProcessActions.StartTimeOf(r.Pid))
-            : null;
+        var row = sender is FlyoutBase { Target: FrameworkElement { DataContext: ProcessRow r } } ? r : null;
+        _menuTarget = row is null ? null : TargetFor(row.Key);
+        if (_menuTarget is not null) SelectKey(row!.Key);
+        // A group's menu has no per-process items: priority or suspend on "Chrome (14)" would
+        // only reach one of them.
+        if (sender is MenuFlyout menu)
+        {
+            bool single = _menuTarget is { IsGroup: false };
+            foreach (var item in menu.Items)
+                if (item.Tag is "single") item.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     private void Menu_Closed(object sender, object e)
@@ -76,104 +167,402 @@ public sealed partial class ProcessesPage : Page
         if (FreezeButton.IsChecked != true) OnTick(null, EventArgs.Empty); // catch up (unless frozen on purpose)
     }
 
+    private bool HoldOrder => _pointerOverList || DateTime.UtcNow < _holdUntil;
+
     private void OnTick(object? sender, EventArgs e)
     {
         if (!_loaded) return;
+        if (TelemetryHub.Instance.LastProcesses is not { } snap) return;
+        if (sender is not null) UpdateTiles(snap);       // the tiles stay live even while the list is frozen
         if (_menuOpen) return;                 // hold the list still while a right-click menu is open
         // Freeze stops the *automatic* refresh (sender = TelemetryHub); explicit actions
         // (filter, or the unfrozen sort path) pass sender = null and still go through.
         if (sender is not null && FreezeButton.IsChecked == true) return;
-        if (TelemetryHub.Instance.LastProcesses is not { } snap) return;
         if (_totalRam == 0) _totalRam = TelemetryHub.Instance.LastMemory?.Value?.TotalPhysical ?? 0;
 
-        Summary.Text = $"{snap.TotalProcesses} processes · {snap.TotalThreads} threads" +
-                       (FreezeButton.IsChecked == true ? " · frozen" : "");
-        Render(snap);
+        // An explicit refresh (sender null: a sort, the filter, the group switch) re-sorts now.
+        Render(snap, resort: sender is null);
     }
 
-    /// <summary>Filter and sort <paramref name="snap"/> and write it into the slots. When as many
-    /// processes are shown as before (no process started or exited, filter unchanged) this makes
-    /// no change to the collection at all, only to the values inside the rows.</summary>
-    private void Render(ProcessSnapshot snap)
+    private void UpdateSummary(ProcessSnapshot snap)
+    {
+        string state = FreezeButton.IsChecked == true ? " · frozen"
+            : HoldOrder ? " · order held while you point at the list" : "";
+        Summary.Text = $"{snap.TotalProcesses} processes · {snap.TotalThreads} threads{state}";
+    }
+
+    // ---------------------------------------------------------------- tiles and header totals
+
+    private void UpdateTiles(ProcessSnapshot snap)
+    {
+        var hub = TelemetryHub.Instance;
+        double disk = 0;
+        foreach (var p in snap.Processes) disk += p.IoBytesPerSec;
+        _diskRing.Seed(disk);
+        _diskRing.Add(disk);
+
+        double cpu = hub.LastCpu?.Value?.TotalUsagePercent ?? double.NaN;
+        double mem = hub.LastMemory?.Value?.UsedPercent ?? double.NaN;
+        double gpu = hub.LastGpu?.Value?.UtilizationPercent ?? double.NaN;
+        double net = hub.LastNetwork?.Value is { } n ? n.TotalReceiveBytesPerSec + n.TotalSendBytesPerSec : double.NaN;
+
+        CpuValue.Text = double.IsNaN(cpu) ? "—" : $"{cpu:0}%";
+        MemValue.Text = double.IsNaN(mem) ? "—" : $"{mem:0}%";
+        GpuValue.Text = double.IsNaN(gpu) ? "—" : $"{gpu:0}%";
+        DiskValue.Text = Fmt.Rate(disk);
+        NetValue.Text = double.IsNaN(net) ? "—" : Fmt.Rate(net);
+
+        CpuSpark.SetData(Tail(hub.CpuHistory.ToArray()), 100);
+        MemSpark.SetData(Tail(hub.MemHistory.ToArray()), 100);
+        GpuSpark.SetData(Tail(hub.GpuHistory.ToArray()), 100);
+        var diskData = _diskRing.ToArray();
+        DiskSpark.SetData(diskData, Math.Max(1024 * 1024, diskData.DefaultIfEmpty(0).Max() * 1.15));
+        var down = Tail(hub.NetDownHistory.ToArray());
+        var up = Tail(hub.NetUpHistory.ToArray());
+        var netData = new double[Math.Min(down.Length, up.Length)];
+        for (int i = 0; i < netData.Length; i++) netData[i] = down[down.Length - netData.Length + i] + up[up.Length - netData.Length + i];
+        NetSpark.SetData(netData, Math.Max(64 * 1024, netData.DefaultIfEmpty(0).Max() * 1.15));
+
+        // The column header totals, as in Task Manager: what the whole machine is using.
+        _totals["cpu"].Text = CpuValue.Text;
+        _totals["mem"].Text = MemValue.Text;
+        _totals["io"].Text = DiskValue.Text;
+        _totals["thr"].Text = snap.TotalThreads.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+        _totals["cpu"].Foreground = cpu >= 70 ? Design.LoadBrush(cpu) : _defaultTotalBrush;
+        _totals["mem"].Foreground = mem >= 70 ? Design.LoadBrush(mem) : _defaultTotalBrush;
+    }
+
+    private static double[] Tail(double[] data) =>
+        data.Length <= SparkSamples ? data : data[^SparkSamples..];
+
+    private readonly Dictionary<string, TextBlock> _totals = [];
+    private readonly Dictionary<string, TextBlock> _labels = [];
+    private Brush? _defaultTotalBrush;
+
+    /// <summary>Two-line headers: the total on top, the column's name and sort arrow under it.</summary>
+    private void InitHeaders()
+    {
+        _defaultTotalBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        foreach (var (key, btn) in HeaderButtons())
+        {
+            bool name = key == "name";
+            var total = new TextBlock
+            {
+                FontSize = 15,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                HorizontalAlignment = name ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+                Text = "",
+                Foreground = _defaultTotalBrush,
+            };
+            var label = new TextBlock
+            {
+                FontSize = 12,
+                HorizontalAlignment = name ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            };
+            _totals[key] = total;
+            _labels[key] = label;
+            btn.Content = new StackPanel { Children = { total, label } };
+        }
+    }
+
+    private IEnumerable<(string Key, Button Button)> HeaderButtons() =>
+    [
+        ("name", HName), ("pid", HPid), ("cpu", HCpu), ("mem", HMem), ("io", HIo), ("thr", HThr),
+    ];
+
+    // ---------------------------------------------------------------- building the lines
+
+    /// <summary>
+    /// Filter and sort <paramref name="snap"/> into lines and write them into the slots. When the
+    /// number of lines is unchanged this makes no change to the collection at all, only to the
+    /// values inside the rows. With <paramref name="resort"/> false and the order held, lines keep
+    /// the order they had (see <see cref="HoldOrder"/>).
+    /// </summary>
+    private void Render(ProcessSnapshot snap, bool resort)
     {
         _shownSnap = snap;
-        _shown.Clear();
+        UpdateSummary(snap);
+        var visuals = ProcessVisuals.Instance;
+        visuals.Prune(snap.Processes);
+        bool hold = !resort && HoldOrder;
+
         string filter = _filter;
         bool digits = filter.Length > 0 && filter.All(char.IsAsciiDigit);
-        bool selectedAlive = false;
+        var shown = new List<ProcessInfo>(snap.Processes.Count);
+        var paths = new Dictionary<int, string?>(snap.Processes.Count);
+        var aliveKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var p in snap.Processes)
         {
             if (p.Pid <= 0) continue;
-            if (p.Pid == _selectedPid) selectedAlive = true;
-            // Digits also match a PID by its start, so "12" finds 1204 as you type it. A name
-            // that happens to contain the digits ("obs64.exe") still matches as before.
+            aliveKeys.Add($"p:{p.Pid}");
+            string? path = visuals.PathOf(p);
+            paths[p.Pid] = path;
+            // Digits also match a PID by its start, so "12" finds 1204 as you type it. The name
+            // matches by the executable or by the friendly name shown in the grouped view.
             if (filter.Length > 0 &&
                 !p.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) &&
+                !(_grouped && visuals.DisplayName(p.Name, path).Contains(filter, StringComparison.OrdinalIgnoreCase)) &&
                 !(digits && p.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture).StartsWith(filter, StringComparison.Ordinal)))
                 continue;
-            _shown.Add(p);
+            shown.Add(p);
         }
-        _shown.Sort(SortOrder());
+
+        _lines.Clear();
+        var order = SortOrder(hold);
+        if (!_grouped)
+        {
+            var flat = shown.Select(p => ProcessLine(p, paths[p.Pid], p.Name, null)).ToList();
+            flat.Sort(order);
+            _lines.AddRange(flat);
+        }
+        else
+        {
+            BuildGrouped(shown, paths, order, digits, aliveKeys);
+        }
 
         // A process that has exited is forgotten, so its PID being reused later selects nothing.
         // One that is only hidden by the filter stays selected for when the filter is cleared.
-        if (!selectedAlive) _selectedPid = 0;
+        if (_selectedKey.Length > 0 && !aliveKeys.Contains(_selectedKey)) _selectedKey = "";
 
-        while (_rows.Count > _shown.Count) _rows.RemoveAt(_rows.Count - 1);
-        for (int i = 0; i < _shown.Count; i++)
+        _lineByKey.Clear();
+        _ranks.Clear();
+        for (int i = 0; i < _lines.Count; i++)
+        {
+            _lineByKey[_lines[i].Key] = _lines[i];
+            _ranks[_lines[i].Key] = i;
+        }
+
+        while (_rows.Count > _lines.Count) _rows.RemoveAt(_rows.Count - 1);
+        for (int i = 0; i < _lines.Count; i++)
         {
             if (i == _rows.Count) _rows.Add(new ProcessRow());
-            _rows[i].Update(_shown[i], _totalRam);
-            _rows[i].SelectionOpacity = _shown[i].Pid == _selectedPid ? 1 : 0;
+            var line = _lines[i];
+            var row = _rows[i];
+            switch (line.Kind)
+            {
+                case ProcessRowKind.Section:
+                    row.ShowSection(line.SectionIndex, line.SectionTitle);
+                    break;
+                case ProcessRowKind.Group:
+                    row.ShowGroup(line.Group!, line.Display, visuals.IconOf(line.Path), _totalRam, _expanded.Contains(line.Key));
+                    break;
+                default:
+                    row.ShowProcess(line.Process!, line.Display, visuals.IconOf(line.Path), _totalRam,
+                        child: line.Kind == ProcessRowKind.Child, grouped: _grouped);
+                    break;
+            }
+            row.SelectionOpacity = line.Key == _selectedKey ? 1 : 0;
+            if (List.ContainerFromIndex(i) is ListViewItem c) c.IsHitTestVisible = line.Kind != ProcessRowKind.Section;
+        }
+        UpdateCommandBar();
+    }
+
+    private void BuildGrouped(List<ProcessInfo> shown, Dictionary<int, string?> paths,
+        Comparison<Line> order, bool digits, HashSet<string> aliveKeys)
+    {
+        var visuals = ProcessVisuals.Instance;
+        IReadOnlySet<int> windowed = DemoData.Active
+            ? shown.Where(p => ProcessVisuals.DemoAppNames.Contains(p.Name)).Select(p => p.Pid).ToHashSet()
+            : WindowOwners.Pids();
+        var groups = ProcessGrouping.Build(shown, windowed, pid => paths.GetValueOrDefault(pid));
+
+        _groupKeys.Clear();
+        string[] titles = ["Apps", "Background processes", "Windows processes"];
+        foreach (var cat in new[] { ProcessCategory.App, ProcessCategory.Background, ProcessCategory.Windows })
+        {
+            var inSection = groups.Where(g => g.Category == cat).ToList();
+            if (inSection.Count == 0) continue;
+            _lines.Add(new Line
+            {
+                Kind = ProcessRowKind.Section,
+                Key = $"s:{(int)cat}",
+                SectionIndex = (int)cat,
+                SectionTitle = $"{titles[(int)cat]} ({inSection.Count})",
+            });
+
+            var tops = new List<Line>(inSection.Count);
+            foreach (var g in inSection)
+            {
+                var main = g.Main;
+                string? path = paths.GetValueOrDefault(main.Pid);
+                string display = visuals.DisplayName(g.Name, path);
+                if (g.Members.Count == 1)
+                {
+                    tops.Add(ProcessLine(main, path, display, null));
+                    continue;
+                }
+                string key = $"g:{g.Key}";
+                _groupKeys.Add(key);
+                aliveKeys.Add(key);
+                tops.Add(new Line
+                {
+                    Kind = ProcessRowKind.Group, Key = key, Display = display, Name = g.Name, Pid = main.Pid,
+                    Cpu = g.CpuPercent, Mem = g.WorkingSetBytes, Io = g.IoBytesPerSec, Threads = g.ThreadCount,
+                    Group = g, Path = path,
+                });
+            }
+            tops.Sort(order);
+
+            foreach (var top in tops)
+            {
+                _lines.Add(top);
+                // A PID typed into the filter opens the groups that hold a match, so it is seen.
+                if (top.Group is not { } g || !(_expanded.Contains(top.Key) || digits)) continue;
+                var children = g.Members.Select(m => ProcessLine(m, paths.GetValueOrDefault(m.Pid), m.Name, top.Key)).ToList();
+                children.Sort(order);
+                _lines.AddRange(children);
+            }
         }
     }
 
-    // ---------------------------------------------------------------- selection
-
-    private void SelectRow(ProcessRow? row)
+    private static Line ProcessLine(ProcessInfo p, string? path, string display, string? parentKey) => new()
     {
-        _selectedPid = row?.Pid ?? 0;
-        foreach (var r in _rows) r.SelectionOpacity = r.Pid == _selectedPid && _selectedPid != 0 ? 1 : 0;
+        Kind = parentKey is null ? ProcessRowKind.Process : ProcessRowKind.Child,
+        Key = $"p:{p.Pid}",
+        Display = display,
+        Name = p.Name,
+        Pid = p.Pid,
+        Cpu = p.CpuPercent,
+        Mem = p.WorkingSetBytes,
+        Io = p.IoBytesPerSec,
+        Threads = p.ThreadCount,
+        Process = p,
+        Path = path,
+        ParentKey = parentKey,
+    };
+
+    /// <summary>
+    /// The order for the current sort column. Always a total order (the key breaks ties): List.Sort
+    /// is not stable, and lines that compare equal would otherwise swap places between refreshes
+    /// for no visible reason. CPU sorts on the value shown (one decimal, and anything under 0.05%
+    /// shows as idle), so the hundreds of idle processes keep a steady order by memory instead of
+    /// shuffling on noise in the third decimal. With <paramref name="hold"/>, lines that were on
+    /// screen keep their previous order and new ones follow them.
+    /// </summary>
+    private Comparison<Line> SortOrder(bool hold)
+    {
+        int dir = _sortDesc ? -1 : 1;
+        Comparison<Line> by = _sortKey switch
+        {
+            "name" => (a, b) => Then(dir * string.Compare(a.Display, b.Display, StringComparison.OrdinalIgnoreCase), a, b),
+            "pid" => (a, b) => Then(dir * a.Pid.CompareTo(b.Pid), a, b),
+            "mem" => (a, b) => Then(dir * a.Mem.CompareTo(b.Mem), a, b),
+            "io" => (a, b) => Then(dir * a.Io.CompareTo(b.Io), a, b),
+            "thr" => (a, b) => Then(dir * a.Threads.CompareTo(b.Threads), a, b),
+            _ => (a, b) =>
+            {
+                int c = dir * ShownCpu(a.Cpu).CompareTo(ShownCpu(b.Cpu));
+                if (c == 0) c = b.Mem.CompareTo(a.Mem);   // then by memory, largest first
+                return Then(c, a, b);
+            },
+        };
+        if (!hold || _ranks.Count == 0) return by;
+        var ranks = new Dictionary<string, int>(_ranks);
+        return (a, b) =>
+        {
+            int ra = ranks.TryGetValue(a.Key, out var x) ? x : int.MaxValue;
+            int rb = ranks.TryGetValue(b.Key, out var y) ? y : int.MaxValue;
+            return ra != rb ? ra.CompareTo(rb) : by(a, b);
+        };
+
+        static int Then(int c, Line a, Line b) => c != 0 ? c : string.CompareOrdinal(a.Key, b.Key);
+        static double ShownCpu(double cpu) => cpu < 0.05 ? 0 : Math.Round(cpu, 1);
     }
 
-    private void List_ItemClick(object sender, ItemClickEventArgs e) => SelectRow(e.ClickedItem as ProcessRow);
+    // ---------------------------------------------------------------- selection and keys
+
+    private void SelectKey(string key)
+    {
+        _selectedKey = key;
+        for (int i = 0; i < _rows.Count; i++)
+            _rows[i].SelectionOpacity = key.Length > 0 && _rows[i].Key == key ? 1 : 0;
+        UpdateCommandBar();
+    }
+
+    private void UpdateCommandBar()
+    {
+        bool any = _selectedKey.Length > 0 && _lineByKey.TryGetValue(_selectedKey, out var l) && l.Kind != ProcessRowKind.Section;
+        EndButton.IsEnabled = any;
+        DetailsButton.IsEnabled = any;
+    }
+
+    private void List_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is ProcessRow { IsSection: false } r) SelectKey(r.Key);
+    }
 
     /// <summary>Arrow keys move keyboard focus from row to row; the row they land on is selected,
     /// as the ListView's own selection did. A click is handled by ItemClick.</summary>
     private void List_GotFocus(object sender, RoutedEventArgs e)
     {
         if (e.OriginalSource is ListViewItem { FocusState: FocusState.Keyboard } item &&
-            List.ItemFromContainer(item) is ProcessRow row)
-            SelectRow(row);
+            List.ItemFromContainer(item) is ProcessRow { IsSection: false } row)
+            SelectKey(row.Key);
     }
 
-    /// <summary>
-    /// The order for the current sort column. Always a total order (the PID breaks ties): List.Sort
-    /// is not stable, and processes that compare equal would otherwise swap places between
-    /// refreshes for no visible reason. CPU sorts on the value shown (one decimal, and anything
-    /// under 0.05% shows as idle), so the hundreds of idle processes keep a steady order by memory
-    /// instead of shuffling on noise in the third decimal.
-    /// </summary>
-    private Comparison<ProcessInfo> SortOrder()
+    /// <summary>Task Manager's keys: Right and Left open and close a group (Left on a process in
+    /// a group goes back to the group), Enter shows details, Delete ends the task.</summary>
+    private async void List_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        int dir = _sortDesc ? -1 : 1;
-        return _sortKey switch
+        if (!_lineByKey.TryGetValue(_selectedKey, out var line)) return;
+        switch (e.Key)
         {
-            "name" => (a, b) => Then(dir * string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase), a, b),
-            "pid" => (a, b) => dir * a.Pid.CompareTo(b.Pid),
-            "mem" => (a, b) => Then(dir * a.WorkingSetBytes.CompareTo(b.WorkingSetBytes), a, b),
-            "io" => (a, b) => Then(dir * a.IoBytesPerSec.CompareTo(b.IoBytesPerSec), a, b),
-            "thr" => (a, b) => Then(dir * a.ThreadCount.CompareTo(b.ThreadCount), a, b),
-            _ => (a, b) =>
-            {
-                int c = dir * ShownCpu(a).CompareTo(ShownCpu(b));
-                if (c == 0) c = b.WorkingSetBytes.CompareTo(a.WorkingSetBytes);   // then by memory, largest first
-                return Then(c, a, b);
-            },
-        };
+            case VirtualKey.Right when line.Kind == ProcessRowKind.Group && !_expanded.Contains(line.Key):
+                SetExpanded(line.Key, true); e.Handled = true; break;
+            case VirtualKey.Left when line.Kind == ProcessRowKind.Group && _expanded.Contains(line.Key):
+                SetExpanded(line.Key, false); e.Handled = true; break;
+            case VirtualKey.Left when line.ParentKey is { } parent:
+                SelectKey(parent); e.Handled = true; break;
+            case VirtualKey.Enter:
+                e.Handled = true;
+                if (TargetFor(line.Key) is { } t) await ShowDetails(t);
+                break;
+            case VirtualKey.Delete:
+                e.Handled = true;
+                if (TargetFor(line.Key) is { } d) await EndTarget(d);
+                break;
+        }
+    }
 
-        static int Then(int c, ProcessInfo a, ProcessInfo b) => c != 0 ? c : a.Pid.CompareTo(b.Pid);
-        static double ShownCpu(ProcessInfo p) => p.CpuPercent < 0.05 ? 0 : Math.Round(p.CpuPercent, 1);
+    private void List_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _pointerOverList = true;
+        if (_shownSnap is { } s && FreezeButton.IsChecked != true) UpdateSummary(s);
+    }
+
+    private void List_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _pointerOverList = false;
+        _holdUntil = DateTime.UtcNow + HoldAfterLeave;
+    }
+
+    private void Expand_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ProcessRow { IsGroup: true } r })
+        {
+            SelectKey(r.Key);
+            SetExpanded(r.Key, !_expanded.Contains(r.Key));
+        }
+    }
+
+    private void SetExpanded(string key, bool open)
+    {
+        if (open) _expanded.Add(key); else _expanded.Remove(key);
+        // Keeps the held order: the group's processes open under it and nothing else moves.
+        if (_shownSnap is { } snap) Render(snap, resort: false);
+    }
+
+    private void ExpandAll_Click(object sender, RoutedEventArgs e)
+    {
+        _expanded.UnionWith(_groupKeys);
+        if (_shownSnap is { } snap) Render(snap, resort: false);
+    }
+
+    private void CollapseAll_Click(object sender, RoutedEventArgs e)
+    {
+        _expanded.Clear();
+        if (_shownSnap is { } snap) Render(snap, resort: false);
     }
 
     // ---------------------------------------------------------------- toolbar / headers
@@ -184,13 +573,35 @@ public sealed partial class ProcessesPage : Page
         _filter = Filter.Text.Trim();
         // While frozen the filter works on the frozen snapshot, as sorting does, so the values
         // stay the ones that were frozen.
-        if (FreezeButton.IsChecked == true && _shownSnap is { } frozen) Render(frozen);
+        if (FreezeButton.IsChecked == true && _shownSnap is { } frozen) Render(frozen, resort: true);
         else OnTick(null, EventArgs.Empty);
     }
 
     private void Freeze_Click(object sender, RoutedEventArgs e)
     {
+        FreezeIcon.Glyph = FreezeButton.IsChecked == true ? "" : "";
         if (FreezeButton.IsChecked != true) OnTick(null, EventArgs.Empty);  // resume right away
+        else if (_shownSnap is { } s) UpdateSummary(s);
+    }
+
+    private void Group_Click(object sender, RoutedEventArgs e)
+    {
+        _grouped = GroupButton.IsChecked == true;
+        AppSettings.Current.ProcessGrouping = _grouped;
+        AppSettings.Current.Save();
+        _ranks.Clear();
+        if (FreezeButton.IsChecked == true && _shownSnap is { } frozen) Render(frozen, resort: true);
+        else OnTick(null, EventArgs.Empty);
+    }
+
+    private async void EndSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (TargetFor(_selectedKey) is { } t) await EndTarget(t);
+    }
+
+    private async void DetailsSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (TargetFor(_selectedKey) is { } t) await ShowDetails(t);
     }
 
     // ---------------------------------------------------------------- resizable columns
@@ -209,7 +620,7 @@ public sealed partial class ProcessesPage : Page
     // boundary maths below works on _applied too.
 
     private const double GripTolerance = 8;
-    private const double NameMinWidth = 120;   // the Name column's MinWidth in the XAML
+    private const double NameMinWidth = 190;   // the Name column's MinWidth in the XAML
 
     // Each boundary: left column (null = the flexible Name column) and right column. Dragging
     // right grows Left and shrinks Right by the same amount.
@@ -294,6 +705,8 @@ public sealed partial class ProcessesPage : Page
     private void List_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.ItemContainer?.ContentTemplateRoot is Grid g) ApplyColumns(g);
+        // A section title is not a row you can select, open a menu on or hover-highlight.
+        if (args.ItemContainer is { } c && args.Item is ProcessRow r) c.IsHitTestVisible = !r.IsSection;
     }
 
     private double Applied(string key) => _applied[Array.IndexOf(ProcessColumns.Keys, key)];
@@ -410,42 +823,70 @@ public sealed partial class ProcessesPage : Page
         // Sorting is an explicit action — it works even while the list is frozen. When frozen we
         // re-sort the snapshot already on screen (keeping its frozen values); otherwise a normal
         // refresh re-sorts against live data.
-        if (FreezeButton.IsChecked == true) { if (_shownSnap is { } frozen) Render(frozen); }
+        if (FreezeButton.IsChecked == true) { if (_shownSnap is { } frozen) Render(frozen, resort: true); }
         else OnTick(null, EventArgs.Empty);
     }
 
     private void UpdateHeaderGlyphs()
     {
-        (string key, Button btn, string label)[] cols =
+        (string key, string label)[] cols =
         [
-            ("name", HName, "Name"), ("pid", HPid, "PID"), ("cpu", HCpu, "CPU"),
-            ("mem", HMem, "Memory"), ("io", HIo, "Disk I/O"), ("thr", HThr, "Threads"),
+            ("name", "Name"), ("pid", "PID"), ("cpu", "CPU"), ("mem", "Memory"), ("io", "Disk"), ("thr", "Threads"),
         ];
-        foreach (var (key, btn, label) in cols)
+        foreach (var (key, label) in cols)
         {
             string arrow = _sortDesc ? "▾" : "▴";
             // The arrow goes on the outer side of the label: after Name, but before the
             // right-aligned numeric labels, so their text still ends in line with the values.
-            btn.Content = key != _sortKey ? label : key == "name" ? $"{label} {arrow}" : $"{arrow} {label}";
+            _labels[key].Text = key != _sortKey ? label : key == "name" ? $"{label} {arrow}" : $"{arrow} {label}";
+            _labels[key].FontWeight = key == _sortKey ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
         }
     }
 
     // ---------------------------------------------------------------- context menu
     //
     // Every action reads _menuTarget, the PID and name copied when the menu opened, never the
-    // row's DataContext: that slot shows another process after the next refresh, which can come
+    // row's DataContext: that slot shows another line after the next refresh, which can come
     // between the click and the end of a confirmation dialog.
 
     private async void End_Click(object sender, RoutedEventArgs e)
     {
-        if (_menuTarget is not { } row || await DemoBlocked()) return;
-        // A critical process takes Windows down with it, so that warning is shown whatever the
-        // "Confirm before ending or changing processes" setting says.
+        if (_menuTarget is { } t) await EndTarget(t);
+    }
+
+    /// <summary>End one process, or every process in a group (as Task Manager's End task on an app).</summary>
+    private async Task EndTarget(ProcTarget row)
+    {
+        if (await DemoBlocked()) return;
+        if (row.Members is { Count: > 1 } members)
+        {
+            // A critical process takes Windows down with it, so that warning is shown whatever the
+            // "Confirm before ending or changing processes" setting says.
+            bool critical = members.Any(m => ProcessActions.IsCritical(m.Pid));
+            bool go = critical
+                ? await ConfirmCritical($"{row.Display} includes a critical Windows process",
+                    $"Ending all {members.Count} {row.Name} processes makes Windows stop or restart immediately. "
+                    + "Unsaved work in every open program is lost.", "End all")
+                : await Confirm($"End {row.Display}?",
+                    $"All {members.Count} {row.Name} processes are ended. Unsaved work in this program will be lost.", "End task");
+            if (!go) return;
+            ActionResult? failed = null;
+            int failures = 0;
+            foreach (var (pid, started) in members)
+            {
+                var r = ProcessActions.EndTask(pid, started);
+                if (!r.Success) { failures++; failed ??= r; }
+            }
+            if (failed is { } f)
+                Report(new ActionResult(false, $"{failures} of {members.Count} processes could not be ended. {f.Message}"), "End task");
+            return;
+        }
+
         bool ok = ProcessActions.IsCritical(row.Pid)
             ? await ConfirmCritical($"{row.Name} is a critical Windows process",
                 $"Ending {row.Name} makes Windows stop or restart immediately. "
                 + "Unsaved work in every open program is lost.", "End task")
-            : await Confirm($"End {row.Name}?", "Unsaved work in this program will be lost.", "End task");
+            : await Confirm($"End {row.Display}?", "Unsaved work in this program will be lost.", "End task");
         if (!ok) return;
         Report(ProcessActions.EndTask(row.Pid, row.StartedAt), "End task");
     }
@@ -507,7 +948,7 @@ public sealed partial class ProcessesPage : Page
     }
 
     private void CopyPid_Click(object sender, RoutedEventArgs e)
-    { if (_menuTarget is { } r) Copy(r.Pid.ToString()); }
+    { if (_menuTarget is { } r) Copy(r.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
 
     private void Search_Click(object sender, RoutedEventArgs e)
     { if (_menuTarget is { } r) Report(ProcessActions.SearchOnline(r.Name), "Search the web"); }
@@ -515,12 +956,13 @@ public sealed partial class ProcessesPage : Page
     private async void Props_Click(object sender, RoutedEventArgs e)
     { if (_menuTarget is { } r) await ShowDetails(r); }
 
-    private async void List_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+    private async void List_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        // The row that was double-clicked (its first click selected it). Copy the PID and name
-        // now: the slot shows something else after the next refresh.
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is ProcessRow { Pid: > 0 } r)
-            await ShowDetails(new ProcTarget(r.Pid, r.Name));
+        // The line that was double-clicked (its first click selected it). Copy what it shows now:
+        // the slot shows something else after the next refresh. A group opens or closes instead.
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is not ProcessRow { IsSection: false } r) return;
+        if (r.IsGroup) { SetExpanded(r.Key, !_expanded.Contains(r.Key)); return; }
+        if (TargetFor(r.Key) is { } t) await ShowDetails(t);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -542,7 +984,7 @@ public sealed partial class ProcessesPage : Page
             new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap }, primary, destructive: true, XamlRoot);
     }
 
-    private async void Report(PowerX.Core.Processes.ActionResult result, string what)
+    private async void Report(ActionResult result, string what)
     {
         if (result.Success) return;
         // Queued behind any dialog already open, and never thrown out of this fire-and-forget helper.

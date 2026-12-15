@@ -18,6 +18,9 @@ public sealed class AppSettings
     public int SamplingMs { get; set; } = 2000;
     public int ReorderSeconds { get; set; } = 3;
     public string ProcessColumnWidths { get; set; } = "";
+    /// <summary>Processes page: sort into Apps / Background / Windows and fold same-name
+    /// processes into groups (Task Manager's view). Off shows one flat list of executables.</summary>
+    public bool ProcessGrouping { get; set; } = true;
     public bool ConfirmProcessActions { get; set; } = true;
     public bool BackgroundThrottle { get; set; } = true;
     public bool AutoCheckUpdates { get; set; } = true;

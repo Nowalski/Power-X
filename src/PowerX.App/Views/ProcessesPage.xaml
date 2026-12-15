@@ -6,24 +6,51 @@
     xmlns:local="using:PowerX.App.Views">
 
     <Page.Resources>
-        <!-- Right-aligned (numeric) headers. The 8 px right padding matches the 8 px every value
-             cell keeps from its column's right edge, so a header's text ends exactly where the
-             numbers under it end. The Name header uses NameColHeader, whose 12 px left padding
-             matches the Name cell's margin. -->
+        <!-- Column headers are two lines, as in Task Manager: the machine-wide total on top and
+             the column's name under it. Right-aligned (numeric) headers keep 8 px of right padding,
+             the same 8 px every value cell keeps from its column's right edge, so a header's text
+             ends exactly where the numbers under it end. The Name header uses NameColHeader. -->
         <Style x:Key="ColHeader" TargetType="Button" BasedOn="{StaticResource TextBlockButtonStyle}">
             <Setter Property="Padding" Value="4,4,8,4" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Right" />
+            <Setter Property="VerticalContentAlignment" Value="Bottom" />
             <Setter Property="FontSize" Value="12" />
         </Style>
         <Style x:Key="NameColHeader" TargetType="Button" BasedOn="{StaticResource ColHeader}">
             <Setter Property="Padding" Value="12,4,6,4" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
         </Style>
+
+        <!-- A tile in the strip above the table: name, live value and a short history. -->
+        <Style x:Key="StatTile" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,8,10,8" />
+        </Style>
+        <Style x:Key="StatLabel" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="StatValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
+        <!-- Command bar buttons: icon and label, flat until hovered, as in Task Manager. -->
+        <Style x:Key="BarButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Padding" Value="10,5" />
+        </Style>
     </Page.Resources>
 
     <Grid RowSpacing="12">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -42,20 +69,140 @@
             <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" />
         </StackPanel>
 
-        <Grid Grid.Row="1" ColumnSpacing="10">
+        <!-- Live totals with a minute of history each. -->
+        <Grid Grid.Row="1" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Style="{StaticResource StatTile}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" MinWidth="52">
+                        <TextBlock Text="CPU" Style="{StaticResource StatLabel}" />
+                        <TextBlock x:Name="CpuValue" Text="—" Style="{StaticResource StatValue}" />
+                    </StackPanel>
+                    <ctl:AreaChart x:Name="CpuSpark" Grid.Column="1" Height="34" MinWidth="30" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource StatTile}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" MinWidth="52">
+                        <TextBlock Text="Memory" Style="{StaticResource StatLabel}" />
+                        <TextBlock x:Name="MemValue" Text="—" Style="{StaticResource StatValue}" />
+                    </StackPanel>
+                    <ctl:AreaChart x:Name="MemSpark" Grid.Column="1" Height="34" MinWidth="30" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource StatTile}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" MinWidth="52">
+                        <TextBlock Text="Disk" Style="{StaticResource StatLabel}" />
+                        <TextBlock x:Name="DiskValue" Text="—" Style="{StaticResource StatValue}" />
+                    </StackPanel>
+                    <ctl:AreaChart x:Name="DiskSpark" Grid.Column="1" Height="34" MinWidth="30" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+            <Border Grid.Column="3" Style="{StaticResource StatTile}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" MinWidth="52">
+                        <TextBlock Text="GPU" Style="{StaticResource StatLabel}" />
+                        <TextBlock x:Name="GpuValue" Text="—" Style="{StaticResource StatValue}" />
+                    </StackPanel>
+                    <ctl:AreaChart x:Name="GpuSpark" Grid.Column="1" Height="34" MinWidth="30" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+            <Border Grid.Column="4" Style="{StaticResource StatTile}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" MinWidth="52">
+                        <TextBlock Text="Network" Style="{StaticResource StatLabel}" />
+                        <TextBlock x:Name="NetValue" Text="—" Style="{StaticResource StatValue}" />
+                    </StackPanel>
+                    <ctl:AreaChart x:Name="NetSpark" Grid.Column="1" Height="34" MinWidth="30" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Command bar: filter, actions on the selected line, view options. -->
+        <Grid Grid.Row="2" ColumnSpacing="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Filter by name or PID…" TextChanged="Filter_TextChanged" />
-            <Button Grid.Column="1" Content="Reset columns" FontSize="12" Click="ResetColumns_Click" />
-            <ToggleButton x:Name="FreezeButton" Grid.Column="2" MinWidth="96" Click="Freeze_Click">
+            <TextBox x:Name="Filter" Grid.Column="0" Margin="0,0,6,0" PlaceholderText="Filter by name or PID…" TextChanged="Filter_TextChanged" />
+            <Button x:Name="EndButton" Grid.Column="1" Style="{StaticResource BarButton}" IsEnabled="False" Click="EndSelected_Click" AutomationProperties.Name="End task"
+                    ToolTipService.ToolTip="End the selected process (Delete)">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE916;" FontSize="12" />
+                    <FontIcon Glyph="&#xE711;" FontSize="13" />
+                    <TextBlock Text="End task" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="DetailsButton" Grid.Column="2" Style="{StaticResource BarButton}" IsEnabled="False" Click="DetailsSelected_Click" AutomationProperties.Name="Details"
+                    ToolTipService.ToolTip="Details of the selected process (Enter)">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE946;" FontSize="13" />
+                    <TextBlock Text="Details" />
+                </StackPanel>
+            </Button>
+            <AppBarSeparator Grid.Column="3" Padding="2,0" />
+            <ToggleButton x:Name="GroupButton" Grid.Column="4" Click="Group_Click" AutomationProperties.Name="Group"
+                          ToolTipService.ToolTip="Sort into Apps, Background and Windows processes and fold same-name processes together">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE8FD;" FontSize="13" />
+                    <TextBlock Text="Group" />
+                </StackPanel>
+            </ToggleButton>
+            <ToggleButton x:Name="FreezeButton" Grid.Column="5" Click="Freeze_Click" AutomationProperties.Name="Freeze"
+                          ToolTipService.ToolTip="Stop updating the list (values and order) until you press it again">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon x:Name="FreezeIcon" Glyph="&#xE769;" FontSize="13" />
                     <TextBlock Text="Freeze" />
                 </StackPanel>
             </ToggleButton>
+            <Button Grid.Column="6" Style="{StaticResource BarButton}" Padding="8,5" ToolTipService.ToolTip="More options" AutomationProperties.Name="More options">
+                <FontIcon Glyph="&#xE712;" FontSize="14" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutItem Text="Expand all groups" Click="ExpandAll_Click">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70D;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="Collapse all groups" Click="CollapseAll_Click">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70E;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Reset column widths" Click="ResetColumns_Click">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
         </Grid>
 
         <!-- Header row. HeaderGrid has the same geometry as a list row: it starts at the row's
@@ -63,11 +210,11 @@
              (the list's scrollbar overlays rows rather than taking width from them). So every
              column boundary here is the same x as in the rows below.
              Column boundaries are draggable: see the pointer handlers wired in code-behind. -->
-        <Border x:Name="HeaderBorder" Grid.Row="2" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="6">
+        <Border x:Name="HeaderBorder" Grid.Row="3" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="6">
             <Grid>
-                <ctl:ResizeGrid x:Name="HeaderGrid" Margin="0,0,8,0">
+                <ctl:ResizeGrid x:Name="HeaderGrid" Margin="0,0,8,0" Height="46">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="120" />
+                        <ColumnDefinition Width="*" MinWidth="190" />
                         <ColumnDefinition Width="66" />
                         <ColumnDefinition Width="92" />
                         <ColumnDefinition Width="112" />
@@ -75,12 +222,12 @@
                         <ColumnDefinition Width="74" />
                     </Grid.ColumnDefinitions>
 
-                    <Button Grid.Column="0" Style="{StaticResource NameColHeader}" Tag="name" Click="Header_Click" x:Name="HName" Content="Name" />
-                    <Button Grid.Column="1" Style="{StaticResource ColHeader}" Tag="pid"  Click="Header_Click" x:Name="HPid"  Content="PID" />
-                    <Button Grid.Column="2" Style="{StaticResource ColHeader}" Tag="cpu"  Click="Header_Click" x:Name="HCpu"  Content="CPU" />
-                    <Button Grid.Column="3" Style="{StaticResource ColHeader}" Tag="mem"  Click="Header_Click" x:Name="HMem"  Content="Memory" />
-                    <Button Grid.Column="4" Style="{StaticResource ColHeader}" Tag="io"   Click="Header_Click" x:Name="HIo"   Content="Disk I/O" />
-                    <Button Grid.Column="5" Style="{StaticResource ColHeader}" Tag="thr"  Click="Header_Click" x:Name="HThr"  Content="Threads" />
+                    <Button Grid.Column="0" Style="{StaticResource NameColHeader}" Tag="name" Click="Header_Click" x:Name="HName" />
+                    <Button Grid.Column="1" Style="{StaticResource ColHeader}" Tag="pid"  Click="Header_Click" x:Name="HPid" />
+                    <Button Grid.Column="2" Style="{StaticResource ColHeader}" Tag="cpu"  Click="Header_Click" x:Name="HCpu" />
+                    <Button Grid.Column="3" Style="{StaticResource ColHeader}" Tag="mem"  Click="Header_Click" x:Name="HMem" />
+                    <Button Grid.Column="4" Style="{StaticResource ColHeader}" Tag="io"   Click="Header_Click" x:Name="HIo" />
+                    <Button Grid.Column="5" Style="{StaticResource ColHeader}" Tag="thr"  Click="Header_Click" x:Name="HThr" />
                 </ctl:ResizeGrid>
 
                 <!-- thin guide shown while hovering / dragging a boundary -->
@@ -92,13 +239,17 @@
         <!-- No item transitions: rows are fixed slots whose values change (see ProcessRow), and
              the default add/remove/reposition animations made the list slide about whenever a
              process started or exited.
-             SelectionMode None: the selection is kept by PID in code-behind and drawn by the row
+             SelectionMode None: the selection is kept by key in code-behind and drawn by the row
              template, because the ListView's own selection, moved from slot to slot as the
-             selected process re-ranks, scrolled the list after it (see ProcessesPage). -->
-        <ListView Grid.Row="3" Grid.ColumnSpan="2" Padding="0,0,16,0" x:Name="List" SelectionMode="None"
+             selected process re-ranks, scrolled the list after it (see ProcessesPage).
+             While the pointer is over the list the order is held (values still update), so the
+             line under the cursor does not change between pointing at it and clicking it. -->
+        <ListView Grid.Row="4" Grid.ColumnSpan="2" Padding="0,0,16,0" x:Name="List" SelectionMode="None"
                   IsItemClickEnabled="True" ItemClick="List_ItemClick" GotFocus="List_GotFocus"
                   ShowsScrollingPlaceholders="False"
                   ContainerContentChanging="List_ContainerContentChanging"
+                  PointerEntered="List_PointerEntered" PointerExited="List_PointerExited"
+                  KeyDown="List_KeyDown"
                   IsDoubleTapEnabled="True" DoubleTapped="List_DoubleTapped">
             <ListView.ItemContainerTransitions>
                 <TransitionCollection />
@@ -112,16 +263,24 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:ProcessRow">
-                    <Grid Height="30" Padding="0,0,8,0">
+                    <Grid Height="32" Padding="0,0,8,0" ToolTipService.ToolTip="{x:Bind Tip, Mode=OneWay}">
                         <Grid.ContextFlyout>
                             <MenuFlyout Opening="Menu_Opening" Closed="Menu_Closed">
-                                <MenuFlyoutItem Text="End task" Icon="Cancel" Click="End_Click" />
-                                <MenuFlyoutItem Text="End process tree" Click="EndTree_Click" />
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Suspend" Click="Suspend_Click" />
-                                <MenuFlyoutItem Text="Resume" Click="Resume_Click" />
-                                <MenuFlyoutItem Text="Efficiency mode" Click="Eco_Click" />
-                                <MenuFlyoutSubItem Text="Priority">
+                                <MenuFlyoutItem Text="End task" Click="End_Click">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE711;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="End process tree" Tag="single" Click="EndTree_Click" />
+                                <MenuFlyoutSeparator Tag="single" />
+                                <MenuFlyoutItem Text="Suspend" Tag="single" Click="Suspend_Click">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE769;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Resume" Tag="single" Click="Resume_Click">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE768;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Efficiency mode" Tag="single" Click="Eco_Click">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEC0A;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSubItem Text="Priority" Tag="single">
                                     <MenuFlyoutItem Text="Realtime" Tag="Realtime" Click="Priority_Click" />
                                     <MenuFlyoutItem Text="High" Tag="High" Click="Priority_Click" />
                                     <MenuFlyoutItem Text="Above normal" Tag="AboveNormal" Click="Priority_Click" />
@@ -130,16 +289,24 @@
                                     <MenuFlyoutItem Text="Low" Tag="Idle" Click="Priority_Click" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Open file location" Click="OpenLocation_Click" />
-                                <MenuFlyoutItem Text="Copy executable path" Click="CopyPath_Click" />
-                                <MenuFlyoutItem Text="Copy PID" Click="CopyPid_Click" />
-                                <MenuFlyoutItem Text="Search the web" Click="Search_Click" />
+                                <MenuFlyoutItem Text="Open file location" Click="OpenLocation_Click">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE838;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Copy executable path" Click="CopyPath_Click">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Copy PID" Tag="single" Click="CopyPid_Click" />
+                                <MenuFlyoutItem Text="Search the web" Click="Search_Click">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE721;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                                 <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Details…" Click="Props_Click" />
+                                <MenuFlyoutItem Text="Details…" Click="Props_Click">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE946;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                             </MenuFlyout>
                         </Grid.ContextFlyout>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" MinWidth="120" />
+                            <ColumnDefinition Width="*" MinWidth="190" />
                             <ColumnDefinition Width="66" />
                             <ColumnDefinition Width="92" />
                             <ColumnDefinition Width="112" />
@@ -147,38 +314,83 @@
                             <ColumnDefinition Width="74" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- the selected process: the same fill the ListView uses for a selected row -->
+                        <!-- the selected line: the same fill the ListView uses for a selected row,
+                             with an accent pill at the left edge -->
                         <Rectangle Grid.ColumnSpan="6" Margin="0,0,-8,0" RadiusX="4" RadiusY="4" IsHitTestVisible="False"
                                    Fill="{ThemeResource SubtleFillColorSecondaryBrush}"
                                    Opacity="{x:Bind SelectionOpacity, Mode=OneWay}" />
 
-                        <!-- left accent bar: blue → amber → red for the CPU hogs -->
+                        <!-- left bar: blue → amber → red for the resource hogs; the accent while selected -->
                         <Rectangle Grid.ColumnSpan="6" Width="3" HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                                   Margin="0,2,0,2" RadiusX="1.5" RadiusY="1.5" IsHitTestVisible="False"
+                                   Margin="0,4,0,4" RadiusX="1.5" RadiusY="1.5" IsHitTestVisible="False"
                                    Fill="{x:Bind CpuBar, Mode=OneWay}" />
+                        <Rectangle Grid.ColumnSpan="6" Width="3" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                                   Margin="0,8,0,8" RadiusX="1.5" RadiusY="1.5" IsHitTestVisible="False"
+                                   Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                   Opacity="{x:Bind SelectionOpacity, Mode=OneWay}" />
 
-                        <TextBlock Grid.Column="0" Text="{x:Bind Name, Mode=OneWay}" VerticalAlignment="Center"
-                                   Margin="12,0,0,0" TextTrimming="CharacterEllipsis" />
-                        <!-- Every value ends 8 px left of its column's right edge (the CPU and
-                             Memory pills: 1 px margin + 7 px inside), matching ColHeader's padding. -->
-                        <TextBlock Grid.Column="1" Text="{x:Bind Pid, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                        <!-- section title: Apps (6), Background processes (31), Windows processes (52) -->
+                        <TextBlock Grid.ColumnSpan="6" Visibility="{x:Bind SectionVisibility, Mode=OneWay}"
+                                   Text="{x:Bind SectionTitle, Mode=OneWay}" VerticalAlignment="Bottom" Margin="10,0,0,5"
+                                   FontSize="14" FontWeight="SemiBold" />
+
+                        <!-- name: chevron (groups), icon or letter tile, friendly name, count -->
+                        <Grid Grid.Column="0" Margin="{x:Bind NameMargin, Mode=OneWay}" ColumnSpacing="8"
+                              Visibility="{x:Bind CellsVisibility, Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Width="20" Height="24" Padding="0" Margin="0,0,-4,0"
+                                    Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                                    Visibility="{x:Bind ChevronVisibility, Mode=OneWay}" Click="Expand_Click"
+                                    AutomationProperties.Name="Expand or collapse group"
+                                    ToolTipService.ToolTip="Show or hide the processes in this group">
+                                <FontIcon Glyph="{x:Bind ChevronGlyph, Mode=OneWay}" FontSize="10"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Button>
+                            <Grid Grid.Column="1" Width="18" Height="18" VerticalAlignment="Center">
+                                <Image Source="{x:Bind Icon, Mode=OneWay}" Visibility="{x:Bind IconVisibility, Mode=OneWay}"
+                                       Width="18" Height="18" Stretch="Uniform" />
+                                <Border Visibility="{x:Bind MonogramVisibility, Mode=OneWay}" CornerRadius="4"
+                                        Background="{x:Bind MonogramBrush, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind Monogram, Mode=OneWay}" FontSize="10" FontWeight="SemiBold"
+                                               Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                            <!-- One TextBlock, so a long name is trimmed and the count stays next to it. -->
+                            <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+                                <Run Text="{x:Bind DisplayName, Mode=OneWay}" FontWeight="{x:Bind NameWeight, Mode=OneWay}" />
+                                <Run Text="{x:Bind CountText, Mode=OneWay}" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </TextBlock>
+                        </Grid>
+                        <!-- Every value ends 8 px left of its column's right edge (the pills: 1 px
+                             margin + 7 px inside), matching ColHeader's padding. -->
+                        <TextBlock Grid.Column="1" Text="{x:Bind PidText, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
                                    Margin="0,0,8,0" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
+                                   Visibility="{x:Bind CellsVisibility, Mode=OneWay}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <Border Grid.Column="2" Background="{x:Bind CpuHeat, Mode=OneWay}" CornerRadius="4" Margin="1,2">
+                        <Border Grid.Column="2" Background="{x:Bind CpuHeat, Mode=OneWay}" CornerRadius="4" Margin="1,3"
+                                Visibility="{x:Bind CellsVisibility, Mode=OneWay}">
                             <TextBlock Text="{x:Bind CpuText, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
                                        Margin="0,0,7,0" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
                                        FontWeight="{x:Bind CpuWeight, Mode=OneWay}" />
                         </Border>
-                        <Border Grid.Column="3" Background="{x:Bind MemHeat, Mode=OneWay}" CornerRadius="4" Margin="1,2">
+                        <Border Grid.Column="3" Background="{x:Bind MemHeat, Mode=OneWay}" CornerRadius="4" Margin="1,3"
+                                Visibility="{x:Bind CellsVisibility, Mode=OneWay}">
                             <TextBlock Text="{x:Bind WorkingSet, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
                                        Margin="0,0,7,0" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
                                        FontWeight="{x:Bind MemWeight, Mode=OneWay}" />
                         </Border>
-                        <TextBlock Grid.Column="4" Text="{x:Bind Io, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
-                                   Margin="0,0,8,0" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <Border Grid.Column="4" Background="{x:Bind IoHeat, Mode=OneWay}" CornerRadius="4" Margin="1,3"
+                                Visibility="{x:Bind CellsVisibility, Mode=OneWay}">
+                            <TextBlock Text="{x:Bind Io, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                       Margin="0,0,7,0" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12" />
+                        </Border>
                         <TextBlock Grid.Column="5" Text="{x:Bind Threads, Mode=OneWay}" VerticalAlignment="Center" HorizontalAlignment="Right"
                                    Margin="0,0,8,0" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
+                                   Visibility="{x:Bind CellsVisibility, Mode=OneWay}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
                 </DataTemplate>
