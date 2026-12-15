@@ -153,7 +153,7 @@ internal static class ProfileCommand
             if (result.Restart.Explorer) scopes.Add("Explorer restart");
             if (result.Restart.SignOut) scopes.Add("sign out");
             if (result.Restart.Reboot) scopes.Add("reboot");
-            if (result.Restart.Application) scopes.Add("PowerX restart");
+            if (result.Restart.Application) scopes.Add("restart of the affected app");
             AnsiConsole.MarkupLine($"[yellow]to take full effect:[/] {string.Join(", ", scopes)}");
         }
         return result.Failed > 0 ? 1 : 0;
