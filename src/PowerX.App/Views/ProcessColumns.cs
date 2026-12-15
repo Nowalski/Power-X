@@ -32,11 +32,25 @@ public sealed class ProcessColumns : INotifyPropertyChanged
     public ProcessColumns()
     {
         var saved = Parse(AppSettings.Current.ProcessColumnWidths);
-        _pid = new GridLength(saved.TryGetValue("Pid", out var p) ? p : 66);
-        _cpu = new GridLength(saved.TryGetValue("Cpu", out var c) ? c : 92);
-        _mem = new GridLength(saved.TryGetValue("Mem", out var m) ? m : 112);
-        _io = new GridLength(saved.TryGetValue("Io", out var i) ? i : 104);
-        _thr = new GridLength(saved.TryGetValue("Thr", out var t) ? t : 74);
+        _pid = Saved(saved, "Pid");
+        _cpu = Saved(saved, "Cpu");
+        _mem = Saved(saved, "Mem");
+        _io = Saved(saved, "Io");
+        _thr = Saved(saved, "Thr");
+    }
+
+    /// <summary>
+    /// A saved width, held to the column's current range like a drag is. Widths were used as
+    /// saved: one from a version whose minimums were lower kept that column's header cut short,
+    /// and a negative or NaN width in a hand-edited settings file threw from GridLength
+    /// and the Processes page could not open at all.
+    /// </summary>
+    private static GridLength Saved(Dictionary<string, double> saved, string key)
+    {
+        var s = Array.Find(Spec, x => x.Key == key);
+        return new GridLength(saved.TryGetValue(key, out var v) && double.IsFinite(v)
+            ? Math.Round(Math.Clamp(v, s.Min, s.Max))
+            : s.Default);
     }
 
     public GridLength Pid { get => _pid; set => Set(ref _pid, value, nameof(Pid)); }
