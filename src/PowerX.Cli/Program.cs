@@ -37,6 +37,7 @@ try
         "battery" => BatteryCommand.Run(rest),
         "temps" => TempsCommand.Run(rest),
         "storage" or "du" => StorageCommand.Run(rest),
+        "startup" or "autoruns" => StartupCommand.Run(rest),
         "drivers" => DriversCommand.Run(rest),
         "tasks" => TasksCommand.Run(rest),
         "firewall" => FirewallCommand.Run(rest),

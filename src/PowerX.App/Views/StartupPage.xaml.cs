@@ -108,15 +108,7 @@ public sealed partial class StartupPage : Page
         BootTrendLabel.Text = $"last {recent.Count} boots · {min / 1000.0:0.0} to {max / 1000.0:0.0} s";
     }
 
-    private BootItem? BootFor(StartupEntry e)
-    {
-        if (_bootItems.Count == 0) return null;
-        string? exe = e.ExecutablePath is { } p ? System.IO.Path.GetFileName(p) : null;
-        return _bootItems.FirstOrDefault(b =>
-            (exe is not null && b.Path is { } bp && string.Equals(System.IO.Path.GetFileName(bp), exe, StringComparison.OrdinalIgnoreCase)) ||
-            b.Name.Equals(e.Name, StringComparison.OrdinalIgnoreCase) ||
-            (e.Publisher is not null && b.Name.Equals(e.Publisher, StringComparison.OrdinalIgnoreCase)));
-    }
+    private BootItem? BootFor(StartupEntry e) => BootPerformance.MatchEntry(_bootItems, e);
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)
     {
