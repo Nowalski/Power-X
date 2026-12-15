@@ -45,7 +45,7 @@ public sealed class TelemetryHub
         {
             bool wake = value && !_visible;
             _visible = value;
-            if (wake && LastCpu is not null) Updated?.Invoke(this, EventArgs.Empty);
+            if (wake && LastCpu is not null) RaiseUpdated();
         }
     }
 
@@ -200,6 +200,9 @@ public sealed class TelemetryHub
 
     private int _tick;
 
+    /// <summary>Samples that threw (background loop only).</summary>
+    private int _sampleFailures;
+
     private async Task RunAsync(CancellationToken ct)
     {
         try
@@ -224,7 +227,15 @@ public sealed class TelemetryHub
                 if (active || backgroundElapsed >= backgroundInterval)
                 {
                     lastSampleTimestamp = Stopwatch.GetTimestamp();
-                    SampleOnce();
+                    // One failed sample (a provider throwing on a transient Windows error) used to
+                    // leave this loop for good, and every live chart and list in the app froze
+                    // until PowerX was restarted. Skip that sample and keep going; log only the
+                    // first few, so a fault that repeats every tick cannot fill the crash log.
+                    try { SampleOnce(); }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        if (++_sampleFailures <= 3) PowerX.App.App.Log("TelemetryHub.Sample", ex);
+                    }
                 }
 
                 TimeSpan delay = active
@@ -323,7 +334,22 @@ public sealed class TelemetryHub
             }
         }
 
-        if (_visible) Updated?.Invoke(this, EventArgs.Empty);
+        if (_visible) RaiseUpdated();
+    }
+
+    /// <summary>
+    /// Call every subscriber in turn, each on its own. A plain Invoke stopped at the first page
+    /// handler that threw, so the pages after it in the list (the Home page, an open process
+    /// inspector) missed that tick, and the exception came out of the dispatcher callback.
+    /// </summary>
+    private void RaiseUpdated()
+    {
+        if (Updated is not { } updated) return;
+        foreach (var d in updated.GetInvocationList())
+        {
+            try { ((EventHandler)d)(this, EventArgs.Empty); }
+            catch (Exception ex) { PowerX.App.App.Log("TelemetryHub.Updated", ex); }
+        }
     }
 
     private sealed class Unsub(TelemetryHub hub, EventHandler handler) : IDisposable
