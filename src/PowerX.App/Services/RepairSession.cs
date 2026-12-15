@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
 using System.Text;
 using Microsoft.UI.Dispatching;
 using PowerX.Core.Diagnostics;
@@ -19,7 +20,18 @@ namespace PowerX.App.Services;
 /// </summary>
 internal static class RepairSession
 {
+    /// <summary>The console keeps this much text (and drops the oldest lines past it), so it stays
+    /// fast however long a tool runs.</summary>
     private const int MaxConsoleChars = 60_000;
+
+    /// <summary>How a run is going, or how the last one ended: the console's status pill.</summary>
+    public enum State { Idle, Running, Succeeded, Warnings, RestartNeeded, Failed, Stopped }
+
+    /// <summary>How one job ended, kept for the life of the app so its row can show it.</summary>
+    public sealed record JobResult(CommandRunner.JobOutcome Outcome, DateTime FinishedAt);
+
+    /// <summary>One console line and how to colour it (classified once, when it arrives).</summary>
+    public sealed record ConsoleLine(string Text, ConsoleLineKind Kind);
 
     /// <summary>Raised when the run starts or ends, or its status line changes. A page that
     /// subscribes must unsubscribe when it is navigated away from, or this keeps it alive.</summary>
@@ -40,17 +52,50 @@ internal static class RepairSession
     /// <summary>"Running since...", or how the last run ended.</summary>
     public static string Status { get; private set; } = "Idle";
 
+    /// <summary>Running, or how the last run ended (Idle before the first).</summary>
+    public static State Current { get; private set; } = State.Idle;
+
+    /// <summary>When the running (or last) run started and ended, for the elapsed time.</summary>
+    public static DateTime? StartedAt { get; private set; }
+    public static DateTime? FinishedAt { get; private set; }
+
+    /// <summary>The job running now, inside a sequence like the recommended repair.</summary>
+    public static string? CurrentJobTitle { get; private set; }
+
+    /// <summary>The running tool's own percentage (DISM, SFC, chkdsk print one), or null while
+    /// it has not said, for an indeterminate bar.</summary>
+    public static double? Progress { get; private set; }
+
+    /// <summary>How each job (and the recommended sequence, by its title) last ended in this run
+    /// of PowerX.</summary>
+    public static IReadOnlyDictionary<string, JobResult> LastResults => Results;
+    private static readonly Dictionary<string, JobResult> Results = [];
+
+    /// <summary>The console's lines. Changed only on the UI thread; a page that shows it must
+    /// let go of it (ItemsSource = null) when it is navigated away from.</summary>
+    public static ObservableCollection<ConsoleLine> Lines { get; } = [];
+
     /// <summary>The last run ended needing a restart to finish.</summary>
     public static bool RestartRecommended { get; private set; }
 
-    public static string Output => ConsoleLog.ToString();
-    public static bool HasOutput => ConsoleLog.Length > 0;
+    /// <summary>The whole console as text, for Copy.</summary>
+    public static string Output
+    {
+        get
+        {
+            var sb = new StringBuilder(_chars + Lines.Count * 2);
+            foreach (var l in Lines) sb.AppendLine(l.Text);
+            return sb.ToString();
+        }
+    }
+
+    public static bool HasOutput => Lines.Count > 0;
 
     // Output arrives on the tools' reader threads. It is queued and moved into the console on a
     // timer, so a chatty tool (driverquery, DISM) cannot flood the dispatcher with one update
     // per line.
     private static readonly ConcurrentQueue<string> Pending = new();
-    private static readonly StringBuilder ConsoleLog = new();
+    private static int _chars;
     private static DispatcherQueueTimer? _flush;
     private static CancellationTokenSource? _cts;
 
@@ -61,7 +106,8 @@ internal static class RepairSession
     public static void Clear()
     {
         while (Pending.TryDequeue(out _)) { }
-        ConsoleLog.Clear();
+        Lines.Clear();
+        _chars = 0;
         RaiseOutput();
     }
 
@@ -77,6 +123,11 @@ internal static class RepairSession
         ActiveJobTitle = activeJobTitle;
         RestartRecommended = false;
         var started = DateTime.Now;
+        StartedAt = started;
+        FinishedAt = null;
+        Current = State.Running;
+        CurrentJobTitle = null;
+        Progress = null;
         Status = $"Running since {started:t}";
         var cts = _cts = new CancellationTokenSource();
         StartFlushing();
@@ -90,6 +141,9 @@ internal static class RepairSession
         {
             foreach (var job in jobs)
             {
+                CurrentJobTitle = job.Title;
+                Progress = null;
+                Raise();
                 Line($"══ {job.Title} ══");
                 CommandRunner.JobRun run;
                 try
@@ -115,6 +169,7 @@ internal static class RepairSession
                     CommandRunner.JobOutcome.Cancelled => "■ stopped\n",
                     _ => $"✖ failed (exit code {run.ExitCode})\n",
                 });
+                Results[job.Title] = new JobResult(outcome, DateTime.Now);
                 anyFailed |= outcome == CommandRunner.JobOutcome.Failed;
                 anyWarnings |= outcome == CommandRunner.JobOutcome.SucceededWithWarnings;
                 RestartRecommended |= outcome == CommandRunner.JobOutcome.RestartRecommended;
@@ -132,6 +187,22 @@ internal static class RepairSession
         finally
         {
             bool stopped = cts.IsCancellationRequested;
+            Current = stopped ? State.Stopped
+                : anyFailed ? State.Failed
+                : RestartRecommended ? State.RestartNeeded
+                : anyWarnings ? State.Warnings
+                : State.Succeeded;
+            FinishedAt = DateTime.Now;
+            // A sequence gets a result of its own, for the card that starts it.
+            if (jobs.Count > 1)
+                Results[title] = new JobResult(Current switch
+                {
+                    State.Stopped => CommandRunner.JobOutcome.Cancelled,
+                    State.Failed => CommandRunner.JobOutcome.Failed,
+                    State.RestartNeeded => CommandRunner.JobOutcome.RestartRecommended,
+                    State.Warnings => CommandRunner.JobOutcome.SucceededWithWarnings,
+                    _ => CommandRunner.JobOutcome.Succeeded,
+                }, FinishedAt.Value);
             Status = (stopped ? "Stopped"
                     : anyFailed ? "Finished with errors"
                     : RestartRecommended ? "Finished, restart recommended"
@@ -144,6 +215,8 @@ internal static class RepairSession
             cts.Dispose();
             Running = false;
             ActiveJobTitle = null;
+            CurrentJobTitle = null;
+            Progress = null;
             Raise();
         }
 
@@ -178,10 +251,45 @@ internal static class RepairSession
     private static void Flush()
     {
         if (Pending.IsEmpty) return;
-        while (Pending.TryDequeue(out var line)) ConsoleLog.Append(line).Append('\n');
-        if (ConsoleLog.Length > MaxConsoleChars)
-            ConsoleLog.Remove(0, ConsoleLog.Length - MaxConsoleChars);
+        while (Pending.TryDequeue(out var chunk))
+        {
+            // Some of PowerX's own lines carry a newline ("✔ completed\n"); the console holds one
+            // line per entry.
+            foreach (var text in chunk.Split('\n'))
+                Append(text.TrimEnd('\r'));
+        }
+
+        // Past the cap the oldest lines go, a tenth of the cap at a time so a chatty tool does
+        // not shift the whole list on every flush.
+        if (_chars > MaxConsoleChars)
+        {
+            int target = MaxConsoleChars * 9 / 10;
+            while (_chars > target && Lines.Count > 1)
+            {
+                _chars -= Lines[0].Text.Length + 1;
+                Lines.RemoveAt(0);
+            }
+        }
         RaiseOutput();
+    }
+
+    private static void Append(string text)
+    {
+        // DISM and SFC redraw their progress with a carriage return, which arrives as one line
+        // per update: hundreds of "[====  41.2%  ]" lines. The newest replaces the one before
+        // it, like in a real console, and moves the progress bar.
+        if (ConsoleLines.TryParseProgress(text, out var pct))
+        {
+            Progress = pct;
+            if (Lines.Count > 0 && ConsoleLines.IsProgressLine(Lines[^1].Text))
+            {
+                _chars += text.Length - Lines[^1].Text.Length;
+                Lines[^1] = new ConsoleLine(text, ConsoleLineKind.Muted);
+                return;
+            }
+        }
+        Lines.Add(new ConsoleLine(text, ConsoleLines.Classify(text)));
+        _chars += text.Length + 1;
     }
 
     private static void Raise()

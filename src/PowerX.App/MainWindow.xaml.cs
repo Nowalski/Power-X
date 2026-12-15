@@ -264,7 +264,9 @@ public sealed partial class MainWindow : Window
     {
         if (Content is FrameworkElement root)
         {
-            root.RequestedTheme = AppSettings.Current.Theme switch
+            // QA helper: POWERX_THEME=Light or Dark shows that theme for this run only, without
+            // touching the saved setting (screenshots of both themes).
+            root.RequestedTheme = (Environment.GetEnvironmentVariable("POWERX_THEME") ?? AppSettings.Current.Theme) switch
             {
                 "Light" => ElementTheme.Light,
                 "Dark" => ElementTheme.Dark,

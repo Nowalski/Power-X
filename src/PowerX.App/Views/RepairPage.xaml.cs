@@ -1,9 +1,14 @@
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using PowerX.App.Services;
 using PowerX.Core.Diagnostics;
+using Windows.UI;
 
 namespace PowerX.App.Views;
 
@@ -17,6 +22,9 @@ public sealed partial class RepairPage : Page
     private CancellationTokenSource? _memCts;
     private DateTime _memStartedAt;
 
+    /// <summary>Ticks the elapsed time in the console's title bar while the page is shown.</summary>
+    private readonly DispatcherQueueTimer _clock;
+
     public RepairPage()
     {
         InitializeComponent();
@@ -26,6 +34,12 @@ public sealed partial class RepairPage : Page
         long safe = MemoryTest.SafeMaxBytes() / 1024 / 1024 / 1024;
         MemSize.Maximum = Math.Clamp(safe, 1, 32);
         if (MemSize.Value > MemSize.Maximum) MemSize.Value = MemSize.Maximum;
+
+        _clock = DispatcherQueue.CreateTimer();
+        _clock.Interval = TimeSpan.FromSeconds(1);
+        _clock.IsRepeating = true;
+        _clock.Tick += (_, _) => { if (RepairSession.Running) RenderElapsed(); };
+        ConsoleRepeater.ElementPrepared += ConsoleRepeater_ElementPrepared;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -33,8 +47,11 @@ public sealed partial class RepairPage : Page
         base.OnNavigatedTo(e);
         RepairSession.Changed += Session_Changed;
         RepairSession.OutputChanged += Session_OutputChanged;
+        ConsoleRepeater.ItemsSource = RepairSession.Lines;
+        _follow = true;
         RenderSession();
         RenderOutput();
+        _clock.Start();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -42,6 +59,10 @@ public sealed partial class RepairPage : Page
         // The repair job carries on without the page (see RepairSession); only the page lets go.
         RepairSession.Changed -= Session_Changed;
         RepairSession.OutputChanged -= Session_OutputChanged;
+        // The repeater listens to the session's line list; left attached, the list would keep
+        // this page alive for the rest of the app's life.
+        ConsoleRepeater.ItemsSource = null;
+        _clock.Stop();
         // The memory test only reads and writes its own buffer, and holds gigabytes of RAM while
         // it runs, so it does not outlive the page.
         _memCts?.Cancel();
@@ -130,42 +151,84 @@ public sealed partial class RepairPage : Page
         ToolTipService.SetToolTip(MemResult, text);
     }
 
-    // ---------------------------------------------------------------- jobs
+    // ---------------------------------------------------------------- tools
 
     /// <summary>The Run button of every job, by job title, to switch them all off while one runs
     /// and to mark the running one.</summary>
     private readonly Dictionary<string, Button> _runButtons = [];
 
+    /// <summary>Where each job's last-result badge goes (and the recommended repair's, by its
+    /// title), refilled from <see cref="RepairSession.LastResults"/>.</summary>
+    private readonly Dictionary<string, Panel> _badgeSlots = [];
+
+    /// <summary>Each job's icon tile, which takes the accent while that job runs.</summary>
+    private readonly Dictionary<string, Border> _tiles = [];
+
+    private const string RecommendedTitle = "Recommended repair";
+
     private static string CategoryGlyph(string category) => category switch
     {
-        "Integrity" => "",       // wrench
-        "Disk" => "",            // hard drive
-        "Network" => "",         // network
-        "Windows Update" => "",  // sync
-        "Reports" => "",         // report
-        _ => "",                 // pulse
+        "Integrity" => "\uE90F",       // repair
+        "Disk" => "\uEDA2",            // hard drive
+        "Network" => "\uE968",         // network
+        "Windows Update" => "\uE895",  // sync
+        "Reports" => "\uE9F9",         // report
+        _ => "\uE9D9",                 // diagnostic
     };
 
+    /// <summary>The tool's own icon, from the program it runs; the category's when there is no
+    /// better one.</summary>
+    private static string JobGlyph(CommandRunner.Job job)
+    {
+        string file = job.Steps.Count > 0 ? Path.GetFileNameWithoutExtension(job.Steps[0].File).ToLowerInvariant() : "";
+        string args = job.Steps.Count > 0 ? job.Steps[0].Arguments : "";
+        return file switch
+        {
+            "sfc" => "\uEA18",                                   // shield
+            "dism" => "\uE7B8",                                  // package
+            "chkdsk" => "\uEDA2",                                // hard drive
+            "cmd" when args.Contains("chkdsk", StringComparison.OrdinalIgnoreCase) => "\uEDA2",
+            "ipconfig" => "\uE968",                              // network
+            "arp" => "\uE968",
+            "netsh" when args.Contains("firewall", StringComparison.OrdinalIgnoreCase) => "\uE72E", // lock
+            "netsh" when args.Contains("winhttp", StringComparison.OrdinalIgnoreCase) => "\uE774",  // globe
+            "netsh" => "\uE968",
+            "wsreset" => "\uE719",                               // store
+            "gpupdate" => "\uE713",                              // settings
+            "powercfg" when args.Contains("battery", StringComparison.OrdinalIgnoreCase) => "\uE83F", // battery
+            "powercfg" => "\uE945",                              // lightning
+            "bcdedit" => "\uE7F8",                               // device
+            "driverquery" => "\uE950",                           // component
+            _ => CategoryGlyph(job.Category),
+        };
+    }
+
     /// <summary>
-    /// One card per category, with the category's icon and name as its header and the jobs as
-    /// rows split by the shared row divider (the Settings layout). Each job was its own card
-    /// before, which made a long, busy column of near-identical boxes.
+    /// One card per category, with the category's icon and name as its header and its tools as
+    /// rows split by the shared row divider (the Settings layout). Each row is a small tool card:
+    /// icon, name, what it does, how long it takes, how it went last time, and Run.
     /// </summary>
     private void BuildJobs()
     {
         JobList.Children.Clear();
         _runButtons.Clear();
+        _badgeSlots.Clear();
+        _tiles.Clear();
         var res = Application.Current.Resources;
+
+        // The recommended repair's own meta line, in the card above.
+        RecommendedMeta.Children.Clear();
+        RecommendedMeta.Children.Add(Meta("\uE916", "15 to 40 min", "Usually takes 15 to 40 min"));
+        var recBadges = new StackPanel { Orientation = Orientation.Horizontal };
+        RecommendedMeta.Children.Add(recBadges);
+        _badgeSlots[RecommendedTitle] = recBadges;
+
         foreach (var group in CommandRunner.Jobs.GroupBy(j => j.Category))
         {
             var body = new StackPanel { Spacing = 12 };
 
             var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            header.Children.Add(new FontIcon
-            {
-                Glyph = CategoryGlyph(group.Key), FontSize = 16, VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)res["AccentTextFillColorPrimaryBrush"],
-            });
+            header.Children.Add(new FontIcon { Glyph = CategoryGlyph(group.Key), Style = PageStyle("CategoryIconStyle") });
             header.Children.Add(new TextBlock
             {
                 Text = group.Key, Style = (Style)res["BodyStrongTextBlockStyle"], VerticalAlignment = VerticalAlignment.Center,
@@ -183,39 +246,95 @@ public sealed partial class RepairPage : Page
             {
                 if (!first) body.Children.Add(new Border { Style = (Style)res["RowDividerStyle"] });
                 first = false;
-
-                var run = new Button { Content = "Run", VerticalAlignment = VerticalAlignment.Center, MinWidth = 72 };
-                run.Click += async (_, _) => await RunJob(job, run);
-                _runButtons[job.Title] = run;
-
-                var text = new StackPanel { Spacing = 2 };
-                // A Grid, not a horizontal StackPanel: a StackPanel measures the title at infinite
-                // width, so in a narrow window the title never wraps and the whole row (description
-                // included) is laid out wider than its column and clipped.
-                var titleRow = new Grid { ColumnSpacing = 8 };
-                titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                titleRow.Children.Add(new TextBlock { Text = job.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
-                if (job.Destructive)
-                {
-                    var chip = Chip("changes system state", (Brush)res["SystemFillColorCautionBrush"]);
-                    chip.VerticalAlignment = VerticalAlignment.Top;
-                    Grid.SetColumn(chip, 1);
-                    titleRow.Children.Add(chip);
-                }
-                text.Children.Add(titleRow);
-                text.Children.Add(new TextBlock { Text = job.Explanation, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)res["TextFillColorSecondaryBrush"] });
-
-                var row = new Grid { ColumnSpacing = 12 };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                Grid.SetColumn(text, 0); Grid.SetColumn(run, 1);
-                row.Children.Add(text); row.Children.Add(run);
-                body.Children.Add(row);
+                body.Children.Add(JobRow(job));
             }
 
             JobList.Children.Add(new Border { Style = (Style)res["CardStyle"], Child = body });
         }
+    }
+
+    /// <summary>One of this page's own styles (see the note on them in RepairPage.xaml).</summary>
+    private Style PageStyle(string key) => (Style)Resources[key];
+
+    private Grid JobRow(CommandRunner.Job job)
+    {
+        var tile = new Border
+        {
+            Style = PageStyle("ToolTileStyle"),
+            Child = new FontIcon { Glyph = JobGlyph(job), Style = PageStyle("ToolIconStyle") },
+        };
+        _tiles[job.Title] = tile;
+
+        var run = new Button { Content = "Run", VerticalAlignment = VerticalAlignment.Top, MinWidth = 80 };
+        AutomationProperties.SetName(run, $"Run {job.Title}");
+        run.Click += async (_, _) => await RunJob(job);
+        _runButtons[job.Title] = run;
+
+        // Title and Run share the first line; the description and the meta line below take the
+        // row's full width, so in a narrow window the text is not squeezed into a thin column
+        // between the icon and the button. A Grid, not a horizontal StackPanel: a StackPanel
+        // measures the title at infinite width, so it would never wrap.
+        var titleRow = new Grid { ColumnSpacing = 12, MinHeight = 32 };
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        titleRow.Children.Add(new TextBlock
+        {
+            Text = job.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        Grid.SetColumn(run, 1);
+        titleRow.Children.Add(run);
+
+        var text = new StackPanel { Spacing = 2 };
+        text.Children.Add(titleRow);
+        text.Children.Add(new TextBlock { Text = job.Explanation, Style = PageStyle("ToolDescriptionStyle") });
+
+        // How long it takes and whether it changes anything, on one quiet line; how it went last
+        // time on its own line under it (only once it has run), so the line never overflows.
+        var meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(0, 4, 0, 0) };
+        if (job.Estimate is { } estimate) meta.Children.Add(Meta("\uE916", estimate, $"Usually takes {estimate}"));
+        if (job.Destructive) meta.Children.Add(Meta("\uE7BA", "Changes system state", "Changes system state, asks first", "CautionIconStyle"));
+        text.Children.Add(meta);
+        var badges = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+        text.Children.Add(badges);
+        _badgeSlots[job.Title] = badges;
+
+        var row = new Grid { ColumnSpacing = 12 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(text, 1);
+        row.Children.Add(tile); row.Children.Add(text);
+        return row;
+    }
+
+    /// <summary>An icon and a few words on a row's quiet meta line: how long it takes ("10 to 20
+    /// min"), or that it changes the system.</summary>
+    private StackPanel Meta(string glyph, string text, string spokenName, string iconStyle = "MetaIconStyle")
+    {
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        p.Children.Add(new FontIcon { Glyph = glyph, Style = PageStyle(iconStyle) });
+        p.Children.Add(new TextBlock { Text = text, Style = PageStyle("MetaTextStyle") });
+        AutomationProperties.SetName(p, spokenName);
+        return p;
+    }
+
+    /// <summary>How a job last ended, as an icon and a word on a tinted chip (never colour alone).</summary>
+    private Border ResultBadge(RepairSession.JobResult r)
+    {
+        var (glyph, label, tone) = r.Outcome switch
+        {
+            CommandRunner.JobOutcome.Succeeded => ("\uE73E", "Succeeded", "Success"),
+            CommandRunner.JobOutcome.SucceededWithWarnings => ("\uE7BA", "Warnings", "Caution"),
+            CommandRunner.JobOutcome.RestartRecommended => ("\uE777", "Restart needed", "Caution"),
+            CommandRunner.JobOutcome.Cancelled => ("\uE71A", "Stopped", "Neutral"),
+            _ => ("\uE711", "Failed", "Critical"),
+        };
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        p.Children.Add(new FontIcon { Glyph = glyph, Style = PageStyle($"Badge{tone}IconStyle") });
+        p.Children.Add(new TextBlock { Text = $"Last run: {label} · {r.FinishedAt:t}", Style = PageStyle("BadgeTextStyle") });
+        var badge = new Border { Style = PageStyle($"Badge{tone}Style"), Child = p };
+        AutomationProperties.SetName(badge, $"Last run: {label.ToLowerInvariant()} at {r.FinishedAt:t}");
+        return badge;
     }
 
     /// <summary>A confirmation is open; the Run buttons are off for it.</summary>
@@ -233,10 +352,10 @@ public sealed partial class RepairPage : Page
             App.Log("Recommended", new InvalidOperationException("recommended repair jobs not found"));
             return;
         }
-        await RepairSession.RunAsync("Recommended repair", [dism, sfc]);
+        await RepairSession.RunAsync(RecommendedTitle, [dism, sfc]);
     }
 
-    private async Task RunJob(CommandRunner.Job job, Button trigger)
+    private async Task RunJob(CommandRunner.Job job)
     {
         if (RepairSession.Running || _confirming) return;
         if (job.Destructive)
@@ -268,35 +387,219 @@ public sealed partial class RepairPage : Page
     private void RenderSession()
     {
         bool busy = RepairSession.Running;
-        RunSpinner.IsActive = busy;
-        StopButton.IsEnabled = busy;
+        StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        // The Run button that was just pressed is about to be switched off. Left to itself,
+        // focus would jump to the next control that can take it, scrolling the tool list away
+        // from the row; Stop is where it belongs while the job runs.
+        if (busy && XamlRoot is not null && FocusManager.GetFocusedElement(XamlRoot) is Button focused
+            && (focused == RecommendedButton || _runButtons.ContainsValue(focused)))
+        {
+            StopButton.UpdateLayout();
+            StopButton.Focus(FocusState.Programmatic);
+        }
         RecommendedButton.IsEnabled = !busy && !_confirming;
-        ConsoleTitle.Text = RepairSession.Title;
-        ConsoleStatus.Text = RepairSession.Status;
         foreach (var (title, button) in _runButtons)
         {
             button.IsEnabled = !busy && !_confirming;
             // The job that is running says so on its own row, so it can be found in the list.
-            button.Content = busy && title == RepairSession.ActiveJobTitle ? "Running…" : "Run";
+            bool running = busy && title == RepairSession.CurrentJobTitle;
+            button.Content = running ? "Running…" : "Run";
+            if (_tiles.TryGetValue(title, out var tile))
+            {
+                tile.Style = PageStyle(running ? "ToolTileRunningStyle" : "ToolTileStyle");
+                ((FontIcon)tile.Child).Style = PageStyle(running ? "ToolIconRunningStyle" : "ToolIconStyle");
+            }
         }
+        foreach (var (title, slot) in _badgeSlots)
+        {
+            slot.Children.Clear();
+            if (RepairSession.LastResults.TryGetValue(title, out var r)) slot.Children.Add(ResultBadge(r));
+        }
+
+        // The console's title bar: what runs (and which step of a sequence), its state, the time.
+        ConsoleTitle.Text = RepairSession.Title;
+        ConsoleSubtitle.Text = busy
+            ? RepairSession.CurrentJobTitle is { } step && step != RepairSession.Title ? step : "Running"
+            : RepairSession.Current == RepairSession.State.Idle ? "No tool running" : "Last run";
+        RenderJump();
+        RenderPill(RepairSession.Current);
+        RenderElapsed();
+        RenderProgress();
+        RenderEmpty();
+    }
+
+    // ---------------------------------------------------------------- console
+
+    // Line colours on the console's dark surface, in both themes. Each kind also has its own
+    // words or marker (✔ ✖ ■, "error"), so colour is never the only signal.
+    private static readonly SolidColorBrush LineNormal = new(Color.FromArgb(0xFF, 0xD6, 0xD6, 0xD6));
+    private static readonly SolidColorBrush LineHeader = new(Colors.White);
+    private static readonly SolidColorBrush LineCommand = new(Color.FromArgb(0xFF, 0x8C, 0xC8, 0xFF));
+    private static readonly SolidColorBrush LineSuccess = new(Color.FromArgb(0xFF, 0x6C, 0xCB, 0x5F));
+    private static readonly SolidColorBrush LineWarning = new(Color.FromArgb(0xFF, 0xF2, 0xC6, 0x61));
+    private static readonly SolidColorBrush LineError = new(Color.FromArgb(0xFF, 0xFF, 0x99, 0xA4));
+    private static readonly SolidColorBrush LineMuted = new(Color.FromArgb(0xFF, 0x8C, 0x8C, 0x8C));
+
+    private static void ConsoleRepeater_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        if (args.Element is not TextBlock tb || sender.ItemsSourceView is not { } view || args.Index >= view.Count) return;
+        if (view.GetAt(args.Index) is not RepairSession.ConsoleLine line) return;
+        // An empty line still needs its height, or blank lines between jobs collapse.
+        tb.Text = line.Text.Length == 0 ? " " : line.Text;
+        tb.Foreground = line.Kind switch
+        {
+            ConsoleLineKind.Header => LineHeader,
+            ConsoleLineKind.Command => LineCommand,
+            ConsoleLineKind.Success => LineSuccess,
+            ConsoleLineKind.Warning => LineWarning,
+            ConsoleLineKind.Error => LineError,
+            ConsoleLineKind.Muted => LineMuted,
+            _ => LineNormal,
+        };
+        tb.FontWeight = line.Kind == ConsoleLineKind.Header ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        tb.Margin = line.Kind == ConsoleLineKind.Header && args.Index > 0 ? new Thickness(0, 4, 0, 2) : new Thickness(0);
+    }
+
+    /// <summary>Follow new output (auto-scroll). Off once the user scrolls up to read, on again
+    /// when they scroll back to the bottom or press Jump to latest.</summary>
+    private bool _follow = true;
+
+    /// <summary>Lines that arrived while auto-scroll was paused.</summary>
+    private int _unseen;
+    private int _lastCount;
+
+    private void ConsoleScroll_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+    {
+        bool atBottom = ConsoleScroll.VerticalOffset >= ConsoleScroll.ScrollableHeight - 12;
+        if (atBottom == _follow) return;
+        _follow = atBottom;
+        if (_follow) _unseen = 0;
+        RenderJump();
     }
 
     private void RenderOutput()
     {
-        OutputBox.Text = RepairSession.Output;
-        OutputBox.Select(OutputBox.Text.Length, 0);
-        ConsoleHint.Visibility = RepairSession.HasOutput ? Visibility.Collapsed : Visibility.Visible;
+        int count = RepairSession.Lines.Count;
+        if (!_follow && count > _lastCount) _unseen += count - _lastCount;
+        if (count == 0) { _follow = true; _unseen = 0; }
+        _lastCount = count;
+
+        ConsoleCount.Text = count == 0 ? "" : $"{count:N0} line{Fmt.S(count)}";
+        CopyButton.IsEnabled = ClearButton.IsEnabled = count > 0;
+        RenderEmpty();
+        RenderProgress();
+        RenderJump();
+        if (_follow) ScrollToEnd();
+    }
+
+    private void ScrollToEnd()
+    {
+        // After the repeater has measured the new lines, or the extent is still the old one.
+        ConsoleScroll.UpdateLayout();
+        ConsoleScroll.ChangeView(null, ConsoleScroll.ScrollableHeight, null, disableAnimation: true);
+    }
+
+    private void RenderJump()
+    {
+        bool show = !_follow && RepairSession.HasOutput;
+        JumpButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        JumpText.Text = _unseen > 0 ? $"{_unseen:N0} new line{Fmt.S(_unseen)}" : "Jump to latest";
+        if (show) ConsoleStatus.Text = "Auto-scroll paused · " + RepairSession.Status;
+        else ConsoleStatus.Text = RepairSession.Status;
+    }
+
+    private void Jump_Click(object sender, RoutedEventArgs e)
+    {
+        _follow = true;
+        _unseen = 0;
+        RenderJump();
+        ScrollToEnd();
+    }
+
+    private void RenderEmpty()
+    {
+        bool empty = !RepairSession.HasOutput;
+        ConsoleEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        if (!empty) return;
+        if (RepairSession.Running)
+        {
+            ConsoleEmptyTitle.Text = "Waiting for output";
+            ConsoleEmptyText.Text = $"{RepairSession.Title} has started. Its output appears here as soon as it prints something.";
+        }
+        else
+        {
+            ConsoleEmptyTitle.Text = "Nothing running";
+            ConsoleEmptyText.Text = "Pick a tool and press Run. Its output streams here line by line, with errors and warnings highlighted.";
+        }
+    }
+
+    /// <summary>Indeterminate while a tool runs without saying how far it is, the tool's own
+    /// percentage once it does (DISM, SFC, chkdsk), hidden when nothing runs.</summary>
+    private void RenderProgress()
+    {
+        if (!RepairSession.Running)
+        {
+            RunProgress.IsIndeterminate = false;
+            RunProgress.Opacity = 0;
+            return;
+        }
+        RunProgress.Opacity = 1;
+        if (RepairSession.Progress is { } p)
+        {
+            RunProgress.IsIndeterminate = false;
+            RunProgress.Value = p;
+        }
+        else
+        {
+            RunProgress.IsIndeterminate = true;
+        }
+        RenderElapsed();
+    }
+
+    private void RenderElapsed()
+    {
+        if (RepairSession.StartedAt is not { } start) { ElapsedText.Text = ""; return; }
+        var span = (RepairSession.FinishedAt ?? DateTime.Now) - start;
+        if (span < TimeSpan.Zero) span = TimeSpan.Zero;
+        string time = span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"mm\:ss");
+        ElapsedText.Text = RepairSession.Running && RepairSession.Progress is { } p ? $"{p:0}% · {time}" : time;
+    }
+
+    private static readonly Color PillGrey = Color.FromArgb(0xFF, 0xA0, 0xA0, 0xA0);
+
+    private void RenderPill(RepairSession.State state)
+    {
+        var res = Application.Current.Resources;
+        Color running = res.TryGetValue("SystemAccentColorLight2", out var a) && a is Color c ? c : Color.FromArgb(0xFF, 0x60, 0xCD, 0xFF);
+        var (label, color) = state switch
+        {
+            RepairSession.State.Running => ("Running", running),
+            RepairSession.State.Succeeded => ("Succeeded", LineSuccess.Color),
+            RepairSession.State.Warnings => ("Warnings", LineWarning.Color),
+            RepairSession.State.RestartNeeded => ("Restart needed", LineWarning.Color),
+            RepairSession.State.Failed => ("Failed", LineError.Color),
+            RepairSession.State.Stopped => ("Stopped", PillGrey),
+            _ => ("Idle", PillGrey),
+        };
+        StatusText.Text = label;
+        StatusText.Foreground = new SolidColorBrush(color);
+        StatusDot.Fill = new SolidColorBrush(color);
+        StatusPill.Background = new SolidColorBrush(Color.FromArgb(0x26, color.R, color.G, color.B));
+        AutomationProperties.SetName(StatusPill, "Status: " + label);
+    }
+
+    private async void Copy_Click(object sender, RoutedEventArgs e)
+    {
+        if (!RepairSession.HasOutput || !Services.Clip.SetText(RepairSession.Output)) return;
+        // A moment of confirmation on the button itself, then back to the copy icon.
+        CopyIcon.Glyph = "\uE73E";
+        ToolTipService.SetToolTip(CopyButton, "Copied");
+        await Task.Delay(1500);
+        CopyIcon.Glyph = "\uE8C8";
+        ToolTipService.SetToolTip(CopyButton, "Copy the output");
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e) => RepairSession.Clear();
 
     private void Stop_Click(object sender, RoutedEventArgs e) => RepairSession.Stop();
-
-    private static Border Chip(string text, Brush fg) => new()
-    {
-        Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
-        CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
-    };
 }

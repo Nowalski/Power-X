@@ -53,5 +53,8 @@ Resource cells get a background wash whose alpha rises with intensity; the numer
 - **Unavailable**: "Temperature data unavailable on this system", never a fake `0` and never a greyed-out fake gauge.
 - **Error**: a plain sentence plus a "view technical details" disclosure holding the HRESULT or log reference.
 
+## Console
+The Repair page's output is a terminal, the one surface that ignores the theme: a dark card (#16171B, title bar #1E1F24) in both themes, Cascadia Mono / Consolas 12 px, lines never wrap. Its title bar holds the running tool, a status pill (Idle, Running, Succeeded, Warnings, Restart needed, Failed, Stopped) and the elapsed time; a 2 px progress bar under it is indeterminate until the tool prints a percentage (`ConsoleLines.TryParseProgress`). Lines are coloured by `ConsoleLines.Classify` and keep their own markers (✔ ✖ ■, "Error:"), so colour is never the only signal. It follows new output until the user scrolls up, and offers "Jump to latest" while paused.
+
 ## Accessibility
 A full keyboard path for every action. Visible focus (a 2 px accent ring). Screen-reader names on all controls and chart summaries ("CPU 14 percent, trending up"). The high-contrast theme is honoured. No colour-only status. Text contrast at least 4.5:1, UI contrast at least 3:1.

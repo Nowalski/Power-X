@@ -64,6 +64,10 @@ public static class CommandRunner
         string? OpenReportPath = null,
         Func<Action<string>, CancellationToken, Task<JobRun>>? Custom = null)
     {
+        /// <summary>How long the job usually takes on a typical PC ("Seconds", "10 to 20 min"),
+        /// shown on its row in the Repair page so nobody starts a half-hour repair by surprise.</summary>
+        public string? Estimate { get; init; }
+
         public Job(string category, string title, string explanation, string file, string arguments,
                    bool destructive = false, string? openReport = null)
             : this(category, title, explanation, new Step[] { new(file, arguments) }, destructive, openReport) { }
@@ -119,25 +123,25 @@ public static class CommandRunner
         // ---- System file & image integrity ----
         new("Integrity", "Scan & repair system files (SFC)",
             "Scans every protected Windows file and restores corrupt ones from a local cache. Run DISM RestoreHealth first if SFC can't fix something.",
-            "sfc.exe", "/scannow"),
+            "sfc.exe", "/scannow") { Estimate = "10 to 20 min" },
         new("Integrity", "Verify system files only (SFC, read-only)",
             "Checks protected files and reports problems without changing anything.",
-            "sfc.exe", "/verifyonly"),
+            "sfc.exe", "/verifyonly") { Estimate = "5 to 15 min" },
         new("Integrity", "Check component store health (DISM, fast)",
             "A quick flag check of the Windows image. Read-only.",
-            "DISM.exe", "/Online /Cleanup-Image /CheckHealth"),
+            "DISM.exe", "/Online /Cleanup-Image /CheckHealth") { Estimate = "Under a minute" },
         new("Integrity", "Scan component store health (DISM)",
             "A deeper scan of the Windows component store for corruption. Read-only, a few minutes.",
-            "DISM.exe", "/Online /Cleanup-Image /ScanHealth"),
+            "DISM.exe", "/Online /Cleanup-Image /ScanHealth") { Estimate = "2 to 10 min" },
         new("Integrity", "Repair Windows image (DISM RestoreHealth)",
             "Repairs the component store using Windows Update as the source. Needs internet; can take 10 to 30 minutes.",
-            "DISM.exe", "/Online /Cleanup-Image /RestoreHealth"),
+            "DISM.exe", "/Online /Cleanup-Image /RestoreHealth") { Estimate = "10 to 30 min" },
         new("Integrity", "Analyze component store size (DISM)",
             "Reports how much space WinSxS is using and whether a cleanup is recommended.",
-            "DISM.exe", "/Online /Cleanup-Image /AnalyzeComponentStore"),
+            "DISM.exe", "/Online /Cleanup-Image /AnalyzeComponentStore") { Estimate = "1 to 3 min" },
         new("Integrity", "Clean up superseded components (DISM)",
             "Removes older, superseded versions of components. Frees space; makes recent updates permanent (they can't be uninstalled afterwards).",
-            "DISM.exe", "/Online /Cleanup-Image /StartComponentCleanup", destructive: true),
+            "DISM.exe", "/Online /Cleanup-Image /StartComponentCleanup", destructive: true) { Estimate = "5 to 30 min" },
 
         // ---- Disk ----
         new("Disk", "Scan the system drive (CHKDSK, online)",
@@ -151,14 +155,14 @@ public static class CommandRunner
                     OkCodes = [2], WarningCodes = [1],
                     WarningNote = "chkdsk found file-system errors and fixed them.",
                 },
-            }),
+            }) { Estimate = "2 to 10 min" },
         new("Disk", "Schedule a full check of the system drive on next restart",
             "Queues chkdsk /f /r for the next boot (fixes errors and recovers readable data, and can take a long time). Answers 'Yes' to the schedule prompt for you.",
-            "cmd.exe", $"/c echo Y| chkdsk {SystemDrive} /f /r /x", destructive: true),
+            "cmd.exe", $"/c echo Y| chkdsk {SystemDrive} /f /r /x", destructive: true) { Estimate = "Seconds, then at restart" },
 
         // ---- Network ----
         new("Network", "Flush DNS cache", "Clears cached DNS lookups. Harmless; fixes many 'site won't load' issues.",
-            "ipconfig.exe", "/flushdns"),
+            "ipconfig.exe", "/flushdns") { Estimate = "Seconds" },
         new("Network", "Release & renew IP address", "Drops and re-requests the DHCP lease on all adapters.",
             new Step[]
             {
@@ -167,17 +171,17 @@ public static class CommandRunner
                 new("ipconfig.exe", "/release") { WarningCodes = [1], WarningNote = IpconfigNote },
                 // Never left released: renew runs even if release failed or the job was stopped.
                 new("ipconfig.exe", "/renew") { WarningCodes = [1], WarningNote = IpconfigNote, AlwaysRun = true },
-            }),
+            }) { Estimate = "Under a minute" },
         new("Network", "Reset Winsock", "Resets the Windows Sockets catalog. Fixes networking corruption; restart afterwards. Removes custom LSP/VPN hooks.",
-            "netsh.exe", "winsock reset", destructive: true),
+            "netsh.exe", "winsock reset", destructive: true) { Estimate = "Seconds" },
         new("Network", "Reset the TCP/IP stack", "Rewrites the core TCP/IP registry keys to defaults. Restart afterwards.",
-            "netsh.exe", "int ip reset", destructive: true),
+            "netsh.exe", "int ip reset", destructive: true) { Estimate = "Seconds" },
         new("Network", "Clear the ARP cache", "Forgets the learned MAC-to-IP address mappings. Harmless.",
-            "arp.exe", "-d *"),
+            "arp.exe", "-d *") { Estimate = "Seconds" },
         new("Network", "Reset WinHTTP proxy", "Clears the system-wide WinHTTP proxy used by services and updates.",
-            "netsh.exe", "winhttp reset proxy"),
+            "netsh.exe", "winhttp reset proxy") { Estimate = "Seconds" },
         new("Network", "Reset Windows Firewall to defaults", "Removes all custom inbound/outbound rules and restores the shipped policy.",
-            "netsh.exe", "advfirewall reset", destructive: true),
+            "netsh.exe", "advfirewall reset", destructive: true) { Estimate = "Seconds" },
 
         // ---- Windows Update ----
         new("Windows Update", "Reset Windows Update components",
@@ -202,31 +206,31 @@ public static class CommandRunner
                 StartServiceStep("cryptSvc"),
                 StartServiceStep("bits"),
                 StartServiceStep("msiserver"),
-            }, Destructive: true),
+            }, Destructive: true) { Estimate = "1 to 3 min" },
         new("Windows Update", "Reset the Microsoft Store cache",
             "Clears the Store's local cache. Opens the Store when done. Fixes many Store download failures.",
-            "wsreset.exe", ""),
+            "wsreset.exe", "") { Estimate = "Under a minute" },
         new("Windows Update", "Force a Group Policy refresh", "Re-applies machine and user policy immediately.",
-            "gpupdate.exe", "/force"),
+            "gpupdate.exe", "/force") { Estimate = "Under a minute" },
 
         // ---- Reports ----
         new("Reports", "Generate a power / energy report",
             "Traces power usage for 60 seconds and writes an HTML report of drivers and settings that hurt battery / idle power.",
             "powercfg.exe", $"/energy /output \"{Path.Combine(ReportDir, "powerx-energy.html")}\" /duration 60",
-            openReport: Path.Combine(ReportDir, "powerx-energy.html")),
+            openReport: Path.Combine(ReportDir, "powerx-energy.html")) { Estimate = "About 1 min" },
         new("Reports", "Generate a battery report",
             "Writes an HTML report of battery capacity history and recent usage (laptops).",
             "powercfg.exe", $"/batteryreport /output \"{Path.Combine(ReportDir, "powerx-battery.html")}\"",
-            openReport: Path.Combine(ReportDir, "powerx-battery.html")),
+            openReport: Path.Combine(ReportDir, "powerx-battery.html")) { Estimate = "Seconds" },
         new("Reports", "Generate a system diagnostics report",
             $"Collects performance counters, a kernel trace and a full hardware / driver / service inventory for 60 seconds, then opens the HTML report Windows builds from it. Runs without opening Performance Monitor. Writes roughly 50 MB per run under {SystemDrive}\\PerfLogs.",
-            SystemDiagnosticsReport.RunAsync),
+            SystemDiagnosticsReport.RunAsync) { Estimate = "1 to 2 min" },
         new("Reports", "List boot configuration (BCD)",
             "Prints the boot menu entries and settings. Read-only.",
-            "bcdedit.exe", "/enum"),
+            "bcdedit.exe", "/enum") { Estimate = "Seconds" },
         new("Reports", "Driver list",
             "Lists installed kernel drivers with their type and link date. Read-only.",
-            "driverquery.exe", "/fo table /si"),
+            "driverquery.exe", "/fo table /si") { Estimate = "Seconds" },
     ];
 
     /// <summary>
