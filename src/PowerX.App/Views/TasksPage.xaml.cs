@@ -194,7 +194,7 @@ public sealed partial class TasksPage : Page
                 ["Path", "Name", "Enabled", "Stance", "Triggers", "Action", "LastRun"],
                 _all.Select(t => (IReadOnlyList<string>)[
                     t.Path, t.Name, t.Enabled ? "yes" : "no", t.Stance.ToString(), t.Triggers, t.Action,
-                    t.LastRun?.ToString("yyyy-MM-dd HH:mm") ?? "",
+                    t.LastRun?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "",
                 ]));
         }
         catch (Exception ex) { App.Log("Tasks.Export", ex); }

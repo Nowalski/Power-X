@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -61,16 +62,18 @@ public sealed partial class DriversPage : Page
             shown = shown.Where(d =>
                 d.Device.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 d.Provider.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
-                d.DeviceClass.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+                d.DeviceClass.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
+                d.Version.Contains(_filter, StringComparison.OrdinalIgnoreCase));
 
         var rows = shown.Select(d =>
         {
+            // "unsigned" is not repeated here: the red tag on the right already says it (it takes
+            // the tag's place over the age), and the date below still shows how old it is.
             string meta = string.Join("  ", new[]
             {
                 string.IsNullOrEmpty(d.Provider) ? null : d.Provider,
                 string.IsNullOrEmpty(d.DeviceClass) ? null : d.DeviceClass.ToLowerInvariant(),
                 d.Date is { } dt ? dt.LocalDateTime.ToString("MMM yyyy") : null,
-                d.Signed ? null : "unsigned",
             }.Where(x => x is not null));
 
             var (flag, brush, vis) = d.Age switch
@@ -103,7 +106,8 @@ public sealed partial class DriversPage : Page
                 ["Device", "Provider", "DeviceClass", "Version", "Date", "Signed", "AgeYears"],
                 _all.Select(d => (IReadOnlyList<string>)[
                     d.Device, d.Provider, d.DeviceClass, d.Version,
-                    d.Date?.ToString("yyyy-MM-dd") ?? "", d.Signed ? "yes" : "no", d.AgeYears.ToString(),
+                    d.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "", d.Signed ? "yes" : "no",
+                    d.AgeYears.ToString(CultureInfo.InvariantCulture),
                 ]));
         }
         catch (Exception ex) { App.Log("Drivers.Export", ex); }

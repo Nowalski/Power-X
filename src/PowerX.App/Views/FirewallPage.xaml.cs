@@ -108,6 +108,8 @@ public sealed partial class FirewallPage : Page
             shown = shown.Where(r =>
                 r.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 r.Program.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
+                // A program-less rule's row reads "service: <name>"; that name must be findable.
+                r.Service.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 r.Grouping.Contains(_filter, StringComparison.OrdinalIgnoreCase));
 
         // No cap: the list is a virtualizing ListView, and a stock Windows 11 install already has

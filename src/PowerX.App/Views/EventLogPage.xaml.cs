@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -83,7 +84,8 @@ public sealed partial class EventLogPage : Page
             shown = shown.Where(g =>
                 g.Provider.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 g.SampleMessage.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
-                g.EventId.ToString().Contains(_filter) ||
+                g.EventId.ToString(CultureInfo.InvariantCulture).Contains(_filter) ||
+                g.Log.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 (g.Explanation?.Contains(_filter, StringComparison.OrdinalIgnoreCase) ?? false));
 
         // Rows are built cards in a plain panel, so a 30-day window with warnings stops at the
@@ -162,7 +164,10 @@ public sealed partial class EventLogPage : Page
                 ["Log", "Provider", "EventId", "Level", "Count", "FirstSeen", "LastSeen", "Message"],
                 _all.Select(g => (IReadOnlyList<string>)[
                     g.Log, g.Provider, g.EventId.ToString(), g.Level.ToString(), g.Count.ToString(),
-                    g.FirstSeen.LocalDateTime.ToString("yyyy-MM-dd HH:mm"), g.LastSeen.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
+                    // Invariant: ':' in a format is the culture's time separator, and a culture
+                    // with another calendar would write a different year into the file.
+                    g.FirstSeen.LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                    g.LastSeen.LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
                     g.Explanation ?? g.SampleMessage,
                 ]));
         }

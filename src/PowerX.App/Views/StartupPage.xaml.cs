@@ -284,6 +284,13 @@ public sealed partial class StartupPage : Page
     {
         if (sender is not ToggleSwitch { Tag: StartupEntry entry } sw) return;
         if (sw.IsOn == entry.Enabled) return;
+        // Demo entries carry real names and sources (OneDrive under HKCU Run): a flip here would
+        // disable the real entry on this PC behind a list of sample data.
+        if (Services.DemoData.Active)
+        {
+            sw.Toggled -= Toggle_Toggled; sw.IsOn = entry.Enabled; sw.Toggled += Toggle_Toggled;
+            return;
+        }
 
         var result = StartupProvider.SetEnabled(entry, sw.IsOn);
         if (!result.Success)
@@ -297,6 +304,7 @@ public sealed partial class StartupPage : Page
 
     private async Task RemoveEntry(StartupEntry entry)
     {
+        if (Services.DemoData.Active) return;   // sample data; see Toggle_Toggled
         string body = entry.Broken
             ? $"\"{entry.Command}\" does not exist on this PC, so this entry cannot run anyway. Removing it deletes the registry value. "
               + "PowerX saves a copy under HKCU\\SOFTWARE\\PowerX\\RemovedRunOnce so you can put it back by hand."
