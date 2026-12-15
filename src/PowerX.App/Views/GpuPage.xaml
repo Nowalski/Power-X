@@ -82,7 +82,8 @@
                     </VisualStateGroup>
                 </VisualStateManager.VisualStateGroups>
 
-                <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                <!-- Both cards stretch to the row so the Engines and Video memory pair line up at the bottom. -->
+                <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}">
                     <StackPanel Spacing="10">
                         <TextBlock Text="Engines" Style="{StaticResource SectionHeaderStyle}" />
                         <Border Style="{StaticResource CardDividerStyle}" />
@@ -112,7 +113,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="VramCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
+                <Border x:Name="VramCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}">
                     <StackPanel Spacing="10">
                         <TextBlock Text="Video memory" Style="{StaticResource SectionHeaderStyle}" />
                         <Border Style="{StaticResource CardDividerStyle}" />

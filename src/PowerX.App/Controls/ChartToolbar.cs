@@ -53,7 +53,9 @@ public sealed class ChartToolbar : Grid
         _hour.Click += (_, _) => SetRange(hour: true);
         ToolTipService.SetToolTip(_hour, "Ten-second averages over the last hour");
 
-        Loaded += (_, _) => { AnyRangeChanged += OnAnyRangeChanged; Sync(); };
+        // -= first: WinUI can raise Loaded twice without an Unloaded between (a reparent), which
+        // subscribed the static event twice and leaked the toolbar, and its page, until exit.
+        Loaded += (_, _) => { AnyRangeChanged -= OnAnyRangeChanged; AnyRangeChanged += OnAnyRangeChanged; Sync(); };
         Unloaded += (_, _) => AnyRangeChanged -= OnAnyRangeChanged;
     }
 

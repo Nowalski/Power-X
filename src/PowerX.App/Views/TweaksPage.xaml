@@ -17,11 +17,12 @@
                     <TextBlock Text="One click applies a named set. You see exactly what changes and confirm first, and every item stays individually reversible."
                                Style="{StaticResource MutedStyle}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left" />
                 </StackPanel>
-                <!-- Fixed cell size keeps every card the same shape and its button on the same
-                     line. The height has to clear the longest profile description (Gaming) or the
-                     text is silently trimmed mid-sentence. -->
+                <!-- Cards fill the row: as many columns as fit at 232 px, widened to share the width
+                     (five across at 1600 px, two at 1024 px), so no empty band is left on the right.
+                     Every card takes the height of the tallest one at that width, which keeps the
+                     buttons on one line and never trims a description. -->
                 <ctl:WrapPanel x:Name="ProfileStrip" HorizontalSpacing="12" VerticalSpacing="12"
-                               ItemWidth="264" ItemHeight="248" />
+                               MinItemWidth="232" />
             </StackPanel>
 
             <InfoBar IsOpen="True" Severity="Informational" IsClosable="False"

@@ -51,8 +51,11 @@
                                             Background="{ThemeResource LayerFillColorDefaultBrush}">
                                         <TextBlock Text="{x:Bind Category}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </Border>
-                                    <TextBlock Grid.Column="2" Text="{x:Bind Value}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                               Style="{StaticResource MonoStyle}" FontSize="15" Foreground="{x:Bind ValueBrush}" />
+                                    <!-- The number in the tabular mono face, the unit in the UI face right
+                                         against it: "58 °C" set wholly in Consolas left a full-width
+                                         space (and a wide degree sign) between them. -->
+                                    <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               Style="{StaticResource MonoStyle}" FontSize="15" Foreground="{x:Bind ValueBrush}"><Run Text="{x:Bind Value}" /><Run Text="&#x2009;°C" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" /></TextBlock>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

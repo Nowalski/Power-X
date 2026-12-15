@@ -117,7 +117,12 @@ public sealed partial class TweaksPage : Page
         titleText.Children.Add(name);
         titleText.Children.Add(tone);
 
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        // A Grid, not a horizontal StackPanel: the StackPanel measured the name at infinite width,
+        // so a long one ("Restore Windows defaults") was clipped at the card edge instead of wrapping.
+        var head = new Grid { ColumnSpacing = 10 };
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(titleText, 1);
         head.Children.Add(badge);
         head.Children.Add(titleText);
 
@@ -125,11 +130,8 @@ public sealed partial class TweaksPage : Page
             ? "Undoes every applied tweak"
             : $"{profile.TweakIds.Count} tweak{Fmt.S(profile.TweakIds.Count)} · all reversible";
 
+        // No line cap: the strip sizes every card to the tallest description at the current width.
         var desc = Muted(profile.Description, 12);
-        // Kept as a backstop so an over-long future description degrades to an ellipsis instead of
-        // spilling out of the fixed-height card; the card is sized to fit today's longest one.
-        desc.MaxLines = 8;
-        desc.TextTrimming = TextTrimming.CharacterEllipsis;
         desc.VerticalAlignment = VerticalAlignment.Top;
 
         var body = new StackPanel { Spacing = 8 };

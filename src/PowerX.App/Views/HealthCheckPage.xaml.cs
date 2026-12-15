@@ -109,12 +109,18 @@ public sealed partial class HealthCheckPage : Page
         }];
 
         var text = new StackPanel { Spacing = 2 };
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        head.Children.Add(new TextBlock
+        // A ShrinkRow, not a horizontal StackPanel: the StackPanel measured the title at infinite
+        // width, so its ellipsis never applied and a long title pushed the category chip off the row.
+        var head = new Controls.ShrinkRow { Spacing = 8 };
+        var title = new TextBlock
         {
             Text = r.Title, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
-        });
+        };
+        ToolTipService.SetToolTip(title, r.Title);
+        Controls.ShrinkRow.SetShrinkOrder(title, 1);
+        Controls.ShrinkRow.SetShrinkMin(title, 80);
+        head.Children.Add(title);
         head.Children.Add(Chip(r.Category, (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
         text.Children.Add(head);
         text.Children.Add(new TextBlock

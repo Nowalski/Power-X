@@ -89,7 +89,7 @@ public sealed partial class TemperaturePage : Page
                 r.Category == ThermalCategory.Disk ? "Disk" : "System",
                 detail,
                 Visibility.Visible,
-                $"{r.TemperatureC:0.#} °C",
+                r.TemperatureC.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture),   // the template adds the unit
                 r.TemperatureC switch
                 {
                     >= 75 => critical,

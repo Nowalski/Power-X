@@ -27,6 +27,22 @@ public sealed partial class WrapPanel : Panel
         DependencyProperty.Register(nameof(ItemHeight), typeof(double), typeof(WrapPanel),
             new PropertyMetadata(double.NaN, OnLayoutChanged));
 
+    /// <summary>
+    /// Fills the row instead of using a fixed cell width: as many columns as fit at this minimum
+    /// width, each widened to share the row equally, and every cell as tall as the tallest child
+    /// at that width (unless <see cref="ItemHeight"/> is set). Takes precedence over
+    /// <see cref="ItemWidth"/>.
+    /// </summary>
+    public static readonly DependencyProperty MinItemWidthProperty =
+        DependencyProperty.Register(nameof(MinItemWidth), typeof(double), typeof(WrapPanel),
+            new PropertyMetadata(double.NaN, OnLayoutChanged));
+
+    public double MinItemWidth
+    {
+        get => (double)GetValue(MinItemWidthProperty);
+        set => SetValue(MinItemWidthProperty, value);
+    }
+
     public double HorizontalSpacing
     {
         get => (double)GetValue(HorizontalSpacingProperty);
@@ -54,8 +70,55 @@ public sealed partial class WrapPanel : Panel
     private static void OnLayoutChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         => ((WrapPanel)d).InvalidateMeasure();
 
+    /// <summary>The cell height MinItemWidth mode measured, reused by the arrange pass.</summary>
+    private double _gridCellHeight;
+
+    /// <summary>Column count and cell width for MinItemWidth mode at a given row width.</summary>
+    private (int Columns, double Width) GridCells(double width)
+    {
+        double min = Math.Max(1, MinItemWidth), s = HorizontalSpacing;
+        int count = Math.Max(1, Children.Count);
+        if (double.IsInfinity(width) || double.IsNaN(width)) return (count, min);
+        int cols = (int)Math.Floor((width + s) / (min + s));
+        cols = Math.Clamp(cols, 1, count);
+        return (cols, Math.Max(0, (width - (cols - 1) * s) / cols));
+    }
+
+    private Size MeasureGrid(Size availableSize)
+    {
+        var (cols, w) = GridCells(availableSize.Width);
+        bool hasFixedH = !double.IsNaN(ItemHeight);
+        double h = 0;
+        foreach (var child in Children)
+        {
+            child.Measure(new Size(w, hasFixedH ? ItemHeight : double.PositiveInfinity));
+            h = Math.Max(h, hasFixedH ? ItemHeight : child.DesiredSize.Height);
+        }
+        _gridCellHeight = h;
+        int rows = (Children.Count + cols - 1) / cols;
+        double totalW = Children.Count == 0 ? 0 : cols * w + (cols - 1) * HorizontalSpacing;
+        double totalH = rows == 0 ? 0 : rows * h + (rows - 1) * VerticalSpacing;
+        return new Size(totalW, totalH);
+    }
+
+    private Size ArrangeGrid(Size finalSize)
+    {
+        var (cols, w) = GridCells(finalSize.Width);
+        double h = _gridCellHeight;
+        int i = 0;
+        foreach (var child in Children)
+        {
+            int row = i / cols, col = i % cols;
+            child.Arrange(new Rect(col * (w + HorizontalSpacing), row * (h + VerticalSpacing), w, h));
+            i++;
+        }
+        int rows = (Children.Count + cols - 1) / cols;
+        return new Size(finalSize.Width, Math.Max(finalSize.Height, rows == 0 ? 0 : rows * h + (rows - 1) * VerticalSpacing));
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
+        if (!double.IsNaN(MinItemWidth)) return MeasureGrid(availableSize);
         double fixedW = ItemWidth, fixedH = ItemHeight;
         bool hasFixedW = !double.IsNaN(fixedW), hasFixedH = !double.IsNaN(fixedH);
 
@@ -91,6 +154,7 @@ public sealed partial class WrapPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
+        if (!double.IsNaN(MinItemWidth)) return ArrangeGrid(finalSize);
         double fixedW = ItemWidth, fixedH = ItemHeight;
         bool hasFixedW = !double.IsNaN(fixedW), hasFixedH = !double.IsNaN(fixedH);
 
