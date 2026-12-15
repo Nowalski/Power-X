@@ -18,7 +18,7 @@ A native Windows control center: monitor, diagnose, optimize, configure, clean, 
 - **Home**: a live overview (CPU, GPU, RAM, disk, network, uptime, top processes, recommendations, active profile). Each card drills into its page.
 - **Processes**: a tree with grouping, live columns, resource heat, search, stable selection, and a process inspector.
 - **Performance**: CPU, Memory, GPU, Network, each capability-detected.
-- **Startup**: Run and RunOnce keys, startup folders, scheduled tasks and services. Enable and disable first, not delete.
+- **Startup**: Run and RunOnce keys, startup folders, scheduled tasks and services. Enable and disable first, not delete. `powerx startup` lists the same entries, read-only, with the boot impact Windows measured.
 - **Services**: a modern services view for the common workflows, with dependency awareness and warnings on critical services.
 - **Network activity**: a per-process endpoint list, filterable by process. No automatic remote lookups.
 - **Debloat**: installed packages by category, with identity, scope, reversibility and a risk class. Nothing high-risk is preselected.
@@ -34,7 +34,7 @@ Global: a **search** box (processes, settings, tweaks, services, apps, pages) an
 What does this do? Why might I want it? What is the downside? Is a restart needed? Can I undo it? Is it recommended? Enforced by `TweakDefinition` required members and a catalog test.
 
 ## Profiles
-Recommended, Privacy, Potato mode (low-spec), Gaming (evidence-backed only), and Restore defaults. A profile is a visible set of individual tweaks; the full diff is shown before it applies. Security features are never turned off by a profile.
+Recommended, Privacy, Potato mode (low-spec), Gaming (evidence-backed only), and Restore defaults. A profile is a visible set of individual tweaks; the full diff is shown before it applies. Security features are never turned off by a profile. Potato mode is suggested (never applied) by the health check only on genuinely weak hardware: under 6 GB of reported memory, two or fewer logical processors, or only hard-drive storage.
 
 ## Out of scope
 Piracy, activation bypass, licence circumvention. Detection-evasion tooling. "Disable Defender for FPS" as a recommendation.

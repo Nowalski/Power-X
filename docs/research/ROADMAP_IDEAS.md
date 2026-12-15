@@ -81,11 +81,13 @@ Legend: **effort** S/M/L, **risk** = how easily it violates a principle or desta
   confirmation before applying (never silent). Lets people share a setup without a script.
 - **Effort** S-M · **Risk** low (import is just `ApplyMany` behind a preview) · builds on D-018.
 
-### 11. "Potato mode" hardware-aware auto-suggest
+### 11. "Potato mode" hardware-aware auto-suggest  [SHIPPED]
 - On a low-RAM / HDD / low-core machine, *suggest* (not auto-apply) the lowspec profile + specific
   extras (e.g. disable search indexing on an HDD, not an SSD). Detection already partly in
   `CpuInfo` / `StorageInfo` / `MemoryHardware`.
 - **Effort** S · **Risk** low.
+- **Shipped** as a Health check item (`LowSpecAdvisor`): a 4 GB-class, two-thread or hard-drive-only PC
+  gets a Low suggestion pointing at Tweaks, and a hard-drive-only PC is told about search indexing.
 
 ---
 
