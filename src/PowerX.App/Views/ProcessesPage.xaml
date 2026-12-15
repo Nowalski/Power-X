@@ -29,6 +29,13 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <!-- The list spans both columns and its right padding keeps its rows out of the narrow
+             one (its scrollbar sits there instead), so the rows above end at the same right edge
+             as the rows below, 16 px in like every page that scrolls in PageScrollStyle. -->
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="16" />
+        </Grid.ColumnDefinitions>
 
         <StackPanel Grid.Row="0" Style="{StaticResource PageHeaderStyle}">
             <TextBlock Text="Processes" Style="{StaticResource PageTitleStyle}" />
@@ -88,7 +95,7 @@
              SelectionMode None: the selection is kept by PID in code-behind and drawn by the row
              template, because the ListView's own selection, moved from slot to slot as the
              selected process re-ranks, scrolled the list after it (see ProcessesPage). -->
-        <ListView Grid.Row="3" x:Name="List" SelectionMode="None"
+        <ListView Grid.Row="3" Grid.ColumnSpan="2" Padding="0,0,16,0" x:Name="List" SelectionMode="None"
                   IsItemClickEnabled="True" ItemClick="List_ItemClick" GotFocus="List_GotFocus"
                   ShowsScrollingPlaceholders="False"
                   ContainerContentChanging="List_ContainerContentChanging"

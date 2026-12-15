@@ -7,12 +7,18 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <!-- The scroller spans both columns and its PageScrollStyle padding keeps its cards out of
+             the narrow one, so the header above ends at the same right edge as the cards below. -->
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="16" />
+        </Grid.ColumnDefinitions>
         <StackPanel Grid.Row="0" Style="{StaticResource PageHeaderStyle}">
             <TextBlock Text="Change history" Style="{StaticResource PageTitleStyle}" />
             <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                        Text="Every tweak PowerX has applied or restored on this PC, newest first, with the state before and after." />
         </StackPanel>
-        <ScrollViewer Grid.Row="1">
+        <ScrollViewer Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
             <StackPanel x:Name="Timeline" Spacing="8" Padding="0,0,0,16" />
         </ScrollViewer>
     </Grid>

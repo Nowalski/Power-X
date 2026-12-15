@@ -49,9 +49,10 @@ internal static class PageLayout
 
     /// <summary>
     /// <see cref="LeftCap"/> for a page whose content is a Grid filling the page, with its list
-    /// scrolling inside it rather than the whole page scrolling. No gutter: the Grid already
-    /// reaches the page's right edge (its rows keep their own distance from the list's
-    /// scrollbar), so below the cap nothing moves.
+    /// scrolling inside it rather than the whole page scrolling. No gutter here: such a Grid has
+    /// a 16 px (<see cref="ScrollGutter"/>) last column that only its list spans, with the list
+    /// padded out of it, so its rows end where a scrolling page's content does and the list's
+    /// scrollbar sits in that column.
     /// </summary>
     public static void CapListPage(Page page, double cap = ListCap)
     {

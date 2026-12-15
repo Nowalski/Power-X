@@ -10,6 +10,13 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <!-- The list spans both columns and its right padding keeps its rows out of the narrow
+             one (its scrollbar sits there instead), so the rows above end at the same right edge
+             as the rows below, 16 px in like every page that scrolls in PageScrollStyle. -->
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="16" />
+        </Grid.ColumnDefinitions>
 
         <StackPanel Grid.Row="0" Style="{StaticResource PageHeaderStyle}">
             <TextBlock Text="Firewall" Style="{StaticResource PageTitleStyle}" />
@@ -37,7 +44,7 @@
             <Button x:Name="OpenFw" Grid.Column="4" Content="Windows Firewall" Click="OpenFw_Click" />
         </Grid>
 
-        <ListView Grid.Row="3" x:Name="List" SelectionMode="None" ShowsScrollingPlaceholders="True">
+        <ListView Grid.Row="3" Grid.ColumnSpan="2" Padding="0,0,16,0" x:Name="List" SelectionMode="None" ShowsScrollingPlaceholders="True">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />

@@ -10,6 +10,13 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+        <!-- Everything sits in the wide column; the narrow one is the 16 px right gutter every
+             page that scrolls in PageScrollStyle keeps, so the cards and the console end at the
+             same right edge as other pages' content. -->
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="16" />
+        </Grid.ColumnDefinitions>
 
         <StackPanel Grid.Row="0" Style="{StaticResource PageHeaderStyle}">
             <StackPanel Orientation="Horizontal" Spacing="6">
