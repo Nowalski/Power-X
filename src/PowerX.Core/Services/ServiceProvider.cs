@@ -210,6 +210,60 @@ public static class ServiceProvider
         finally { ServiceNative.CloseServiceHandle(scm); }
     }
 
+    /// <summary>
+    /// Set only the SCM start type (0-4, as the service's <c>Start</c> registry value), leaving
+    /// the delayed-start flag alone. For callers that snapshot and put back the raw value, such
+    /// as <see cref="PowerX.Core.Diagnostics.WindowsUpdateControl"/>: going through
+    /// <see cref="SetStartMode"/> would clear a delayed start (UsoSvc's default) on the way back.
+    /// </summary>
+    public static ActionResult SetStartType(string name, int startType)
+    {
+        if (startType is < 0 or > 4) return ActionResult.Fail("Unknown start type.");
+        nint scm = ServiceNative.OpenSCManagerW(null, null, ServiceNative.SC_MANAGER_CONNECT);
+        if (scm == 0) return ActionResult.Fail(ScmError(Marshal.GetLastPInvokeError()));
+        try
+        {
+            nint svc = ServiceNative.OpenServiceW(scm, name, ServiceNative.SERVICE_CHANGE_CONFIG);
+            if (svc == 0) return ActionResult.Fail(ScmError(Marshal.GetLastPInvokeError()));
+            try
+            {
+                return ServiceNative.ChangeServiceConfigW(svc,
+                        ServiceNative.SERVICE_NO_CHANGE, (uint)startType, ServiceNative.SERVICE_NO_CHANGE,
+                        null, null, 0, null, null, null, null)
+                    ? ActionResult.Ok
+                    : ActionResult.Fail(ScmError(Marshal.GetLastPInvokeError()));
+            }
+            finally { ServiceNative.CloseServiceHandle(svc); }
+        }
+        catch (Exception ex) { return ActionResult.Fail(ex.Message); }
+        finally { ServiceNative.CloseServiceHandle(scm); }
+    }
+
+    /// <summary>
+    /// The start type the SCM is using right now (0-4), and whether the service is running; null
+    /// when the service does not exist or cannot be queried. This can differ from the registry's
+    /// <c>Start</c> value: a direct registry write only reaches the SCM at the next boot.
+    /// </summary>
+    public static (int StartType, bool Running)? LiveState(string name)
+    {
+        try
+        {
+            using var sc = new ServiceController(name);
+            int start = sc.StartType switch
+            {
+                ServiceStartMode.Boot => 0,
+                ServiceStartMode.System => 1,
+                ServiceStartMode.Automatic => 2,
+                ServiceStartMode.Manual => 3,
+                ServiceStartMode.Disabled => 4,
+                _ => -1,
+            };
+            bool running = sc.Status is not ServiceControllerStatus.Stopped;
+            return (start, running);
+        }
+        catch (Exception) { return null; }
+    }
+
     // ---------------------------------------------------------------- internals
 
     private static string ScmError(int error) => error switch

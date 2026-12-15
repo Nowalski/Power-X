@@ -174,6 +174,8 @@ public sealed partial class ToolsPage : Page
             _ => ("Active. Updates install normally.",
                 (Style)Application.Current.Resources["SuccessDotInfoBadgeStyle"], true),
         };
+        // A start type Windows applies only at the next boot, or a disabled service still running.
+        if (st.RestartNeeded) WuStatus.Text += "  " + WindowsUpdateControl.RestartNeededText;
     }
 
     /// <summary>A Windows Update change (or its confirmation) is under way.</summary>
@@ -213,12 +215,11 @@ public sealed partial class ToolsPage : Page
         try
         {
             if (!await Dialogs.ConfirmAsync("Disable Windows Update completely?",
-                    "The machine will stop downloading security and quality updates until you choose Restore. " +
+                    "The update services are stopped now, and the machine will not download security and quality updates until you choose Restore. " +
                     "This is a security trade-off. Continue?", "Disable", destructive: true, XamlRoot)) return;
-            var r = await Task.Run(WindowsUpdateControl.Disable);
+            var (r, restart) = await Task.Run(() => (WindowsUpdateControl.Disable(), WindowsUpdateControl.Status().RestartNeeded));
             if (!r.Success) await Dialogs.InfoAsync("Could not disable Windows Update", r.Message, XamlRoot);
-            else await Dialogs.InfoAsync("Windows Update disabled", "Update services, tasks and policy have been turned off. Use Restore defaults to undo this, then restart."
-                + (string.IsNullOrEmpty(r.Message) ? "" : "\n\n" + r.Message), XamlRoot);
+            else await Dialogs.InfoAsync("Windows Update disabled", WindowsUpdateControl.DisabledText(restart, r.Message), XamlRoot);
         }
         finally { SetWuBusy(false); }
     }
@@ -233,9 +234,9 @@ public sealed partial class ToolsPage : Page
                     "Puts the update services, scheduled tasks and policies back as they were before PowerX disabled them "
                     + "(or to Windows' defaults, if they were turned off some other way), and ends any pause.",
                     "Restore", destructive: false, XamlRoot)) return;
-            var r = await Task.Run(WindowsUpdateControl.Restore);
+            var (r, restart) = await Task.Run(() => (WindowsUpdateControl.Restore(), WindowsUpdateControl.Status().RestartNeeded));
             if (!r.Success) await Dialogs.InfoAsync("Restore failed", r.Message, XamlRoot);
-            else await Dialogs.InfoAsync("Windows Update restored", "Services, tasks and policy are back as they were, and any pause has ended. A restart is recommended.", XamlRoot);
+            else await Dialogs.InfoAsync("Windows Update restored", WindowsUpdateControl.RestoredText(restart, r.Message), XamlRoot);
         }
         finally { SetWuBusy(false); }
     }

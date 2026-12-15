@@ -1,13 +1,22 @@
 using System.Text.Json;
 using Microsoft.Win32;
 using PowerX.Core.Processes;
+using PowerX.Core.Services;
 using PowerX.Core.Startup;
 
 namespace PowerX.Core.Diagnostics;
 
 public enum WindowsUpdateState { Normal, Paused, Disabled }
 
-public sealed record WindowsUpdateStatus(WindowsUpdateState State, DateTimeOffset? PausedUntil, int MaxPauseDays);
+/// <param name="RestartNeeded">A change is written but Windows only applies it at the next boot:
+/// an update service's start type in the registry differs from the one the Service Control
+/// Manager is using, or a service set to disabled is still running.</param>
+public sealed record WindowsUpdateStatus(WindowsUpdateState State, DateTimeOffset? PausedUntil, int MaxPauseDays,
+                                         bool RestartNeeded = false);
+
+/// <summary>One update service as the registry (<c>Start</c>, -1 when the key is missing) and the
+/// Service Control Manager (null when it cannot be queried) see it.</summary>
+public sealed record WuServiceState(string Name, int RegistryStart, int? LiveStart, bool Running);
 
 /// <summary>
 /// Pause / disable / restore Windows Update using documented UX settings, Group Policy keys,
@@ -35,10 +44,30 @@ public static class WindowsUpdateControl
         @"\Microsoft\Windows\InstallService\ScanForUpdatesAsUser",
     ];
 
+    public const string RestartNeededText = "Restart needed for this to take effect.";
+
+    /// <summary>
+    /// True when what is written for these services is not what is in force: the SCM reads a
+    /// service's registry <c>Start</c> value only at boot, so a registry-only write (the fallback
+    /// when the SCM refuses) waits for a restart, and so does a disabled service that could not
+    /// be stopped.
+    /// </summary>
+    public static bool RestartNeeded(IEnumerable<WuServiceState> services) => services.Any(s =>
+        (s.RegistryStart >= 0 && s.LiveStart is int live && live >= 0 && live != s.RegistryStart)
+        || (s.RegistryStart == 4 && s.Running));
+
+    private static List<WuServiceState> ServiceStates() =>
+        UpdateServices.Select(name =>
+        {
+            var live = ServiceProvider.LiveState(name);
+            return new WuServiceState(name, ServiceStart(name), live?.StartType, live?.Running ?? false);
+        }).ToList();
+
     public static WindowsUpdateStatus Status()
     {
         using var ux = Registry.LocalMachine.OpenSubKey(Ux);
         int maxPause = ux?.GetValue("FlightSettingsMaxPauseDays") is int m ? m : 35;
+        bool restart = RestartNeeded(ServiceStates());
 
         // "Disabled" if any of the levers our Disable() pulls is down: the core service is set to
         // disabled, the update orchestrator service is disabled, or the AU 'never check' policy is
@@ -47,14 +76,14 @@ public static class WindowsUpdateControl
             || ServiceStart("UsoSvc") == 4
             || (PolicyDword(AuPolicy, "NoAutoUpdate") == 1 && PolicyDword(AuPolicy, "AUOptions") == 1))
         {
-            return new WindowsUpdateStatus(WindowsUpdateState.Disabled, null, maxPause);
+            return new WindowsUpdateStatus(WindowsUpdateState.Disabled, null, maxPause, restart);
         }
 
         var expiry = ParseDate(ux?.GetValue("PauseUpdatesExpiryTime")?.ToString());
         if (expiry is { } e && e > DateTimeOffset.UtcNow)
-            return new WindowsUpdateStatus(WindowsUpdateState.Paused, e, maxPause);
+            return new WindowsUpdateStatus(WindowsUpdateState.Paused, e, maxPause, restart);
 
-        return new WindowsUpdateStatus(WindowsUpdateState.Normal, null, maxPause);
+        return new WindowsUpdateStatus(WindowsUpdateState.Normal, null, maxPause, restart);
     }
 
     private static int ServiceStart(string name)
@@ -183,17 +212,19 @@ public static class WindowsUpdateControl
                 SaveSnapshot(snap);
             }
 
-            // WaaSMedicSvc (and on some builds uhssvc) has a registry key that even administrators
-            // cannot write. Skip what Windows refuses instead of aborting halfway through, which
-            // used to leave the policy and task levers untouched and report a misleading
-            // "Administrator rights required".
+            // Through the SCM, so the start type holds now; a registry-only write waited for the
+            // next boot. WaaSMedicSvc (and on some builds uhssvc) refuses even administrators:
+            // skip what Windows refuses instead of aborting halfway through, which used to leave
+            // the policy and task levers untouched and report a misleading "Administrator rights
+            // required".
             var refused = new List<string>();
+            var pending = new List<string>();
             foreach (var name in UpdateServices)
             {
-                try { SetServiceStart(name, 4); }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+                switch (ApplyStart(name, 4))
                 {
-                    refused.Add(name);
+                    case StartChange.Refused: refused.Add(name); break;
+                    case StartChange.Pending: pending.Add(name); break;
                 }
             }
 
@@ -206,10 +237,20 @@ public static class WindowsUpdateControl
                 wu.SetValue(DoNotConnect, 1, RegistryValueKind.DWord);
 
             ScheduledTasks.SetEnabledMany(UpdateTasks, false);
-            return refused.Count == 0
-                ? ActionResult.Ok
-                : new ActionResult(true, $"Windows Update is disabled. Windows protects {string.Join(", ", refused)}, "
-                    + "so that service was left as it was; it may re-enable updates on its own.");
+
+            // A disabled service that is still running keeps checking and downloading until it
+            // stops, so stop it now rather than at the next boot. Stopping wuauserv is what
+            // Microsoft's own reset steps do; an install in progress resumes when it next starts.
+            var stillRunning = new List<string>();
+            foreach (var name in UpdateServices)
+            {
+                if (refused.Contains(name) || ServiceProvider.LiveState(name) is not { Running: true }) continue;
+                ServiceProvider.Stop(name);
+                if (ServiceProvider.LiveState(name) is { Running: true }) stillRunning.Add(name);
+            }
+
+            string? details = ChangeDetails(disabling: true, refused, pending, stillRunning);
+            return details is null ? ActionResult.Ok : new ActionResult(true, details);
         }
         catch (UnauthorizedAccessException) { return ActionResult.Fail("Administrator rights required."); }
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
@@ -228,11 +269,24 @@ public static class WindowsUpdateControl
             // overwrite the user's own settings.
             if (snap is null && Status().State != WindowsUpdateState.Disabled)
                 return ActionResult.Ok;
+            var refused = new List<string>();
+            var pending = new List<string>();
+            var restored = new Dictionary<string, int>();
+            void Put(string name, int start)
+            {
+                switch (ApplyStart(name, start))
+                {
+                    case StartChange.Refused: refused.Add(name); break;
+                    case StartChange.Pending: pending.Add(name); break;
+                    case StartChange.Applied: restored[name] = start; break;
+                }
+            }
+
             if (snap is not null)
             {
                 foreach (var name in UpdateServices)
                     if (snap.Services.TryGetValue(name, out int prior))
-                        TrySetServiceStart(name, prior);
+                        Put(name, prior);
                     // absent from the snapshot ⇒ the service key didn't exist then ⇒ leave it
 
                 using (var au = Registry.LocalMachine.OpenSubKey(AuPolicy, writable: true))
@@ -246,15 +300,15 @@ public static class WindowsUpdateControl
                     ScheduledTasks.SetEnabled(task, snap.Tasks.TryGetValue(task, out bool b) ? b : true);
 
                 ClearSnapshot();
-                return ActionResult.Ok;
+                return Restored(refused, pending, restored);
             }
 
             // No snapshot (disabled by an older PowerX or another tool) — fall back to the
             // documented Windows defaults.
-            TrySetServiceStart("wuauserv", 3);
-            TrySetServiceStart("UsoSvc", 2);
-            TrySetServiceStart("WaaSMedicSvc", 3);
-            TrySetServiceStart("uhssvc", 3);
+            Put("wuauserv", 3);
+            Put("UsoSvc", 2);
+            Put("WaaSMedicSvc", 3);
+            Put("uhssvc", 3);
 
             using (var au = Registry.LocalMachine.OpenSubKey(AuPolicy, writable: true))
             {
@@ -265,7 +319,7 @@ public static class WindowsUpdateControl
                 wu?.DeleteValue(DoNotConnect, false);
 
             ScheduledTasks.SetEnabledMany(UpdateTasks, true);
-            return ActionResult.Ok;
+            return Restored(refused, pending, restored);
         }
         catch (UnauthorizedAccessException) { return ActionResult.Fail("Administrator rights required."); }
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
@@ -285,12 +339,77 @@ public static class WindowsUpdateControl
         foreach (var v in UxPauseValues) ux.DeleteValue(v, throwOnMissingValue: false);
     }
 
-    // Restore must not stop at a protected key either, or the policies and tasks behind it stay off.
-    private static void TrySetServiceStart(string name, int start)
+    /// <summary>
+    /// Start the services that are back on Automatic, so updates resume now instead of at the
+    /// next boot (the others are demand- or trigger-started and need nothing), then report.
+    /// </summary>
+    private static ActionResult Restored(List<string> refused, List<string> pending, Dictionary<string, int> restored)
     {
-        try { SetServiceStart(name, start); }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException) { }
+        foreach (var (name, start) in restored)
+            if (start == 2 && ServiceProvider.LiveState(name) is { Running: false })
+                ServiceProvider.Start(name);   // best effort: a failure here leaves it for the next boot
+        string? details = ChangeDetails(disabling: false, refused, pending, []);
+        return details is null ? ActionResult.Ok : new ActionResult(true, details);
     }
+
+    private enum StartChange { Applied, Pending, Refused, Missing }
+
+    /// <summary>
+    /// Set a service's start type through the SCM, which applies it at once. When the SCM says
+    /// no, fall back to the registry value, which applies at the next boot (Pending). Restore
+    /// must not stop at a protected key either, or the policies and tasks behind it stay off, so
+    /// a refusal is reported rather than thrown.
+    /// </summary>
+    private static StartChange ApplyStart(string name, int start)
+    {
+        if (ServiceStart(name) < 0) return StartChange.Missing;
+        if (ServiceProvider.SetStartType(name, start).Success) return StartChange.Applied;
+        try
+        {
+            SetServiceStart(name, start);
+            return StartChange.Pending;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return StartChange.Refused;
+        }
+    }
+
+    /// <summary>
+    /// The part of a Disable or Restore result that is not plain success: services Windows
+    /// protects, start types that apply only at the next boot, services that did not stop.
+    /// Null when there is nothing to add.
+    /// </summary>
+    public static string? ChangeDetails(bool disabling, IReadOnlyCollection<string> refused,
+                                        IReadOnlyCollection<string> pending, IReadOnlyCollection<string> stillRunning)
+    {
+        var lines = new List<string>();
+        if (refused.Count > 0)
+            lines.Add(disabling
+                ? $"Windows protects {string.Join(", ", refused)}, so {(refused.Count == 1 ? "that service was" : "those services were")} left as {(refused.Count == 1 ? "it was" : "they were")}; "
+                  + "it may re-enable updates on its own."
+                : $"Windows protects {string.Join(", ", refused)}, so {(refused.Count == 1 ? "its" : "their")} start type could not be put back.");
+        if (pending.Count > 0)
+            lines.Add($"Windows applies the new start type of {string.Join(", ", pending)} at the next restart.");
+        if (stillRunning.Count > 0)
+            lines.Add($"{string.Join(", ", stillRunning)} did not stop and keeps running until the next restart.");
+        return lines.Count == 0 ? null : string.Join("\n", lines);
+    }
+
+    /// <summary>What the Disable confirmation says once it is done.</summary>
+    public static string DisabledText(bool restartNeeded, string? details) =>
+        "Update services are stopped and set to disabled, and the update tasks and policy are off. "
+        + "Use Restore defaults to undo this."
+        + Tail(restartNeeded, details);
+
+    /// <summary>What Restore says once it is done.</summary>
+    public static string RestoredText(bool restartNeeded, string? details) =>
+        "Services, tasks and policy are back as they were, and any pause has ended."
+        + Tail(restartNeeded, details);
+
+    private static string Tail(bool restartNeeded, string? details) =>
+        (restartNeeded ? "\n\n" + RestartNeededText : " This takes effect now; no restart is needed.")
+        + (string.IsNullOrEmpty(details) ? "" : "\n\n" + details);
 
     private static void SetServiceStart(string name, int start)
     {
