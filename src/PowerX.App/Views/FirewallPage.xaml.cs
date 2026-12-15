@@ -110,7 +110,9 @@ public sealed partial class FirewallPage : Page
                 r.Program.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 r.Grouping.Contains(_filter, StringComparison.OrdinalIgnoreCase));
 
-        var rows = shown.Take(600).Select(r =>
+        // No cap: the list is a virtualizing ListView, and a stock Windows 11 install already has
+        // several hundred rules. The 600 it used to stop at hid the rest from "All" without a word.
+        var rows = shown.Select(r =>
         {
             var profiles = new List<string>();
             if (r.Domain) profiles.Add("domain");
