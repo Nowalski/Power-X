@@ -233,9 +233,15 @@ public sealed partial class MainWindow : Window
 
     private void UpdateBar_Close(InfoBar sender, object args)
     {
-        // remember the dismissal so we don't nag about this same version again
-        var m = System.Text.RegularExpressions.Regex.Match(sender.Message ?? "", @"PowerX (\d+\.\d+\.\d+)");
-        if (m.Success) { AppSettings.Current.DismissedUpdateVersion = m.Groups[1].Value; AppSettings.Current.Save(); }
+        // Remember the dismissal so we don't nag about this same version again. Stored exactly as
+        // the silent check compares it (result.Latest.ToString()): the version used to be scraped
+        // out of the message with an x.y.z pattern, so a manifest version of "0.2" was never
+        // remembered and "0.1.29.0" was stored as "0.1.29", and the bar came back every launch.
+        if (_update?.Latest is { } latest)
+        {
+            AppSettings.Current.DismissedUpdateVersion = latest.ToString();
+            AppSettings.Current.Save();
+        }
     }
 
     /// <summary>Select a nav item by tag (used by in-page links, e.g. Home → Tweaks).</summary>
