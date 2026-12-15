@@ -123,7 +123,7 @@ public sealed partial class SettingsPage : Page
                             || (hex == "System" && (string.IsNullOrWhiteSpace(current) || current.Equals("System", StringComparison.OrdinalIgnoreCase)));
 
             Brush fill = hex == "System"
-                ? (Brush)Application.Current.Resources["ControlFillColorDefaultBrush"]
+                ? (Brush)AppResources.Get("ControlFillColorDefaultBrush")
                 : new SolidColorBrush(Hex(hex));
 
             var dot = new Border
@@ -133,7 +133,7 @@ public sealed partial class SettingsPage : Page
                 CornerRadius = new CornerRadius(13),
                 Background = fill,
                 BorderThickness = new Thickness(selected ? 2 : 1),
-                BorderBrush = (Brush)Application.Current.Resources[selected ? "AccentTextFillColorPrimaryBrush" : "CardStrokeColorDefaultBrush"],
+                BorderBrush = (Brush)AppResources.Get(selected ? "AccentTextFillColorPrimaryBrush" : "CardStrokeColorDefaultBrush"),
             };
             if (hex == "System")
                 dot.Child = new TextBlock { Text = "A", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -430,7 +430,7 @@ public sealed partial class SettingsPage : Page
             Section($"Remove {plan.AppsToRemove.Count} app{Fmt.S(plan.AppsToRemove.Count)}, using the Debloat page", plan.AppsToRemove);
             foreach (var w in plan.Warnings)
                 body.Children.Add(new TextBlock { Text = w, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-                    Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"] });
+                    Foreground = (Brush)AppResources.Get("SystemFillColorCautionBrush") });
 
             var dlg = new ContentDialog
             {

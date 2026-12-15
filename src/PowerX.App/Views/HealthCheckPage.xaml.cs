@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PowerX.Core.Diagnostics;
+using PowerX.App.Services;
 
 namespace PowerX.App.Views;
 
@@ -61,12 +62,12 @@ public sealed partial class HealthCheckPage : Page
     private void Render(HealthReport report)
     {
         ScoreText.Text = report.Score.ToString();
-        ScoreText.Foreground = (Brush)Application.Current.Resources[report.Score switch
+        ScoreText.Foreground = (Brush)AppResources.Get(report.Score switch
         {
             >= 85 => "SystemFillColorSuccessBrush",
             >= 60 => "SystemFillColorCautionBrush",
             _ => "SystemFillColorCriticalBrush",
-        }];
+        });
 
         ScanHeadline.Text = report.Items.Count == 0
             ? "Nothing to report"
@@ -81,7 +82,7 @@ public sealed partial class HealthCheckPage : Page
             List.Children.Add(new TextBlock
             {
                 Text = "Nothing outstanding in any of PowerX's checks. That is a good sign, though it does not mean the machine is perfect, only that nothing here needs attention right now.",
-                Style = (Style)Application.Current.Resources["MutedStyle"],
+                Style = (Style)AppResources.Get("MutedStyle"),
                 TextWrapping = TextWrapping.Wrap,
             });
             return;
@@ -92,7 +93,7 @@ public sealed partial class HealthCheckPage : Page
             List.Children.Add(new TextBlock
             {
                 Text = $"{ImpactHeading(group.Key)}  ({group.Count()})",
-                Style = (Style)Application.Current.Resources["SectionHeaderStyle"],
+                Style = (Style)AppResources.Get("SectionHeaderStyle"),
                 Margin = new Thickness(2, 10, 0, 2),
             });
             foreach (var item in group) List.Children.Add(BuildRow(item));
@@ -101,12 +102,12 @@ public sealed partial class HealthCheckPage : Page
 
     private Border BuildRow(Recommendation r)
     {
-        var brush = (Brush)Application.Current.Resources[r.Impact switch
+        var brush = (Brush)AppResources.Get(r.Impact switch
         {
             RecommendationImpact.High => "SystemFillColorCriticalBrush",
             RecommendationImpact.Medium => "SystemFillColorCautionBrush",
             _ => "TextFillColorSecondaryBrush",
-        }];
+        });
 
         var text = new StackPanel { Spacing = 2 };
         // A ShrinkRow, not a horizontal StackPanel: the StackPanel measured the title at infinite
@@ -114,19 +115,19 @@ public sealed partial class HealthCheckPage : Page
         var head = new Controls.ShrinkRow { Spacing = 8 };
         var title = new TextBlock
         {
-            Text = r.Title, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Text = r.Title, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
         };
         ToolTipService.SetToolTip(title, r.Title);
         Controls.ShrinkRow.SetShrinkOrder(title, 1);
         Controls.ShrinkRow.SetShrinkMin(title, 80);
         head.Children.Add(title);
-        head.Children.Add(Chip(r.Category, (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
+        head.Children.Add(Chip(r.Category, (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
         text.Children.Add(head);
         text.Children.Add(new TextBlock
         {
             Text = r.Detail, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
         });
 
         var grid = new Grid { ColumnSpacing = 12 };
@@ -148,7 +149,7 @@ public sealed partial class HealthCheckPage : Page
             grid.Children.Add(go);
         }
 
-        return new Border { Style = (Style)Application.Current.Resources["CardStyle"], Padding = new Thickness(12, 10, 12, 11), Child = grid };
+        return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(12, 10, 12, 11), Child = grid };
     }
 
     private static string ImpactHeading(RecommendationImpact i) => i switch
@@ -160,7 +161,7 @@ public sealed partial class HealthCheckPage : Page
 
     private static Border Chip(string text, Brush fg) => new()
     {
-        Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
         CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
         VerticalAlignment = VerticalAlignment.Center,
         Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },

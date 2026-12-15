@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PowerX.Core.Diagnostics;
+using PowerX.App.Services;
 
 namespace PowerX.App.Views;
 
@@ -88,9 +89,9 @@ public sealed partial class FirewallPage : Page
                      + (review > 0 ? $"  {review} broad inbound-allow rule{Fmt.S(review)} worth a look." : "")
                      + "  Read-only; PowerX does not change firewall rules.";
 
-        var caution = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
-        var ok = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-        var crit = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        var caution = (Brush)AppResources.Get("SystemFillColorCautionBrush");
+        var ok = (Brush)AppResources.Get("TextFillColorSecondaryBrush");
+        var crit = (Brush)AppResources.Get("SystemFillColorCriticalBrush");
 
         IEnumerable<FirewallRule> shown = _all;
         if (_dir == 1) shown = shown.Where(r => r.Direction == FwDirection.In);

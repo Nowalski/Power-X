@@ -35,7 +35,7 @@ public sealed class ChartToolbar : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        _stats.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        _stats.Foreground = (Microsoft.UI.Xaml.Media.Brush)AppResources.Get("TextFillColorSecondaryBrush");
         Children.Add(_stats);
 
         ToolTipService.SetToolTip(_reset, "Start the session minimum, average and peak over from now");

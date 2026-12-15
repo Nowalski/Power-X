@@ -142,7 +142,7 @@ public sealed partial class GpuPage : Page
             var body = new StackPanel { Spacing = 8 };
             body.Children.Add(new TextBlock
             {
-                Text = a.Name, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+                Text = a.Name, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             });
 
@@ -150,18 +150,18 @@ public sealed partial class GpuPage : Page
             loadRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             loadRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var bar = new Controls.LoadBar { VerticalAlignment = VerticalAlignment.Center };
-            var pct = new TextBlock { Style = (Style)Application.Current.Resources["MonoStyle"], VerticalAlignment = VerticalAlignment.Center };
+            var pct = new TextBlock { Style = (Style)AppResources.Get("MonoStyle"), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(pct, 1);
             loadRow.Children.Add(bar);
             loadRow.Children.Add(pct);
             body.Children.Add(loadRow);
 
-            var vram = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
-            var engine = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"] };
+            var vram = new TextBlock { FontSize = 12, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush") };
+            var engine = new TextBlock { FontSize = 12, Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush") };
             body.Children.Add(vram);
             body.Children.Add(engine);
 
-            var card = new Border { Style = (Style)Application.Current.Resources["CardStyle"], Child = body, Visibility = Visibility.Collapsed };
+            var card = new Border { Style = (Style)AppResources.Get("CardStyle"), Child = body, Visibility = Visibility.Collapsed };
             AdapterCards.Children.Add(card);
             _adapterCards[a.Luid] = new AdapterCardRefs(card, bar, pct, vram, engine);
         }

@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PowerX.Core.Diagnostics;
 using PowerX.Core.Diagnostics.Crash;
+using PowerX.App.Services;
 
 namespace PowerX.App.Views;
 
@@ -105,7 +106,7 @@ public sealed partial class CrashPage : Page
         header.Children.Add(new TextBlock
         {
             Text = i.Subject,
-            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
             VerticalAlignment = VerticalAlignment.Center,
         });
         header.Children.Add(Chip(KindWord(i.Kind), KindBrush(i.Kind)));
@@ -114,7 +115,7 @@ public sealed partial class CrashPage : Page
         {
             Text = i.When.LocalDateTime.ToString("ddd d MMM, HH:mm"),
             FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
         });
 
         var body = new StackPanel { Spacing = 10, Margin = new Thickness(0, 6, 0, 2) };
@@ -142,7 +143,7 @@ public sealed partial class CrashPage : Page
         {
             Text = $"Source: {i.Source}. PowerX did not download symbols, open a dump in a debugger, or upload anything.",
             FontSize = 11, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
         });
 
         var expander = new Expander
@@ -155,7 +156,7 @@ public sealed partial class CrashPage : Page
         };
         return new Border
         {
-            Style = (Style)Application.Current.Resources["CardStyle"],
+            Style = (Style)AppResources.Get("CardStyle"),
             Padding = new Thickness(6, 0, 6, 0),
             Child = expander,
         };
@@ -167,7 +168,7 @@ public sealed partial class CrashPage : Page
         host.Children.Add(new TextBlock
         {
             Text = title, FontSize = 12,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
         });
         foreach (var l in lines)
             host.Children.Add(new TextBlock
@@ -176,15 +177,15 @@ public sealed partial class CrashPage : Page
                 FontSize = 12.5, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(l.StartsWith("  ") ? 14 : 0, 0, 0, 0),
                 Foreground = tertiary
-                    ? (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]
-                    : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"],
+                    ? (Brush)AppResources.Get("TextFillColorTertiaryBrush")
+                    : (Brush)AppResources.Get("TextFillColorPrimaryBrush"),
             });
     }
 
     private TextBlock Note(string text) => new()
     {
         Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 4, 0, 4),
-        Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+        Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
     };
 
     private static string KindWord(CrashKind k, bool plural = false)
@@ -211,19 +212,19 @@ public sealed partial class CrashPage : Page
 
     private Border Chip(string text, Brush fg) => new()
     {
-        Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
         CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
         VerticalAlignment = VerticalAlignment.Center,
         Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
     };
 
-    private static Brush KindBrush(CrashKind k) => (Brush)Application.Current.Resources[
+    private static Brush KindBrush(CrashKind k) => (Brush)AppResources.Get(
         k == CrashKind.Bugcheck ? "SystemFillColorCriticalBrush"
         : k == CrashKind.AppHang ? "SystemFillColorCautionBrush"
-        : "TextFillColorSecondaryBrush"];
+        : "TextFillColorSecondaryBrush");
 
-    private static Brush ConfBrush(CrashConfidence c) => (Brush)Application.Current.Resources[
+    private static Brush ConfBrush(CrashConfidence c) => (Brush)AppResources.Get(
         c == CrashConfidence.High ? "SystemFillColorSuccessBrush"
         : c == CrashConfidence.Moderate ? "SystemFillColorCautionBrush"
-        : "TextFillColorTertiaryBrush"];
+        : "TextFillColorTertiaryBrush");
 }

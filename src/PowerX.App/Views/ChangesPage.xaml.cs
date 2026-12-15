@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PowerX.Core.Diagnostics;
+using PowerX.App.Services;
 
 namespace PowerX.App.Views;
 
@@ -126,7 +127,7 @@ public sealed partial class ChangesPage : Page
             List.Children.Add(new TextBlock
             {
                 Text = "Startup entries, scheduled tasks, services, programs, drivers and tweaks all match.",
-                Style = (Style)Application.Current.Resources["MutedStyle"],
+                Style = (Style)AppResources.Get("MutedStyle"),
             });
             return;
         }
@@ -136,7 +137,7 @@ public sealed partial class ChangesPage : Page
             List.Children.Add(new TextBlock
             {
                 Text = $"{CategoryName(group.Key)}  ({group.Count()})",
-                Style = (Style)Application.Current.Resources["SectionHeaderStyle"],
+                Style = (Style)AppResources.Get("SectionHeaderStyle"),
                 Margin = new Thickness(2, 10, 0, 2),
             });
             foreach (var c in group)
@@ -148,16 +149,16 @@ public sealed partial class ChangesPage : Page
     {
         var (glyph, brush, verb) = c.Kind switch
         {
-            ChangeKind.Added => ("", (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"], "added"),
-            ChangeKind.Removed => ("", (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], "removed"),
-            _ => ("", (Brush)Application.Current.Resources["SystemFillColorCautionBrush"], "changed"),
+            ChangeKind.Added => ("", (Brush)AppResources.Get("SystemFillColorSuccessBrush"), "added"),
+            ChangeKind.Removed => ("", (Brush)AppResources.Get("SystemFillColorCriticalBrush"), "removed"),
+            _ => ("", (Brush)AppResources.Get("SystemFillColorCautionBrush"), "changed"),
         };
 
         var text = new StackPanel { Spacing = 1 };
         text.Children.Add(new TextBlock
         {
             Text = c.Label,
-            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
         text.Children.Add(new TextBlock
@@ -169,7 +170,7 @@ public sealed partial class ChangesPage : Page
                 _ => $"{c.Before}  to  {c.After}",
             },
             FontSize = 12,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
         });
 
         var icon = new FontIcon
@@ -186,7 +187,7 @@ public sealed partial class ChangesPage : Page
         Grid.SetColumn(text, 1);
         var chip = new Border
         {
-            Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+            Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
             CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock { Text = verb, FontSize = 11, Foreground = brush },
@@ -198,7 +199,7 @@ public sealed partial class ChangesPage : Page
 
         return new Border
         {
-            Style = (Style)Application.Current.Resources["CardStyle"],
+            Style = (Style)AppResources.Get("CardStyle"),
             Padding = new Thickness(12, 9, 12, 9),
             Child = grid,
         };

@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PowerX.Core.Diagnostics;
+using PowerX.App.Services;
 
 namespace PowerX.App.Views;
 
@@ -98,42 +99,42 @@ public sealed partial class EventLogPage : Page
         if (Services.ListCapNote.Build(Math.Min(MaxRows, list.Count), list.Count) is { } note)
             List.Children.Add(note);
         if (List.Children.Count == 0)
-            List.Children.Add(new TextBlock { Text = "No entries match.", Style = (Style)Application.Current.Resources["MutedStyle"] });
+            List.Children.Add(new TextBlock { Text = "No entries match.", Style = (Style)AppResources.Get("MutedStyle") });
     }
 
     private Border BuildRow(EventGroup g)
     {
         var (levelText, brush) = g.Level switch
         {
-            EventLevel2.Critical => ("critical", (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"]),
-            EventLevel2.Error => ("error", (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"]),
-            _ => ("warning", (Brush)Application.Current.Resources["SystemFillColorCautionBrush"]),
+            EventLevel2.Critical => ("critical", (Brush)AppResources.Get("SystemFillColorCriticalBrush")),
+            EventLevel2.Error => ("error", (Brush)AppResources.Get("SystemFillColorCriticalBrush")),
+            _ => ("warning", (Brush)AppResources.Get("SystemFillColorCautionBrush")),
         };
 
         var text = new StackPanel { Spacing = 2 };
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         head.Children.Add(new TextBlock
         {
-            Text = g.Provider, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Text = g.Provider, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        head.Children.Add(Chip($"id {g.EventId}", (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
+        head.Children.Add(Chip($"id {g.EventId}", (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
         head.Children.Add(Chip(levelText, brush));
-        head.Children.Add(Chip($"x{g.Count}", (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]));
-        head.Children.Add(Chip(g.Log.ToLowerInvariant(), (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
+        head.Children.Add(Chip($"x{g.Count}", (Brush)AppResources.Get("TextFillColorSecondaryBrush")));
+        head.Children.Add(Chip(g.Log.ToLowerInvariant(), (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
         text.Children.Add(head);
 
         if (g.Explanation is { } why)
             text.Children.Add(new TextBlock
             {
                 Text = why, FontSize = 12.5, TextWrapping = TextWrapping.Wrap,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"],
+                Foreground = (Brush)AppResources.Get("TextFillColorPrimaryBrush"),
             });
         else if (!string.IsNullOrWhiteSpace(g.SampleMessage))
             text.Children.Add(new TextBlock
             {
                 Text = g.SampleMessage, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
             });
 
         text.Children.Add(new TextBlock
@@ -142,10 +143,10 @@ public sealed partial class EventLogPage : Page
                 ? $"{g.LastSeen.LocalDateTime:g}"
                 : $"{g.Count} times, {g.FirstSeen.LocalDateTime:d} to {g.LastSeen.LocalDateTime:g}",
             FontSize = 11,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
         });
 
-        return new Border { Style = (Style)Application.Current.Resources["CardStyle"], Margin = new Thickness(0, 3, 0, 3), Child = text };
+        return new Border { Style = (Style)AppResources.Get("CardStyle"), Margin = new Thickness(0, 3, 0, 3), Child = text };
     }
 
     // Exceptions (a file held open by Excel, a folder that cannot be written) are reported
@@ -164,7 +165,7 @@ public sealed partial class EventLogPage : Page
 
     private static Border Chip(string text, Brush fg) => new()
     {
-        Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
         CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
         VerticalAlignment = VerticalAlignment.Center,
         Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },

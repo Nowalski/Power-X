@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PowerX.Core.Diagnostics;
+using PowerX.App.Services;
 
 namespace PowerX.App.Views;
 
@@ -53,8 +54,8 @@ public sealed partial class DriversPage : Page
                      + (old > 0 ? $"  {old} {(old == 1 ? "is" : "are")} three years old or more." : "  None look stale.")
                      + "  PowerX never installs a driver; check the vendor if one is flagged.";
 
-        var caution = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
-        var critical = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        var caution = (Brush)AppResources.Get("SystemFillColorCautionBrush");
+        var critical = (Brush)AppResources.Get("SystemFillColorCriticalBrush");
 
         IEnumerable<DriverEntry> shown = _all;
         if (_oldOnly) shown = shown.Where(d => d.Age is DriverAge.Old or DriverAge.VeryOld);

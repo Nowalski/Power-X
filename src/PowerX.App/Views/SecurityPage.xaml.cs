@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using PowerX.Core.Diagnostics;
+using PowerX.App.Services;
 
 namespace PowerX.App.Views;
 
@@ -83,12 +84,12 @@ public sealed partial class SecurityPage : Page
     private void AddChip(string label, bool on, bool neutral = false)
     {
         var fg = neutral
-            ? (Brush)Application.Current.Resources["SystemFillColorCautionBrush"]
-            : on ? (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"]
-                 : (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+            ? (Brush)AppResources.Get("SystemFillColorCautionBrush")
+            : on ? (Brush)AppResources.Get("SystemFillColorSuccessBrush")
+                 : (Brush)AppResources.Get("SystemFillColorCriticalBrush");
         Chips.Children.Add(new Border
         {
-            Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+            Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(9, 3, 9, 4),
             Child = new TextBlock { Text = (on || neutral ? "" : "off ") + label, FontSize = 11.5, Foreground = fg },
@@ -103,7 +104,7 @@ public sealed partial class SecurityPage : Page
             ThreatList.Children.Add(new TextBlock
             {
                 Text = "Nothing recorded. Defender has not reported any detections on this machine.",
-                Style = (Style)Application.Current.Resources["MutedStyle"],
+                Style = (Style)AppResources.Get("MutedStyle"),
             });
             return;
         }
@@ -114,19 +115,19 @@ public sealed partial class SecurityPage : Page
             var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             head.Children.Add(new TextBlock
             {
-                Text = t.Name, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+                Text = t.Name, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             });
             head.Children.Add(Chip(t.Severity, t.Severity is "Severe" or "High"
-                ? (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"]
-                : t.Severity == "Moderate" ? (Brush)Application.Current.Resources["SystemFillColorCautionBrush"]
-                : (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]));
+                ? (Brush)AppResources.Get("SystemFillColorCriticalBrush")
+                : t.Severity == "Moderate" ? (Brush)AppResources.Get("SystemFillColorCautionBrush")
+                : (Brush)AppResources.Get("TextFillColorSecondaryBrush")));
             head.Children.Add(Chip(t.State.ToString().ToLowerInvariant(),
                 t.State == DefenderThreatState.ActionFailed
-                    ? (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"]
-                    : (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]));
+                    ? (Brush)AppResources.Get("SystemFillColorCriticalBrush")
+                    : (Brush)AppResources.Get("TextFillColorSecondaryBrush")));
             if (t.Active)
-                head.Children.Add(Chip("still active", (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"]));
+                head.Children.Add(Chip("still active", (Brush)AppResources.Get("SystemFillColorCriticalBrush")));
             row.Children.Add(head);
 
             row.Children.Add(new TextBlock
@@ -134,12 +135,12 @@ public sealed partial class SecurityPage : Page
                 Text = t.When.LocalDateTime.ToString("ddd d MMM yyyy, HH:mm")
                      + (t.Resource is { } r ? $"   {r}" : ""),
                 FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
             });
 
             ThreatList.Children.Add(new Border
             {
-                Style = (Style)Application.Current.Resources["CardStyle"],
+                Style = (Style)AppResources.Get("CardStyle"),
                 Padding = new Thickness(12, 8, 12, 8),
                 Child = row,
             });
@@ -259,7 +260,7 @@ public sealed partial class SecurityPage : Page
 
     private static Border Chip(string text, Brush fg) => new()
     {
-        Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
         CornerRadius = new CornerRadius(4),
         Padding = new Thickness(7, 1, 7, 2),
         VerticalAlignment = VerticalAlignment.Center,

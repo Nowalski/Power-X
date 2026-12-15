@@ -184,7 +184,7 @@ public sealed partial class StoragePage : Page
 
         var accent = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x4C, 0x8B, 0xF5));
         var fileFill = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x8A, 0x93, 0xA6));
-        var dim = (Brush)Application.Current.Resources["ControlAltFillColorSecondaryBrush"];
+        var dim = (Brush)AppResources.Get("ControlAltFillColorSecondaryBrush");
 
         List.Children.Clear();
         foreach (var entry in ordered)
@@ -203,13 +203,13 @@ public sealed partial class StoragePage : Page
             {
                 Glyph = entry.IsDirectory ? "\uE8B7" : "\uE7C3",
                 FontSize = 14,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
             });
             var nameText = new TextBlock
             {
                 Text = entry.Name,
-                Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+                Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 TextWrapping = TextWrapping.NoWrap,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -228,7 +228,7 @@ public sealed partial class StoragePage : Page
                     Text = rel == "." ? "" : rel,
                     FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
                     TextWrapping = TextWrapping.NoWrap,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                    Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
                 };
                 Controls.ShrinkRow.SetShrinkOrder(relText, 1);
                 title.Children.Add(relText);
@@ -238,7 +238,7 @@ public sealed partial class StoragePage : Page
                 {
                     Text = $"{entry.FileCount:N0} file{(entry.FileCount == 1 ? "" : "s")}",
                     FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                    Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
                 });
 
             var left = new StackPanel { Spacing = 0 };
@@ -251,10 +251,10 @@ public sealed partial class StoragePage : Page
             var size = new TextBlock
             {
                 Text = entry.Pending ? "measuring…" : Fmt.Bytes((ulong)entry.SizeBytes),
-                Style = (Style)Application.Current.Resources["MonoStyle"],
+                Style = (Style)AppResources.Get("MonoStyle"),
                 MinWidth = 80, TextAlignment = TextAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)Application.Current.Resources[entry.Pending ? "TextFillColorTertiaryBrush" : "TextFillColorSecondaryBrush"],
+                Foreground = (Brush)AppResources.Get(entry.Pending ? "TextFillColorTertiaryBrush" : "TextFillColorSecondaryBrush"),
             };
 
             var open = new Button { Content = "Open", VerticalAlignment = VerticalAlignment.Center, Tag = entry.Path };
@@ -273,8 +273,8 @@ public sealed partial class StoragePage : Page
                 {
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                    Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-                    BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+                    Background = (Brush)AppResources.Get("CardBackgroundFillColorDefaultBrush"),
+                    BorderBrush = (Brush)AppResources.Get("CardStrokeColorDefaultBrush"),
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(6),
                     Padding = new Thickness(12, 9, 12, 11),
@@ -289,7 +289,7 @@ public sealed partial class StoragePage : Page
             {
                 List.Children.Add(new Border
                 {
-                    Style = (Style)Application.Current.Resources["CardStyle"],
+                    Style = (Style)AppResources.Get("CardStyle"),
                     Padding = new Thickness(12, 9, 12, 11),
                     Margin = new Thickness(0, 2, 0, 2),
                     Child = grid,

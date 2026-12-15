@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PowerX.Core.Startup;
+using PowerX.App.Services;
 
 namespace PowerX.App.Views;
 
@@ -83,13 +84,13 @@ public sealed partial class TasksPage : Page
             List.Children.Add(new TextBlock
             {
                 Text = $"{StanceHeading(stance)}  ({items.Count})",
-                Style = (Style)Application.Current.Resources["SectionHeaderStyle"],
+                Style = (Style)AppResources.Get("SectionHeaderStyle"),
                 Margin = new Thickness(2, 12, 0, 2),
             });
             foreach (var t in items) List.Children.Add(BuildRow(t));
         }
         if (List.Children.Count == 0)
-            List.Children.Add(new TextBlock { Text = "No tasks match.", Style = (Style)Application.Current.Resources["MutedStyle"] });
+            List.Children.Add(new TextBlock { Text = "No tasks match.", Style = (Style)AppResources.Get("MutedStyle") });
     }
 
     private Border BuildRow(ScheduledTaskInfo t)
@@ -105,28 +106,28 @@ public sealed partial class TasksPage : Page
         var titleRow = new Controls.ShrinkRow { Spacing = 8 };
         var name = new TextBlock
         {
-            Text = t.Name, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Text = t.Name, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,   // the style wraps; this line must trim instead
         };
         Controls.ShrinkRow.SetShrinkOrder(name, 2);
         Controls.ShrinkRow.SetShrinkMin(name, 80);
         titleRow.Children.Add(name);
-        var folder = Chip(t.Folder == "\\" ? "\\" : t.Folder, (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]);
+        var folder = Chip(t.Folder == "\\" ? "\\" : t.Folder, (Brush)AppResources.Get("TextFillColorTertiaryBrush"));
         ((TextBlock)folder.Child).TextTrimming = TextTrimming.CharacterEllipsis;
         Controls.ShrinkRow.SetShrinkOrder(folder, 1);
         titleRow.Children.Add(folder);
         if (t.Stance != TaskStance.Unreviewed)
             titleRow.Children.Add(Chip(StanceTag(t.Stance), StanceBrush(t.Stance)));
         if (t.Hidden)
-            titleRow.Children.Add(Chip("hidden", (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
+            titleRow.Children.Add(Chip("hidden", (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
         text.Children.Add(titleRow);
 
         if (!string.IsNullOrWhiteSpace(t.StanceNote))
             text.Children.Add(new TextBlock
             {
                 Text = t.StanceNote, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
             });
 
         var meta = new List<string>();
@@ -139,7 +140,7 @@ public sealed partial class TasksPage : Page
         {
             Text = string.Join("   ", meta.Prepend(t.Action.Length > 0 ? t.Action : "(no exec action)")),
             FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
         });
 
         bool canToggle = t.Stance != TaskStance.KeepSystem;
@@ -159,7 +160,7 @@ public sealed partial class TasksPage : Page
         Grid.SetColumn(text, 0); Grid.SetColumn(toggle, 1);
         grid.Children.Add(text); grid.Children.Add(toggle);
 
-        return new Border { Style = (Style)Application.Current.Resources["CardStyle"], Margin = new Thickness(0, 3, 0, 3), Child = grid };
+        return new Border { Style = (Style)AppResources.Get("CardStyle"), Margin = new Thickness(0, 3, 0, 3), Child = grid };
     }
 
     private async void Toggle_Toggled(object sender, RoutedEventArgs e)
@@ -227,16 +228,16 @@ public sealed partial class TasksPage : Page
         _ => "",
     };
 
-    private static Brush StanceBrush(TaskStance s) => (Brush)Application.Current.Resources[s switch
+    private static Brush StanceBrush(TaskStance s) => (Brush)AppResources.Get(s switch
     {
         TaskStance.Telemetry => "SystemFillColorCautionBrush",
         TaskStance.Optional => "SystemFillColorSuccessBrush",
         _ => "TextFillColorSecondaryBrush",
-    }];
+    });
 
     private static Border Chip(string text, Brush fg) => new()
     {
-        Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
         CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
         VerticalAlignment = VerticalAlignment.Center,
         Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },

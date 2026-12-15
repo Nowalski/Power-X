@@ -103,7 +103,7 @@ public sealed partial class TweaksPage : Page
         var name = new TextBlock
         {
             Text = profile.Name,
-            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
             TextWrapping = TextWrapping.Wrap,
         };
         var tone = new TextBlock
@@ -147,7 +147,7 @@ public sealed partial class TweaksPage : Page
             Tag = profile.Id,
         };
         if (profile.Tone == ProfileTone.Aggressive)
-            apply.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+            apply.Style = (Style)AppResources.Get("AccentButtonStyle");
         apply.Click += ProfileApply_Click;
         apply.IsEnabled = !TweakSession.Busy;
         _profileButtons.Add(apply);
@@ -164,7 +164,7 @@ public sealed partial class TweaksPage : Page
 
         return new Border
         {
-            Style = (Style)Application.Current.Resources["CardStyle"],
+            Style = (Style)AppResources.Get("CardStyle"),
             Padding = new Thickness(16),
             Child = layout,
         };
@@ -347,7 +347,7 @@ public sealed partial class TweaksPage : Page
             Sections.Children.Add(new TextBlock
             {
                 Text = group.Key,
-                Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+                Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
                 Margin = new Thickness(2, 14, 0, 4),
             });
             foreach (var status in group.OrderByDescending(s => s.Definition.Recommended).ThenBy(s => s.Definition.Name))
@@ -358,7 +358,7 @@ public sealed partial class TweaksPage : Page
             Sections.Children.Add(new TextBlock
             {
                 Text = "No tweaks match.",
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
                 Margin = new Thickness(2, 8, 0, 0),
             });
     }
@@ -370,13 +370,13 @@ public sealed partial class TweaksPage : Page
         var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         chips.Children.Add(Chip(RiskLabel(d.Risk), Design.RiskBrush(d.Risk)));
         if (d.Recommended)
-            chips.Children.Add(Chip("Recommended", (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"]));
+            chips.Children.Add(Chip("Recommended", (Brush)AppResources.Get("SystemFillColorSuccessBrush")));
         if (d.Restart != RestartScope.None)
-            chips.Children.Add(Chip($"needs {d.Restart.Label()}", (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
+            chips.Children.Add(Chip($"needs {d.Restart.Label()}", (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
 
         // Wraps, so a long name pushes its chips onto a second line instead of under the switch.
         var title = new PowerX.App.Controls.WrapPanel { HorizontalSpacing = 10, VerticalSpacing = 4 };
-        title.Children.Add(new TextBlock { Text = d.Name, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+        title.Children.Add(new TextBlock { Text = d.Name, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
         title.Children.Add(chips);
 
         var text = new StackPanel { Spacing = 3 };
@@ -418,7 +418,7 @@ public sealed partial class TweaksPage : Page
 
         return new Border
         {
-            Style = (Style)Application.Current.Resources["CardStyle"],
+            Style = (Style)AppResources.Get("CardStyle"),
             Margin = new Thickness(0, 3, 0, 3),
             Child = grid,
         };
@@ -500,12 +500,12 @@ public sealed partial class TweaksPage : Page
         Text = text,
         FontSize = size,
         TextWrapping = TextWrapping.Wrap,
-        Foreground = (Brush)Application.Current.Resources[tertiary ? "TextFillColorTertiaryBrush" : "TextFillColorSecondaryBrush"],
+        Foreground = (Brush)AppResources.Get(tertiary ? "TextFillColorTertiaryBrush" : "TextFillColorSecondaryBrush"),
     };
 
     private Border Chip(string text, Brush fg) => new()
     {
-        Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
         CornerRadius = new CornerRadius(4),
         Padding = new Thickness(7, 1, 7, 2),
         VerticalAlignment = VerticalAlignment.Center,

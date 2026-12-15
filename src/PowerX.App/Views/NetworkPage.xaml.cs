@@ -262,8 +262,8 @@ public sealed partial class NetworkPage : Page
             ? "Nothing is listening for connections."
             : $"{ports.Count} listening   {exposed} reachable from the network";
 
-        var caution = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
-        var muted = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"];
+        var caution = (Brush)AppResources.Get("SystemFillColorCautionBrush");
+        var muted = (Brush)AppResources.Get("TextFillColorTertiaryBrush");
         ListSync.Sync(_listen, ports.Select(p => new ListenVm(
             p.LocalPort.ToString(),
             p.Protocol,
@@ -401,7 +401,7 @@ public sealed partial class NetworkPage : Page
                 text.Children.Add(new TextBlock
                 {
                     Text = a.Description, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                    Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
                 });
 
             // MinWidth 0, as on the other list pages: the default 154 px left an empty gap between
@@ -422,7 +422,7 @@ public sealed partial class NetworkPage : Page
 
             AdapterRows.Children.Add(new Border
             {
-                Style = (Style)Application.Current.Resources["CardStyle"], Padding = new Thickness(12, 8, 12, 8), Child = grid,
+                Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(12, 8, 12, 8), Child = grid,
             });
         }
     }
@@ -508,13 +508,13 @@ public sealed partial class NetworkPage : Page
             header.Children.Add(new TextBlock
             {
                 Text = i.Name,
-                Style = (Style)Application.Current.Resources["SectionHeaderStyle"],
+                Style = (Style)AppResources.Get("SectionHeaderStyle"),
                 VerticalAlignment = VerticalAlignment.Center,
             });
             header.Children.Add(Chip(i.IsUp ? "Connected" : "Down",
-                i.IsUp ? (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"]
-                       : (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
-            header.Children.Add(Chip(i.Type, (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]));
+                i.IsUp ? (Brush)AppResources.Get("SystemFillColorSuccessBrush")
+                       : (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
+            header.Children.Add(Chip(i.Type, (Brush)AppResources.Get("TextFillColorSecondaryBrush")));
             rows.Children.Add(header);
 
             var (throughputRow, throughputValue) = LinePair("Throughput",
@@ -537,7 +537,7 @@ public sealed partial class NetworkPage : Page
 
             Interfaces.Children.Add(new Border
             {
-                Style = (Style)Application.Current.Resources["CardStyle"],
+                Style = (Style)AppResources.Get("CardStyle"),
                 Child = rows,
             });
         }
@@ -550,7 +550,7 @@ public sealed partial class NetworkPage : Page
         var g = new Grid { Padding = new Thickness(0, 3, 0, 0) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var l = new TextBlock { Text = label, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
+        var l = new TextBlock { Text = label, FontSize = 12, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush") };
         var v = new TextBlock { Text = value, FontSize = 12, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace") };
         Grid.SetColumn(v, 1);
         g.Children.Add(l);
@@ -560,7 +560,7 @@ public sealed partial class NetworkPage : Page
 
     private static Border Chip(string text, Brush fg) => new()
     {
-        Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
         CornerRadius = new CornerRadius(4),
         Padding = new Thickness(7, 1, 7, 2),
         VerticalAlignment = VerticalAlignment.Center,

@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PowerX.Core.Debloat;
+using PowerX.App.Services;
 
 namespace PowerX.App.Views;
 
@@ -124,7 +125,7 @@ public sealed partial class DebloatPage : Page
             Sections.Children.Add(new TextBlock
             {
                 Text = group.Key,
-                Style = (Style)Application.Current.Resources["SectionHeaderStyle"],
+                Style = (Style)AppResources.Get("SectionHeaderStyle"),
                 Margin = new Thickness(2, 12, 0, 2),
             });
             foreach (var vm in group.OrderByDescending(a => a.App.Class == RemovalClass.RecommendedRemovable).ThenBy(a => a.DisplayName))
@@ -132,7 +133,7 @@ public sealed partial class DebloatPage : Page
         }
 
         if (Sections.Children.Count == 0)
-            Sections.Children.Add(new TextBlock { Text = "No apps match.", Style = (Style)Application.Current.Resources["MutedStyle"], Margin = new Thickness(2, 8, 0, 0) });
+            Sections.Children.Add(new TextBlock { Text = "No apps match.", Style = (Style)AppResources.Get("MutedStyle"), Margin = new Thickness(2, 8, 0, 0) });
     }
 
     private Border BuildRow(AppVm vm)
@@ -148,17 +149,17 @@ public sealed partial class DebloatPage : Page
         var title = new Controls.WrapPanel { HorizontalSpacing = 6, VerticalSpacing = 4 };
         title.Children.Add(new TextBlock
         {
-            Text = vm.DisplayName, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Text = vm.DisplayName, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 4, 0),
         });
         title.Children.Add(Chip(vm.ClassLabel, ClassBrush(vm.App.Class)));
-        if (vm.CanRemove) title.Children.Add(Chip(vm.RestoreLabel, (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
+        if (vm.CanRemove) title.Children.Add(Chip(vm.RestoreLabel, (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
 
         var text = new StackPanel { Spacing = 2 };
         text.Children.Add(title);
-        text.Children.Add(new TextBlock { Text = vm.Description, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
-        text.Children.Add(new TextBlock { Text = $"{vm.Publisher} · {vm.App.PackageFamilyName}", FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"] });
+        text.Children.Add(new TextBlock { Text = vm.Description, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush") });
+        text.Children.Add(new TextBlock { Text = $"{vm.Publisher} · {vm.App.PackageFamilyName}", FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush") });
 
         var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center, IsEnabled = vm.CanRemove && !_busy };
         remove.Click += async (_, _) => await RemoveOne(vm);
@@ -175,7 +176,7 @@ public sealed partial class DebloatPage : Page
         grid.Children.Add(text);
         grid.Children.Add(remove);
 
-        return new Border { Style = (Style)Application.Current.Resources["CardStyle"], Margin = new Thickness(0, 3, 0, 3), Child = grid };
+        return new Border { Style = (Style)AppResources.Get("CardStyle"), Margin = new Thickness(0, 3, 0, 3), Child = grid };
     }
 
     private async Task RemoveOne(AppVm vm)
@@ -282,7 +283,7 @@ public sealed partial class DebloatPage : Page
 
     private static Border Chip(string text, Brush fg) => new()
     {
-        Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
         CornerRadius = new CornerRadius(4),
         Padding = new Thickness(7, 1, 7, 2),
         VerticalAlignment = VerticalAlignment.Center,

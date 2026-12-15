@@ -168,11 +168,11 @@ public sealed partial class ToolsPage : Page
         (WuStatus.Text, WuBadge.Style, WuDisableButton.IsEnabled) = st.State switch
         {
             WindowsUpdateState.Disabled => ("Disabled. This machine is not receiving updates.",
-                (Style)Application.Current.Resources["CriticalDotInfoBadgeStyle"], false),
+                (Style)AppResources.Get("CriticalDotInfoBadgeStyle"), false),
             WindowsUpdateState.Paused => ($"Paused until {st.PausedUntil?.LocalDateTime:d}.",
-                (Style)Application.Current.Resources["CautionIconInfoBadgeStyle"], true),
+                (Style)AppResources.Get("CautionIconInfoBadgeStyle"), true),
             _ => ("Active. Updates install normally.",
-                (Style)Application.Current.Resources["SuccessDotInfoBadgeStyle"], true),
+                (Style)AppResources.Get("SuccessDotInfoBadgeStyle"), true),
         };
         // A start type Windows applies only at the next boot, or a disabled service still running.
         if (st.RestartNeeded) WuStatus.Text += "  " + WindowsUpdateControl.RestartNeededText;
@@ -274,7 +274,7 @@ public sealed partial class ToolsPage : Page
         var points = await Task.Run(() => SystemRestore.List());
         var panel = new StackPanel { Spacing = 6, Width = 460 };
         if (points.Count == 0)
-            panel.Children.Add(new TextBlock { Text = "No restore points found.", Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+            panel.Children.Add(new TextBlock { Text = "No restore points found.", Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush") });
         foreach (var p in points.Take(30))
             panel.Children.Add(new TextBlock
             {
@@ -329,9 +329,9 @@ public sealed partial class ToolsPage : Page
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var scope = new TextBlock { Text = v.Machine ? "M" : "U", FontSize = 11, Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"] };
+            var scope = new TextBlock { Text = v.Machine ? "M" : "U", FontSize = 11, Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush") };
             var name = new TextBlock { Text = v.Name, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
-            var val = new TextBlock { Text = v.Value, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace") };
+            var val = new TextBlock { Text = v.Value, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"), FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace") };
             Grid.SetColumn(name, 1); Grid.SetColumn(val, 2); Grid.SetColumn(edit, 3);
             grid.Children.Add(scope); grid.Children.Add(name); grid.Children.Add(val); grid.Children.Add(edit);
             items.Add(grid);
@@ -488,7 +488,7 @@ public sealed partial class ToolsPage : Page
             sp.Children.Add(new TextBlock
             {
                 Text = body, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
             });
             LearnList.Children.Add(sp);
         }
@@ -524,7 +524,7 @@ public sealed partial class ToolsPage : Page
 
     private async Task BuildDisksAsync()
     {
-        DiskList.Children.Add(new TextBlock { Text = "Reading disks…", Style = (Style)Application.Current.Resources["MutedStyle"] });
+        DiskList.Children.Add(new TextBlock { Text = "Reading disks…", Style = (Style)AppResources.Get("MutedStyle") });
         var (volumes, disks) = await Task.Run(() => (StorageInfo.Volumes(), StorageInfo.PhysicalDisks()));
         DiskList.Children.Clear();
 
@@ -532,18 +532,18 @@ public sealed partial class ToolsPage : Page
         {
             var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
             head.Children.Add(new TextBlock { Text = d.Name, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            head.Children.Add(Chip(d.MediaType, (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]));
-            head.Children.Add(Chip(d.BusType, (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
+            head.Children.Add(Chip(d.MediaType, (Brush)AppResources.Get("TextFillColorSecondaryBrush")));
+            head.Children.Add(Chip(d.BusType, (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
             head.Children.Add(Chip(d.Health, d.Health == "Healthy"
-                ? (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"]
-                : (Brush)Application.Current.Resources["SystemFillColorCautionBrush"]));
+                ? (Brush)AppResources.Get("SystemFillColorSuccessBrush")
+                : (Brush)AppResources.Get("SystemFillColorCautionBrush")));
 
             var sp = new StackPanel { Spacing = 2 };
             sp.Children.Add(head);
             var detail = $"{Fmt.Bytes(d.SizeBytes)}";
             if (d.TemperatureC is { } tC) detail += $"  ·  {tC} °C";
             if (d.WearPercent is { } w) detail += $"  ·  {w}% endurance used";
-            sp.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+            sp.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush") });
             DiskList.Children.Add(sp);
         }
 
@@ -561,7 +561,7 @@ public sealed partial class ToolsPage : Page
         }
 
         if (DiskList.Children.Count == 0)
-            DiskList.Children.Add(new TextBlock { Text = "No fixed disks detected.", Style = (Style)Application.Current.Resources["MutedStyle"] });
+            DiskList.Children.Add(new TextBlock { Text = "No fixed disks detected.", Style = (Style)AppResources.Get("MutedStyle") });
     }
 
     private void DiskMgmt_Click(object sender, RoutedEventArgs e)
@@ -579,7 +579,7 @@ public sealed partial class ToolsPage : Page
 
     private static Border Chip(string text, Brush fg) => new()
     {
-        Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
         CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
         VerticalAlignment = VerticalAlignment.Center,
         Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },

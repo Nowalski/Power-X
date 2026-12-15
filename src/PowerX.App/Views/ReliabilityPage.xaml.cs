@@ -167,7 +167,7 @@ public sealed partial class ReliabilityPage : Page
         panel.Children.Add(new TextBlock
         {
             Text = label, FontSize = 12,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
         });
         var v = new TextBlock { Text = value, FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
         if (accent is not null) v.Foreground = accent;
@@ -175,11 +175,11 @@ public sealed partial class ReliabilityPage : Page
         panel.Children.Add(new TextBlock
         {
             Text = sub, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
         });
         var card = new Border
         {
-            Style = (Style)Application.Current.Resources["CardStyle"],
+            Style = (Style)AppResources.Get("CardStyle"),
             Padding = new Thickness(16, 12, 16, 12),
             Width = 196,
             Child = panel,

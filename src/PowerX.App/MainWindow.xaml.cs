@@ -23,6 +23,8 @@ public sealed partial class MainWindow : Window
         FooterElevation.Text = PowerX.Core.Diagnostics.PrivilegeCheck.IsElevated() || Services.DemoData.Active
             ? "administrator" : "⚠ not elevated";
 
+        // Code-side resource lookups resolve for this root's theme (see AppResources).
+        if (Content is FrameworkElement root) AppResources.Attach(root);
         ApplyTheme();
         ApplyBackdrop();
         var s = AppSettings.Current;
@@ -293,7 +295,7 @@ public sealed partial class MainWindow : Window
         // theme background. With Mica/Acrylic it must stay transparent to show through.
         if (Content is Panel rootPanel)
             rootPanel.Background = solid
-                ? (Brush)Application.Current.Resources["ApplicationPageBackgroundThemeBrush"]
+                ? (Brush)AppResources.Get("ApplicationPageBackgroundThemeBrush")
                 : null;
     }
 

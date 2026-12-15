@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using PowerX.App.Services;
 
 namespace PowerX.App.Controls;
 
@@ -43,7 +44,7 @@ public sealed class InfoButton : Button
                     new TextBlock
                     {
                         Text = Body, TextWrapping = TextWrapping.Wrap, FontSize = 12,
-                        Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                        Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
                     },
                 },
             },

@@ -68,9 +68,9 @@ public sealed partial class TemperaturePage : Page
             : $"{report.Readings.Count} reading{(report.Readings.Count == 1 ? "" : "s")} from what Windows exposes: "
               + (report.AcpiThermalZoneSupported ? "ACPI thermal zones and " : "") + "per-disk sensors.";
 
-        var normal = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
-        var caution = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
-        var critical = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        var normal = (Brush)AppResources.Get("TextFillColorPrimaryBrush");
+        var caution = (Brush)AppResources.Get("SystemFillColorCautionBrush");
+        var critical = (Brush)AppResources.Get("SystemFillColorCriticalBrush");
 
         var rows = new List<TempVm>();
         foreach (var r in report.Readings)

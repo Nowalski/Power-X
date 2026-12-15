@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using PowerX.Core.Transactions;
+using PowerX.App.Services;
 
 namespace PowerX.App.Views;
 
@@ -26,7 +27,7 @@ public sealed partial class HistoryPage : Page
             Timeline.Children.Add(new TextBlock
             {
                 Text = "Could not read the change history: " + ex.Message, TextWrapping = TextWrapping.Wrap,
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)AppResources.Get("TextFillColorSecondaryBrush"),
             });
             return;
         }
@@ -37,7 +38,7 @@ public sealed partial class HistoryPage : Page
             Timeline.Children.Add(new TextBlock
             {
                 Text = "No changes recorded yet. Changes you make in Tweaks appear here.",
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)AppResources.Get("TextFillColorSecondaryBrush"),
             });
             return;
         }
@@ -51,7 +52,7 @@ public sealed partial class HistoryPage : Page
             {
                 // The year only when it is not this one, so last December is not read as this one.
                 Text = day.Key.ToString(day.Key.Year == DateTime.Now.Year ? "dddd, d MMMM" : "dddd, d MMMM yyyy"),
-                Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+                Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
                 Margin = new Thickness(0, firstDay ? 0 : 12, 0, 0),
             });
             firstDay = false;
@@ -60,7 +61,7 @@ public sealed partial class HistoryPage : Page
             {
                 var card = new Border
                 {
-                    Style = (Style)Application.Current.Resources["CardStyle"],
+                    Style = (Style)AppResources.Get("CardStyle"),
                     Child = new StackPanel
                     {
                         Spacing = 2,
@@ -69,7 +70,7 @@ public sealed partial class HistoryPage : Page
                             new TextBlock
                             {
                                 Text = $"{r.Timestamp.LocalDateTime:HH:mm}  ·  {r.Action}  {r.TweakName}",
-                                Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+                                Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
                                 TextWrapping = TextWrapping.Wrap,
                             },
                             new TextBlock
@@ -82,13 +83,13 @@ public sealed partial class HistoryPage : Page
                                 // Failure messages are often a full sentence or two; without
                                 // wrapping they ran past the card edge and were cut off.
                                 TextWrapping = TextWrapping.Wrap,
-                                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                                Foreground = (Microsoft.UI.Xaml.Media.Brush)AppResources.Get("TextFillColorSecondaryBrush"),
                             },
                             new TextBlock
                             {
                                 Text = $"{r.TweakId}  ·  build {r.WindowsBuild}  ·  session {r.SessionId}",
                                 FontSize = 11,
-                                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                                Foreground = (Microsoft.UI.Xaml.Media.Brush)AppResources.Get("TextFillColorTertiaryBrush"),
                             },
                         },
                     },

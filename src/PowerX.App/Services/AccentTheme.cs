@@ -113,7 +113,7 @@ internal static class AccentTheme
             for (int i = 0; i < ColorKeys.Length; i++) res[ColorKeys[i]] = colors[i];
 
             // The brushes WinUI already built from them, in place.
-            foreach (var (theme, dict) in ThemeDictionaries(res))
+            foreach (var (theme, dict) in AppResources.ThemeDictionaries())
             {
                 bool light = theme == "Light";
                 foreach (var (key, dark, lightShade) in SolidBrushes)
@@ -128,6 +128,9 @@ internal static class AccentTheme
                 if (Lookup(dict, FocusedTextBoxBorder.Key) is LinearGradientBrush g && g.GradientStops.Count > 0)
                     g.GradientStops[0].Color = colors[(int)(light ? FocusedTextBoxBorder.Light : FocusedTextBoxBorder.Dark)];
             }
+
+            // Brushes handed out to code copy these colours; give them the new ones.
+            AppResources.Refresh();
         }
         catch (Exception ex) { App.Log("AccentTheme", ex); }
     }
@@ -159,29 +162,6 @@ internal static class AccentTheme
         {
             if (!AccentPalette.TryParseHex(AppSettings.Current.Accent, out _)) Apply();
         });
-    }
-
-    /// <summary>
-    /// Every dark ("Default"/"Dark") and "Light" theme dictionary reachable from the app's
-    /// resources, XamlControlsResources' included. High contrast is left to Windows.
-    /// </summary>
-    private static IEnumerable<(string Theme, ResourceDictionary Dict)> ThemeDictionaries(ResourceDictionary root)
-    {
-        var seen = new HashSet<ResourceDictionary>(ReferenceEqualityComparer.Instance);
-        var stack = new Stack<ResourceDictionary>();
-        stack.Push(root);
-        while (stack.Count > 0)
-        {
-            var d = stack.Pop();
-            if (!seen.Add(d)) continue;
-            foreach (var (key, value) in d.ThemeDictionaries)
-            {
-                if (value is not ResourceDictionary td) continue;
-                if (key is "Default" or "Dark" or "Light") yield return ((string)key, td);
-                foreach (var m in td.MergedDictionaries) stack.Push(m);
-            }
-            foreach (var m in d.MergedDictionaries) stack.Push(m);
-        }
     }
 
     private static object? Lookup(ResourceDictionary d, string key) =>

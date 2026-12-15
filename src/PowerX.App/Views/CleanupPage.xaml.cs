@@ -130,19 +130,19 @@ public sealed partial class CleanupPage : Page
             bool first = true;
             foreach (var t in group)
             {
-                if (!first) list.Children.Add(new Border { Style = (Style)Application.Current.Resources["RowDividerStyle"] });
+                if (!first) list.Children.Add(new Border { Style = (Style)AppResources.Get("RowDividerStyle") });
                 first = false;
                 list.Children.Add(BuildRow(t, Palette[colour++ % Palette.Length], ticked.Contains(t.Id)));
             }
 
             var header = new StackPanel { Spacing = 2 };
-            header.Children.Add(new TextBlock { Text = CleanupInsights.GroupName(group.Key), Style = (Style)Application.Current.Resources["SectionHeaderStyle"] });
-            header.Children.Add(new TextBlock { Text = CleanupInsights.GroupDescription(group.Key), Style = (Style)Application.Current.Resources["MutedStyle"], TextWrapping = TextWrapping.Wrap });
+            header.Children.Add(new TextBlock { Text = CleanupInsights.GroupName(group.Key), Style = (Style)AppResources.Get("SectionHeaderStyle") });
+            header.Children.Add(new TextBlock { Text = CleanupInsights.GroupDescription(group.Key), Style = (Style)AppResources.Get("MutedStyle"), TextWrapping = TextWrapping.Wrap });
             var body = new StackPanel { Spacing = 8 };
             body.Children.Add(header);
-            body.Children.Add(new Border { Style = (Style)Application.Current.Resources["CardDividerStyle"] });
+            body.Children.Add(new Border { Style = (Style)AppResources.Get("CardDividerStyle") });
             body.Children.Add(list);
-            Groups.Children.Add(new Border { Style = (Style)Application.Current.Resources["CardStyle"], Child = body });
+            Groups.Children.Add(new Border { Style = (Style)AppResources.Get("CardStyle"), Child = body });
         }
     }
 
@@ -159,13 +159,13 @@ public sealed partial class CleanupPage : Page
         var chip = new Border
         {
             CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2), VerticalAlignment = VerticalAlignment.Center,
-            Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+            Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
             Child = new TextBlock
             {
                 Text = CleanupInsights.SafetyLabel(safety), FontSize = 11,
                 Foreground = safety == CleanupSafety.KeepUntilDiagnosed
-                    ? (Brush)Application.Current.Resources["SystemFillColorCautionBrush"]
-                    : (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    ? (Brush)AppResources.Get("SystemFillColorCautionBrush")
+                    : (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
             },
         };
 
@@ -177,20 +177,20 @@ public sealed partial class CleanupPage : Page
         var note = new TextBlock
         {
             FontSize = 11, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
         };
         var text = new StackPanel { Spacing = 2 };
         text.Children.Add(title);
         text.Children.Add(new TextBlock
         {
             Text = t.Description, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
         });
         text.Children.Add(note);
 
         var size = new TextBlock
         {
-            Text = "…", Style = (Style)Application.Current.Resources["MonoStyle"], VerticalAlignment = VerticalAlignment.Center,
+            Text = "…", Style = (Style)AppResources.Get("MonoStyle"), VerticalAlignment = VerticalAlignment.Center,
             MinWidth = 72, TextAlignment = TextAlignment.Right,
         };
 
@@ -221,8 +221,8 @@ public sealed partial class CleanupPage : Page
     private static void ShowPreview(FrameworkElement anchor, CleanupTarget t)
     {
         var list = new StackPanel { Spacing = 2, MinWidth = 420, MaxWidth = 620 };
-        list.Children.Add(new TextBlock { Text = $"Largest files in {t.Name}", Style = (Style)Application.Current.Resources["SectionHeaderStyle"] });
-        var status = new TextBlock { Text = "Looking…", Style = (Style)Application.Current.Resources["MutedStyle"] };
+        list.Children.Add(new TextBlock { Text = $"Largest files in {t.Name}", Style = (Style)AppResources.Get("SectionHeaderStyle") });
+        var status = new TextBlock { Text = "Looking…", Style = (Style)AppResources.Get("MutedStyle") };
         list.Children.Add(status);
         var flyout = new Flyout { Content = new ScrollViewer { MaxHeight = 380, Content = list }, Placement = FlyoutPlacementMode.Bottom };
         flyout.ShowAt(anchor);
@@ -248,9 +248,9 @@ public sealed partial class CleanupPage : Page
                     var when = new TextBlock
                     {
                         Text = f.LastWriteUtc.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture), FontSize = 12,
-                        Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                        Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
                     };
-                    var size = new TextBlock { Text = Fmt.Bytes((ulong)f.SizeBytes), Style = (Style)Application.Current.Resources["MonoStyle"], MinWidth = 64, TextAlignment = TextAlignment.Right };
+                    var size = new TextBlock { Text = Fmt.Bytes((ulong)f.SizeBytes), Style = (Style)AppResources.Get("MonoStyle"), MinWidth = 64, TextAlignment = TextAlignment.Right };
                     Grid.SetColumn(when, 1); Grid.SetColumn(size, 2);
                     row.Children.Add(name); row.Children.Add(when); row.Children.Add(size);
                     list.Children.Add(row);
@@ -361,7 +361,7 @@ public sealed partial class CleanupPage : Page
         bool first = true;
         foreach (var run in runs)
         {
-            if (!first) HistoryList.Children.Add(new Border { Style = (Style)Application.Current.Resources["RowDividerStyle"] });
+            if (!first) HistoryList.Children.Add(new Border { Style = (Style)AppResources.Get("RowDividerStyle") });
             first = false;
             var g = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 6, 0, 6) };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
@@ -370,7 +370,7 @@ public sealed partial class CleanupPage : Page
             var when = new TextBlock
             {
                 Text = run.When.ToLocalTime().ToString("d MMM yyyy HH:mm", CultureInfo.CurrentCulture), FontSize = 12,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
             };
             var what = new TextBlock
             {
@@ -382,7 +382,7 @@ public sealed partial class CleanupPage : Page
             var freed = new TextBlock
             {
                 Text = $"{Fmt.Bytes((ulong)run.FreedBytes)} of {Fmt.Bytes((ulong)run.EstimatedBytes)}",
-                Style = (Style)Application.Current.Resources["MonoStyle"],
+                Style = (Style)AppResources.Get("MonoStyle"),
             };
             Grid.SetColumn(what, 1); Grid.SetColumn(freed, 2);
             g.Children.Add(when); g.Children.Add(what); g.Children.Add(freed);
