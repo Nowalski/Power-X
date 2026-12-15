@@ -179,14 +179,18 @@ public static class CrashScanner
         };
     }
 
-    private static CrashInsight FromWer(WerReport w, EventCrashRecord? managed, ScanOptions opt)
+    internal static CrashInsight FromWer(WerReport w, EventCrashRecord? managed, ScanOptions opt)
     {
         var facts = new List<string>();
         var causes = new List<string>();
         var remedy = new List<string>();
         var missing = new List<string>();
 
-        string app = w.AppName ?? Path.GetFileName(w.AppPath ?? "") ?? "an application";
+        // Path.GetFileName returns "" (not null) for an empty path, so a "?? fallback" after it never
+        // applied: a report with no app name and no path came out as " crashed" with an empty subject.
+        string app = w.AppName is { Length: > 0 } named ? named
+            : Path.GetFileName(w.AppPath) is { Length: > 0 } file ? file
+            : "an application";
         string subject = w.AppVersion is { Length: > 0 } v ? $"{app} {v}" : app;
         bool hang = w.EventType.StartsWith("AppHang", StringComparison.OrdinalIgnoreCase);
         string? culprit = null;
