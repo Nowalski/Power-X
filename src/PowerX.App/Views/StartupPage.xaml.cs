@@ -20,30 +20,42 @@ public sealed partial class StartupPage : Page
         _ = LoadAsync();
     }
 
+    /// <summary>Which load is the newest. Each switch flip reloads the list, so two flips in a
+    /// row run two loads at once; the older one finishing last used to put the list (and the
+    /// switches' idea of what is enabled) back to how it was before the second flip.</summary>
+    private int _loadGen;
+
     private async Task LoadAsync()
     {
+        int gen = ++_loadGen;
         _loaded = false;
+        List<StartupEntry> entries;
         BootTimeline? boot;
+        IReadOnlyList<BootItem> bootItems;
         try
         {
             if (Services.DemoData.Active)
             {
-                _entries = Services.DemoData.StartupEntries().ToList();
+                entries = Services.DemoData.StartupEntries().ToList();
                 boot = Services.DemoData.BootTimeline();
-                _bootItems = Services.DemoData.BootItems();
+                bootItems = Services.DemoData.BootItems();
             }
             else
             {
-                (_entries, (boot, _bootItems)) = await Task.Run(() =>
+                (entries, (boot, bootItems)) = await Task.Run(() =>
                     (StartupProvider.Enumerate().ToList(), BootPerformance.Read()));
             }
         }
         catch (Exception ex)
         {
             App.Log("Startup.Enumerate", ex);
+            if (gen != _loadGen) return;
             Summary.Text = "Could not read startup entries: " + ex.Message;
             return;
         }
+        if (gen != _loadGen) return;   // a newer load is running and shows its own result
+        _entries = entries;
+        _bootItems = bootItems;
         int broken = _entries.Count(e => e.Broken);
         Summary.Text = $"{_entries.Count} startup {(_entries.Count == 1 ? "entry" : "entries")} · {_entries.Count(e => e.Enabled)} enabled"
                      + (broken > 0 ? $" · {broken} {(broken == 1 ? "entry points" : "entries point")} at a missing program" : "");

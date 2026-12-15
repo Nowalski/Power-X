@@ -23,24 +23,35 @@ public sealed partial class TasksPage : Page
     private void Filter_Changed(object sender, TextChangedEventArgs e) { _filter = Filter.Text.Trim(); if (_loaded) Render(); }
     private void Filter_Toggled(object sender, RoutedEventArgs e) { _reviewedOnly = ReviewedOnly.IsChecked == true; if (_loaded) Render(); }
 
+    /// <summary>Which load is the newest. Each switch flip reloads the list, so two flips in a
+    /// row run two loads at once; the older one finishing last used to put the list (and the
+    /// switches' idea of what is enabled) back to how it was before the second flip.</summary>
+    private int _loadGen;
+
     private async Task LoadAsync()
     {
+        int gen = ++_loadGen;
         _loaded = false;
         RefreshButton.IsEnabled = false;
         Summary.Text = "Reading the Task Scheduler...";
+        IReadOnlyList<ScheduledTaskInfo> tasks;
         try
         {
-            _all = Services.DemoData.Active
+            tasks = Services.DemoData.Active
                 ? Services.DemoData.ScheduledTasks()
                 : await Task.Run(TaskInventory.Enumerate);
         }
         catch (Exception ex)
         {
             App.Log("Tasks.Load", ex);
+            if (gen != _loadGen) return;
             Summary.Text = "Could not read scheduled tasks: " + ex.Message;
+            RefreshButton.IsEnabled = true;
             return;
         }
-        finally { RefreshButton.IsEnabled = true; }
+        if (gen != _loadGen) return;   // a newer load is running and shows its own result
+        RefreshButton.IsEnabled = true;
+        _all = tasks;
         _loaded = true;
         Render();
     }
