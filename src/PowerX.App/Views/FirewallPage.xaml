@@ -2,7 +2,8 @@
     x:Class="PowerX.App.Views.FirewallPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:PowerX.App.Views">
+    xmlns:local="using:PowerX.App.Views"
+    xmlns:ctl="using:PowerX.App.Controls">
     <Grid RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -61,14 +62,20 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Spacing="2">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                <!-- ShrinkRow, not a horizontal StackPanel: a StackPanel measures the name at
+                                     infinite width, so a long rule name never trimmed and pushed the chip off
+                                     the card. As on Services, the name gives way and the chip stays. -->
+                                <ctl:ShrinkRow Spacing="8">
+                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"
+                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"
+                                               ctl:ShrinkRow.ShrinkOrder="1" ctl:ShrinkRow.ShrinkMin="80" />
                                     <Border CornerRadius="4" Padding="7,1,7,2" VerticalAlignment="Center"
                                             Background="{ThemeResource LayerFillColorDefaultBrush}" Visibility="{x:Bind FlagVisible}">
                                         <TextBlock Text="worth a look" FontSize="11" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                                     </Border>
-                                </StackPanel>
+                                </ctl:ShrinkRow>
                                 <TextBlock Text="{x:Bind Detail}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                           ToolTipService.ToolTip="{x:Bind Detail}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                             <TextBlock Grid.Column="1" Text="{x:Bind Tag}" VerticalAlignment="Center"

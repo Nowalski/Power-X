@@ -53,9 +53,10 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Spacing="2">
-                                <TextBlock Text="{x:Bind Device}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind Device}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"
+                                           ToolTipService.ToolTip="{x:Bind Device}" />
                                 <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                           Text="{x:Bind Meta}" TextTrimming="CharacterEllipsis" />
+                                           Text="{x:Bind Meta}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Meta}" />
                             </StackPanel>
                             <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="4" Padding="7,1,7,2"
                                     Background="{ThemeResource LayerFillColorDefaultBrush}" Visibility="{x:Bind FlagVisible}">

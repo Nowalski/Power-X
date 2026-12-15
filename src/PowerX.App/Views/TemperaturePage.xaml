@@ -42,7 +42,7 @@
                                         <ColumnDefinition Width="Auto" MinWidth="70" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Spacing="1">
-                                        <TextBlock Text="{x:Bind Name}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind Name}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
                                         <TextBlock Text="{x:Bind Detail}" FontSize="11" TextTrimming="CharacterEllipsis"
                                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                                    Visibility="{x:Bind DetailVisible}" />

@@ -121,8 +121,8 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{x:Bind Port}" Style="{StaticResource MonoStyle}" />
                                         <TextBlock Grid.Column="1" Text="{x:Bind Proto}" Style="{StaticResource MonoStyle}" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind Process}" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="3" Text="{x:Bind Bound}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind Process}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Process}" />
+                                        <TextBlock Grid.Column="3" Text="{x:Bind Bound}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Bound}" />
                                         <TextBlock Grid.Column="4" Text="{x:Bind Reach}" FontSize="11" Foreground="{x:Bind ReachBrush}" />
                                     </Grid>
                                 </DataTemplate>
@@ -159,7 +159,7 @@
                                         <ColumnDefinition Width="1*" MinWidth="80" />
                                         <ColumnDefinition Width="1.2*" MinWidth="90" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Bind Name}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Name}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
                                     <TextBlock Grid.Column="1" Text="{x:Bind Down}" Style="{StaticResource MonoStyle}" />
                                     <TextBlock Grid.Column="2" Text="{x:Bind Up}" Style="{StaticResource MonoStyle}" />
                                     <TextBlock Grid.Column="3" Text="{x:Bind Total}" Style="{StaticResource MonoStyle}"
@@ -214,10 +214,10 @@
                                             <ColumnDefinition Width="2*" MinWidth="110" />
                                             <ColumnDefinition Width="1*" MinWidth="70" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind Name}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind Name}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
                                         <TextBlock Grid.Column="1" Text="{x:Bind Proto}" Style="{StaticResource MonoStyle}" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind Local}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="3" Text="{x:Bind Remote}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind Local}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Local}" />
+                                        <TextBlock Grid.Column="3" Text="{x:Bind Remote}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Remote}" />
                                         <TextBlock Grid.Column="4" Text="{x:Bind State}" FontSize="11"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                     </Grid>
