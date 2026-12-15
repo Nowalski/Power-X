@@ -359,11 +359,12 @@
                                                Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                             </Grid>
-                            <!-- One TextBlock, so a long name is trimmed and the count stays next to it. -->
-                            <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
-                                <Run Text="{x:Bind DisplayName, Mode=OneWay}" FontWeight="{x:Bind NameWeight, Mode=OneWay}" />
-                                <Run Text="{x:Bind CountText, Mode=OneWay}" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </TextBlock>
+                            <!-- The name is trimmed when space runs out; the count stays whole right after it. -->
+                            <local:NameCountPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind DisplayName, Mode=OneWay}" FontWeight="{x:Bind NameWeight, Mode=OneWay}"
+                                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock Text="{x:Bind CountText, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </local:NameCountPanel>
                         </Grid>
                         <!-- Every value ends 8 px left of its column's right edge (the pills: 1 px
                              margin + 7 px inside), matching ColHeader's padding. -->
