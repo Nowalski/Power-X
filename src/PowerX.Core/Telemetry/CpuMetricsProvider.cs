@@ -21,7 +21,7 @@ public sealed class CpuMetricsProvider
     public CpuMetricsProvider(ILogger<CpuMetricsProvider>? log = null)
     {
         _log = log ?? NullLogger<CpuMetricsProvider>.Instance;
-        _logicalCount = Environment.ProcessorCount;
+        _logicalCount = Kernel32.SystemLogicalProcessorCount();
         _prevPerCpu = new NtDll.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[_logicalCount];
     }
 
@@ -102,16 +102,21 @@ public sealed class CpuMetricsProvider
 
     private unsafe NtDll.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[]? QueryPerCpu()
     {
-        int size = Marshal.SizeOf<NtDll.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION>() * _logicalCount;
+        int entrySize = Marshal.SizeOf<NtDll.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION>();
+        int size = entrySize * _logicalCount;
         nint buffer = Marshal.AllocHGlobal(size);
         try
         {
             int status = NtDll.NtQuerySystemInformation(
-                NtDll.SystemProcessorPerformanceInformation, buffer, (uint)size, out _);
+                NtDll.SystemProcessorPerformanceInformation, buffer, (uint)size, out uint returned);
             if (status != 0) return null;
 
+            // The query covers only the calling thread's processor group (at most 64 processors),
+            // so it can fill less of the buffer than was asked for. Copy only what it wrote; the
+            // rest of the buffer is uninitialised memory, and stays zero in the result.
+            int filled = Math.Min(_logicalCount, (int)(returned / (uint)entrySize));
             var result = new NtDll.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[_logicalCount];
-            var span = new ReadOnlySpan<NtDll.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION>((void*)buffer, _logicalCount);
+            var span = new ReadOnlySpan<NtDll.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION>((void*)buffer, filled);
             span.CopyTo(result);
             return result;
         }

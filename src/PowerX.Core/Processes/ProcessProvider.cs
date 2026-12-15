@@ -19,7 +19,7 @@ public sealed class ProcessProvider
     public ProcessProvider(ILogger<ProcessProvider>? log = null)
     {
         _log = log ?? NullLogger<ProcessProvider>.Instance;
-        _logicalCount = Environment.ProcessorCount;
+        _logicalCount = Kernel32.SystemLogicalProcessorCount();
     }
 
     ~ProcessProvider()

@@ -71,4 +71,21 @@ internal static partial class Kernel32
     internal static partial int GetActiveProcessorCount(ushort groupNumber);
 
     internal const ushort ALL_PROCESSOR_GROUPS = 0xffff;
+
+    /// <summary>
+    /// Logical processors in the whole machine, across every processor group. Not
+    /// <see cref="Environment.ProcessorCount"/>: that counts only the processors this process may
+    /// run on (its affinity mask and any job-object CPU limit), so system-wide CPU figures divided
+    /// by it came out too high, and the per-processor query asked for too few entries and failed.
+    /// </summary>
+    internal static int SystemLogicalProcessorCount()
+    {
+        try
+        {
+            int n = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+            if (n > 0) return n;
+        }
+        catch (Exception) { /* not Windows */ }
+        return Environment.ProcessorCount;
+    }
 }
