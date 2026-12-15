@@ -5,17 +5,21 @@ namespace PowerX.Cli.Commands;
 
 internal static class ProcessCommand
 {
+    private const string Usage = "powerx process list [--sort cpu|mem|io|name] [--top N] [--tree] [--json]";
+
     public static int Run(string[] args)
     {
-        if (args.Length == 0 || args[0] != "list")
-        {
-            AnsiConsole.MarkupLine("usage: [teal]powerx process list[/] [[--sort cpu|mem|io|name]] [[--top N]] [[--tree]]");
-            return 1;
-        }
+        if (Cli.Sub(args) != "list")
+            return Cli.Usage(args.Length == 0 ? null : $"unknown subcommand '{args[0]}'", Usage);
 
-        string sort = Arg(args, "--sort") ?? "cpu";
-        int top = int.TryParse(Arg(args, "--top"), out var n) ? n : 20;
-        bool tree = args.Contains("--tree");
+        var a = CliArgs.Parse(args[1..], flags: ["--tree", "--json"], options: ["--sort", "--top"]);
+        // An unknown --sort used to fall back to CPU and a bad --top to 20 without a word.
+        string sort = a.Choice("--sort", "cpu", "cpu", "mem", "io", "name");
+        int top = a.Int("--top", 20, 1, 100_000);
+        bool tree = a.Has("--tree");
+        bool json = a.Has("--json");
+        if (tree && json) return Cli.Usage("--tree and --json cannot be used together (the JSON has parentPid)", Usage);
+        if (Cli.Check(a, Usage) is { } bad) return bad;
 
         var provider = new ProcessProvider();
         provider.Enumerate();                 // prime for CPU deltas
@@ -30,6 +34,8 @@ internal static class ProcessCommand
             "name" => ranked.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
             _ => ranked.OrderByDescending(p => p.CpuPercent).ThenByDescending(p => p.WorkingSetBytes),
         };
+
+        if (json) return Cli.Json(CliJson.Processes(snap, ranked.Take(top), sort));
 
         AnsiConsole.MarkupLineInterpolated(
             $"[grey]{snap.TotalProcesses} processes · {snap.TotalThreads} threads · sampled {snap.Timestamp.LocalDateTime:HH:mm:ss}[/]");
@@ -87,11 +93,5 @@ internal static class ProcessCommand
 
         static string Label(ProcessInfo p) =>
             $"{Markup.Escape(p.Name)} [grey]({p.Pid})[/]  {p.CpuPercent:0.0}%  {Format.Bytes(p.WorkingSetBytes)}";
-    }
-
-    private static string? Arg(string[] args, string name)
-    {
-        int i = Array.IndexOf(args, name);
-        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
     }
 }

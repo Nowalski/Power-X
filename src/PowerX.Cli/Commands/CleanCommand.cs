@@ -7,6 +7,7 @@ internal static class CleanCommand
 {
     public static int Run(string[] args)
     {
+        if (Cli.Check(CliArgs.Parse(args), "powerx clean") is { } bad) return bad;
         var targets = CleanupScanner.BuildTargets().ToList();
         AnsiConsole.Status().Start("Scanning cleanup locations…", _ =>
         {

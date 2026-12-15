@@ -6,10 +6,30 @@ using Spectre.Console;
 // codepage mangles them. Best-effort — harmless if the console rejects it.
 try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch (Exception) { /* redirected / unsupported */ }
 
-if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
+// Output sent to a file or a pipe is plain text: no colour escape codes in a saved report or a
+// grep. (Spectre decides from the terminal type, and Git Bash's TERM made it emit them.)
+if (Console.IsOutputRedirected)
+{
+    AnsiConsole.Console = AnsiConsole.Create(new AnsiConsoleSettings
+    {
+        Ansi = AnsiSupport.No,
+        ColorSystem = ColorSystemSupport.NoColors,
+        Out = new AnsiConsoleOutput(Console.Out),
+    });
+}
+
+if (args.Length == 0 || IsHelp(args[0]) || args[0].Equals("help", StringComparison.OrdinalIgnoreCase))
 {
     Help.Print();
-    return 0;
+    return ExitCodes.Ok;
+}
+
+// "powerx <command> --help" prints help rather than running the command (or failing on an
+// option the command does not know).
+if (args.Skip(1).Any(IsHelp))
+{
+    Help.Print();
+    return ExitCodes.Ok;
 }
 
 try
@@ -44,27 +64,35 @@ try
         "events" => EventsCommand.Run(rest),
         "config" => ConfigCommand.Run(rest),
         "doctor" or "health" => DoctorCommand.Run(rest),
-        "version" or "--version" => Version(),
+        "ports" or "listening" => PortsCommand.Run(rest),
+        "version" or "--version" or "-v" => Version(rest),
         _ => Unknown(args[0]),
     };
 }
 catch (Exception ex)
 {
-    AnsiConsole.MarkupLineInterpolated($"[red]error:[/] {ex.Message}");
-    return 1;
+    // Commands report the failures they expect; this is the backstop for the rest, so the
+    // user sees one clear line (on stderr) instead of a stack trace.
+    Cli.Err.MarkupLineInterpolated($"[red]error:[/] {ex.Message}");
+    return ExitCodes.Failed;
 }
 
-static int Version()
+static bool IsHelp(string a) => a is "-h" or "--help" or "-?" or "/?";
+
+static int Version(string[] rest)
 {
-    AnsiConsole.WriteLine($"PowerX CLI {typeof(Program).Assembly.GetName().Version}");
-    return 0;
+    if (Cli.Check(CliArgs.Parse(rest), "powerx version") is { } bad) return bad;
+    // Major.minor.patch, as the update check and the release notes write it (not "0.1.29.0").
+    var v = typeof(Program).Assembly.GetName().Version;
+    AnsiConsole.WriteLine($"PowerX CLI {(v is null ? "unknown" : v.ToString(3))}");
+    return ExitCodes.Ok;
 }
 
 static int Unknown(string cmd)
 {
-    AnsiConsole.MarkupLineInterpolated($"[red]unknown command:[/] {cmd}");
-    Help.Print();
-    return 1;
+    Cli.Err.MarkupLineInterpolated($"[red]unknown command:[/] {cmd}");
+    Cli.Err.MarkupLine("Run [teal]powerx help[/] for the list of commands.");
+    return ExitCodes.Usage;
 }
 
 internal sealed partial class Program;

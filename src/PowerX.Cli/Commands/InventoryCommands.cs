@@ -9,7 +9,9 @@ internal static class DriversCommand
 {
     public static int Run(string[] args)
     {
-        bool oldOnly = args.Contains("--old");
+        var a = CliArgs.Parse(args, flags: ["--old"]);
+        if (Cli.Check(a, "powerx drivers [--old]") is { } bad) return bad;
+        bool oldOnly = a.Has("--old");
         var all = DriverInventory.Read();
         var shown = oldOnly ? all.Where(d => d.Age is DriverAge.Old or DriverAge.VeryOld).ToList() : all.ToList();
 
@@ -42,9 +44,12 @@ internal static class TasksCommand
 {
     public static int Run(string[] args)
     {
+        var a = CliArgs.Parse(args, flags: ["--telemetry", "--reviewed"]);
+        a.OneOf("--telemetry", "--reviewed");
+        if (Cli.Check(a, "powerx tasks [--telemetry | --reviewed]") is { } bad) return bad;
         var all = TaskInventory.Enumerate();
-        string? only = args.Contains("--telemetry") ? "telemetry"
-            : args.Contains("--reviewed") ? "reviewed" : null;
+        string? only = a.Has("--telemetry") ? "telemetry"
+            : a.Has("--reviewed") ? "reviewed" : null;
 
         var shown = only switch
         {
@@ -73,6 +78,8 @@ internal static class FirewallCommand
 {
     public static int Run(string[] args)
     {
+        var a = CliArgs.Parse(args, flags: ["--all"]);
+        if (Cli.Check(a, "powerx firewall [--all]") is { } bad) return bad;
         var state = FirewallRules.ProfileState();
         AnsiConsole.MarkupLine($"[teal]Firewall[/]  domain {On(state.DomainOn)}  private {On(state.PrivateOn)}  public {On(state.PublicOn)}");
 
@@ -85,7 +92,7 @@ internal static class FirewallCommand
                 AnsiConsole.MarkupLine($"  [grey]-[/] {Markup.Escape(r.Name)}  ({Markup.Escape(r.Protocol)} {Markup.Escape(r.LocalPorts)})");
         }
 
-        if (!args.Contains("--all"))
+        if (!a.Has("--all"))
         {
             AnsiConsole.MarkupLine($"\n[grey]{rules.Count} rules total. Add --all to list them, or use the Firewall page.[/]");
             return 0;
@@ -109,9 +116,13 @@ internal static class EventsCommand
 {
     public static int Run(string[] args)
     {
-        var window = args.Contains("--30d") ? TimeSpan.FromDays(30)
-            : args.Contains("--24h") ? TimeSpan.FromHours(24) : TimeSpan.FromDays(7);
-        bool warnings = args.Contains("--warnings");
+        var a = CliArgs.Parse(args, flags: ["--24h", "--7d", "--30d", "--warnings"]);
+        // "--24h --30d" used to silently mean 30 days.
+        a.OneOf("--24h", "--7d", "--30d");
+        if (Cli.Check(a, "powerx events [--24h | --7d | --30d] [--warnings]") is { } bad) return bad;
+        var window = a.Has("--30d") ? TimeSpan.FromDays(30)
+            : a.Has("--24h") ? TimeSpan.FromHours(24) : TimeSpan.FromDays(7);
+        bool warnings = a.Has("--warnings");
 
         var groups = EventLogBrowser.Read(window, warnings);
         if (groups.Count == 0)
@@ -127,7 +138,7 @@ internal static class EventsCommand
                 EventLevel2.Error => "[red]ERR [/]",
                 _ => "[yellow]WARN[/]",
             };
-            AnsiConsole.MarkupLine($"{lvl} [grey]x{g.Count,-4}[/] {Markup.Escape(g.Provider)} [grey]id {g.EventId} ({g.Log})[/]");
+            AnsiConsole.MarkupLine($"{lvl} [grey]x{g.Count,-4}[/] {Markup.Escape(g.Provider)} [grey]id {g.EventId} ({Markup.Escape(g.Log)})[/]");
             string note = g.Explanation ?? g.SampleMessage;
             if (!string.IsNullOrWhiteSpace(note))
                 AnsiConsole.MarkupLine($"      [grey]{Markup.Escape(note.Length > 160 ? note[..159] + "…" : note)}[/]");
@@ -140,24 +151,38 @@ internal static class ConfigCommand
 {
     public static int Run(string[] args)
     {
-        if (args.Length >= 1 && args[0] is "export")
+        const string usage = "powerx config export [path]  |  powerx config import <path> [--apply] [--include-security-tradeoffs]";
+        string sub = Cli.Sub(args);
+        if (sub == "export")
         {
-            string path = args.ElementAtOrDefault(1) ?? $"powerx-setup-{DateTime.Now:yyyy-MM-dd}.json";
+            // "config export --force" used to write a file literally named "--force".
+            var a = CliArgs.Parse(args[1..], maxPositionals: 1);
+            if (Cli.Check(a, "powerx config export [path]") is { } bad) return bad;
+            string path = a.Positionals.Count > 0 ? a.Positionals[0] : $"powerx-setup-{DateTime.Now:yyyy-MM-dd}.json";
             var bundle = ConfigBundleService.Export();
-            File.WriteAllText(path, ConfigBundleService.ToJson(bundle));
+            try { File.WriteAllText(path, ConfigBundleService.ToJson(bundle)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                Cli.Err.MarkupLineInterpolated($"[red]Could not write {path}:[/] {ex.Message}");
+                return ExitCodes.Failed;
+            }
             AnsiConsole.MarkupLine($"[green]Exported[/] {bundle.AppliedTweaks.Count} tweak{(bundle.AppliedTweaks.Count == 1 ? "" : "s")} to {Markup.Escape(path)}");
             return 0;
         }
-        if (args.Length >= 2 && args[0] is "import")
+        if (sub == "import")
         {
-            if (!File.Exists(args[1])) { AnsiConsole.MarkupLine("[red]File not found.[/]"); return 1; }
-            var bundle = ConfigBundleService.FromJson(File.ReadAllText(args[1]));
-            if (bundle is null) { AnsiConsole.MarkupLine("[red]Not a PowerX setup file.[/]"); return 1; }
+            var a = CliArgs.Parse(args[1..], flags: ["--apply", "--include-security-tradeoffs"], maxPositionals: 1);
+            if (Cli.Check(a, "powerx config import <path> [--apply] [--include-security-tradeoffs]") is { } bad) return bad;
+            if (a.Positionals.Count == 0) return Cli.Usage("which file? Give the path of a setup file", "powerx config import <path> [--apply] [--include-security-tradeoffs]");
+            string file = a.Positionals[0];
+            if (!File.Exists(file)) { Cli.Err.MarkupLineInterpolated($"[red]File not found:[/] {file}"); return ExitCodes.Failed; }
+            var bundle = ConfigBundleService.FromJson(File.ReadAllText(file));
+            if (bundle is null) { Cli.Err.MarkupLineInterpolated($"[red]Not a PowerX setup file:[/] {file}"); return ExitCodes.Failed; }
 
             var plan = ConfigBundleService.Plan(bundle, []);
             // Tweaks that lower a security protection or are hard to undo are never applied by a
             // plain --apply: a setup file can come from anyone, so they need their own flag.
-            bool includeRisky = args.Contains("--include-security-tradeoffs");
+            bool includeRisky = a.Has("--include-security-tradeoffs");
             AnsiConsole.MarkupLine($"[teal]Would apply[/] {plan.TweaksToApply.Count} tweak{(plan.TweaksToApply.Count == 1 ? "" : "s")}; {plan.TweaksAlreadyApplied.Count} already applied.");
             foreach (var t in plan.TweaksToApply) AnsiConsole.MarkupLine($"  [green]+[/] {Markup.Escape(t.Label)}");
             if (plan.RiskyTweaks.Count > 0)
@@ -169,7 +194,7 @@ internal static class ConfigCommand
             }
             foreach (var w in plan.Warnings) AnsiConsole.MarkupLine($"  [yellow]{Markup.Escape(w)}[/]");
 
-            if (!args.Contains("--apply"))
+            if (!a.Has("--apply"))
             {
                 AnsiConsole.MarkupLine("[grey]Add --apply to apply the tweaks.[/]");
                 return 0;
@@ -179,7 +204,6 @@ internal static class ConfigCommand
             return result.Failed > 0 ? 1 : 0;
         }
 
-        AnsiConsole.MarkupLine("[grey]Usage:[/] powerx config export [path]  |  powerx config import <path> [--apply] [--include-security-tradeoffs]");
-        return 1;
+        return Cli.Usage(args.Length == 0 ? null : $"unknown subcommand '{args[0]}'", usage);
     }
 }

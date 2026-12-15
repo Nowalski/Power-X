@@ -7,6 +7,8 @@ internal static class UpdateCommand
 {
     public static int Run(string[] args)
     {
+        var a = CliArgs.Parse(args, flags: ["--download"]);
+        if (Cli.Check(a, "powerx update [--download]") is { } bad) return bad;
         var current = typeof(UpdateCommand).Assembly.GetName().Version ?? new Version(0, 1, 0);
         AnsiConsole.MarkupLine($"[grey]Current version:[/] {current.ToString(3)}");
 
@@ -15,8 +17,8 @@ internal static class UpdateCommand
 
         if (result.Error is not null)
         {
-            AnsiConsole.MarkupLine($"[red]Check failed:[/] {Markup.Escape(result.Error)}");
-            return 1;
+            Cli.Err.MarkupLine($"[red]Check failed:[/] {Markup.Escape(result.Error)}");
+            return ExitCodes.Failed;
         }
 
         if (!result.UpdateAvailable)
@@ -25,11 +27,11 @@ internal static class UpdateCommand
             return 0;
         }
 
-        AnsiConsole.MarkupLine($"[green]Update available:[/] {result.Latest}");
+        AnsiConsole.MarkupLineInterpolated($"[green]Update available:[/] {result.Latest}");
         if (result.Notes is not null) AnsiConsole.MarkupLine($"[grey]{Markup.Escape(result.Notes)}[/]");
         if (result.DownloadUrl is not null) AnsiConsole.MarkupLine($"[blue]{Markup.Escape(result.DownloadUrl)}[/]");
 
-        if (args.Contains("--download"))
+        if (a.Has("--download"))
         {
             if (!result.HasVerifiedInstaller)
             {

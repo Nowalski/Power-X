@@ -9,6 +9,7 @@ internal static class ScanCommand
 {
     public static int Run(string[] args)
     {
+        if (Cli.Check(CliArgs.Parse(args), "powerx scan") is { } bad) return bad;
         var info = SystemInfoProvider.Collect();
         AnsiConsole.MarkupLineInterpolated($"[teal]Understanding your PC…[/]  {info.WindowsEdition} build {info.BuildString}\n");
 

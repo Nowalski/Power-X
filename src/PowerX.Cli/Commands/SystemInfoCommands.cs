@@ -7,7 +7,10 @@ internal static class RebootCommand
 {
     public static int Run(string[] args)
     {
+        var a = CliArgs.Parse(args, flags: ["--json"]);
+        if (Cli.Check(a, "powerx reboot [--json]") is { } bad) return bad;
         var status = PendingReboot.Check();
+        if (a.Has("--json")) return Cli.Json(CliJson.Reboot(status));
         if (!status.Pending)
         {
             AnsiConsole.MarkupLine("[green]No restart is pending.[/]");
@@ -24,9 +27,10 @@ internal static class ReliabilityCommand
 {
     public static int Run(string[] args)
     {
-        int days = 30;
-        int i = Array.IndexOf(args, "--days");
-        if (i >= 0 && i + 1 < args.Length && int.TryParse(args[i + 1], out int d)) days = Math.Clamp(d, 1, 365);
+        // "--days abc" or a missing value used to report 30 days without saying so.
+        var a = CliArgs.Parse(args, options: ["--days"]);
+        int days = a.Int("--days", 30, 1, 365);
+        if (Cli.Check(a, "powerx reliability [--days N]") is { } bad) return bad;
         var summary = ReliabilityHistory.Collect(days);
         // Plain text, not markup: the report is meant to be copied into a support chat as it is.
         Console.WriteLine(ReliabilityHistory.FormatReport(summary));
@@ -38,6 +42,7 @@ internal static class BatteryCommand
 {
     public static int Run(string[] args)
     {
+        if (Cli.Check(CliArgs.Parse(args), "powerx battery") is { } bad) return bad;
         var info = BatteryHealth.ReadAsync().GetAwaiter().GetResult();
         if (!info.HasBattery)
         {
@@ -66,6 +71,7 @@ internal static class TempsCommand
 {
     public static int Run(string[] args)
     {
+        if (Cli.Check(CliArgs.Parse(args), "powerx temps") is { } bad) return bad;
         var report = ThermalInfo.Read();
         if (report.Readings.Count == 0)
         {
@@ -90,16 +96,19 @@ internal static class StorageCommand
 {
     public static int Run(string[] args)
     {
-        string path = args.FirstOrDefault(a => !a.StartsWith('-'))
-            ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var a = CliArgs.Parse(args, flags: ["--files"], maxPositionals: 1);
+        if (Cli.Check(a, "powerx storage [path] [--files]") is { } bad) return bad;
+        string path = a.Positionals.Count > 0
+            ? a.Positionals[0]
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (!Directory.Exists(path))
         {
-            AnsiConsole.MarkupLineInterpolated($"[red]Not a folder:[/] {path}");
-            return 1;
+            Cli.Err.MarkupLineInterpolated($"[red]Not a folder:[/] {path}");
+            return ExitCodes.Failed;
         }
 
         AnsiConsole.MarkupLineInterpolated($"[grey]Sizing[/] {path} [grey]...[/]");
-        if (args.Contains("--files"))
+        if (a.Has("--files"))
         {
             var largest = new LargestFiles(50);
             FolderSizer.ScanAsync(path, null, null, default, largest).GetAwaiter().GetResult();
@@ -137,7 +146,9 @@ internal static class ChangesCommand
 {
     public static int Run(string[] args)
     {
-        if (args.Contains("--snapshot"))
+        var a = CliArgs.Parse(args, flags: ["--snapshot"]);
+        if (Cli.Check(a, "powerx changes [--snapshot]") is { } bad) return bad;
+        if (a.Has("--snapshot"))
         {
             SystemSnapshot.Save(SystemSnapshot.Capture());
             AnsiConsole.MarkupLine("[green]Snapshot saved.[/]");

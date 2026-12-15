@@ -7,9 +7,22 @@ internal static class CrashCommand
 {
     public static int Run(string[] args)
     {
-        var window = TimeSpan.FromDays(ParseSince(args) ?? 30);
-        bool dumps = args.Contains("--dumps");
-        bool machine = args.Contains("--machine") || dumps;
+        const string usage = "powerx crashes [--since 7d|2w|48h] [--dumps] [--machine]  |  powerx crashes show <id> [--since ...]";
+        var a = CliArgs.Parse(args, flags: ["--dumps", "--machine"], options: ["--since"], maxPositionals: 2);
+        // "--since abc" or "--since" with no value used to mean 30 days without a word.
+        int days = a.Days("--since", 30, 3650);
+        if (Cli.Check(a, usage) is { } bad) return bad;
+        string? showId = null;
+        if (a.Positionals.Count > 0)
+        {
+            if (!a.Positionals[0].Equals("show", StringComparison.OrdinalIgnoreCase))
+                return Cli.Usage($"unexpected argument '{a.Positionals[0]}'", usage);
+            if (a.Positionals.Count < 2) return Cli.Usage("which crash? Give the id from the list", usage);
+            showId = a.Positionals[1];
+        }
+        var window = TimeSpan.FromDays(days);
+        bool dumps = a.Has("--dumps");
+        bool machine = a.Has("--machine") || dumps;
 
         var opt = new CrashScanner.ScanOptions
         {
@@ -23,15 +36,17 @@ internal static class CrashCommand
         try { all = CrashScanner.Scan(opt).ToList(); }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLineInterpolated($"[red]crash scan failed:[/] {ex.Message}");
-            return 1;
+            Cli.Err.MarkupLineInterpolated($"[red]crash scan failed:[/] {ex.Message}");
+            return ExitCodes.Failed;
         }
-
-        string? showId = args.SkipWhile(a => a != "show").Skip(1).FirstOrDefault();
+        // The machine-wide report store and the dump files are admin-only: say so rather than
+        // let a short list read as "that is everything".
+        if (machine && !PowerX.Core.Diagnostics.PrivilegeCheck.IsElevated())
+            Cli.Err.MarkupLine("[yellow]Not elevated:[/] machine-wide crash reports and dump files need an administrator prompt, so some may be missing.");
         if (showId is not null)
         {
             var one = all.FirstOrDefault(i => i.Id.Equals(showId, StringComparison.OrdinalIgnoreCase));
-            if (one is null) { AnsiConsole.MarkupLine($"[yellow]No crash with id[/] {Markup.Escape(showId)} [yellow]in the last {window.Days} days.[/]"); return 1; }
+            if (one is null) { Cli.Err.MarkupLine($"[yellow]No crash with id[/] {Markup.Escape(showId)} [yellow]in the last {window.Days} days.[/]"); return ExitCodes.Failed; }
             PrintDetail(one);
             return 0;
         }
@@ -97,18 +112,4 @@ internal static class CrashCommand
     };
 
     private static string Truncate(string s, int n) => s.Length <= n ? s : s[..(n - 1)] + "…";
-
-    private static int? ParseSince(string[] args)
-    {
-        int idx = Array.IndexOf(args, "--since");
-        if (idx < 0 || idx + 1 >= args.Length) return null;
-        var v = args[idx + 1].Trim().ToLowerInvariant();
-        var num = new string(v.TakeWhile(char.IsDigit).ToArray());
-        if (!int.TryParse(num, out var days)) return null;
-        // At least a day (a 0-day window finds nothing), and bounded so "w" cannot overflow into
-        // a negative window: event logs and WER keep far less than ten years anyway.
-        days = Math.Min(days, 3650);
-        days = v.EndsWith('w') ? days * 7 : v.EndsWith('h') ? days / 24 : days;
-        return Math.Clamp(days, 1, 3650);
-    }
 }

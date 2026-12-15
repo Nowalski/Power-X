@@ -7,20 +7,24 @@ internal static class ReportCommand
 {
     public static int Run(string[] args)
     {
-        var opt = new ReportOptions { Redact = !args.Contains("--no-redact") };
+        const string usage = "powerx report [--out PATH] [--no-redact] [--print]";
+        var a = CliArgs.Parse(args, flags: ["--no-redact", "--print"], options: ["--out"]);
+        // "--out" with no path used to fall through to a file on the Desktop.
+        if (Cli.Check(a, usage) is { } bad) return bad;
+        string? outPath = a.Value("--out");
+        if (a.Has("--print") && outPath is not null)
+            return Cli.Usage("--print and --out cannot be used together (print to the console, or write a file)", usage);
+        var opt = new ReportOptions { Redact = !a.Has("--no-redact") };
 
         string md;
         try { md = SystemReport.BuildMarkdown(opt); }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLineInterpolated($"[red]Could not build the report:[/] {ex.Message}");
-            return 1;
+            Cli.Err.MarkupLineInterpolated($"[red]Could not build the report:[/] {ex.Message}");
+            return ExitCodes.Failed;
         }
 
-        int outIdx = Array.IndexOf(args, "--out");
-        string? outPath = outIdx >= 0 && outIdx + 1 < args.Length ? args[outIdx + 1] : null;
-
-        if (args.Contains("--print") && outPath is null)
+        if (a.Has("--print"))
         {
             Console.Out.Write(md);
             return 0;
@@ -36,8 +40,8 @@ internal static class ReportCommand
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLineInterpolated($"[red]Could not write {outPath}:[/] {ex.Message}");
-            return 1;
+            Cli.Err.MarkupLineInterpolated($"[red]Could not write {outPath}:[/] {ex.Message}");
+            return ExitCodes.Failed;
         }
 
         AnsiConsole.MarkupLineInterpolated($"[green]Report written:[/] {outPath}");

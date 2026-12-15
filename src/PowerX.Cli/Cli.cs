@@ -1,0 +1,50 @@
+using Spectre.Console;
+
+namespace PowerX.Cli;
+
+/// <summary>Console helpers shared by the commands.</summary>
+internal static class Cli
+{
+    /// <summary>
+    /// Error output. Goes to stderr so a script that captures stdout (or parses --json) never
+    /// gets an error message mixed into the data.
+    /// </summary>
+    public static IAnsiConsole Err { get; } = CreateErr();
+
+    private static IAnsiConsole CreateErr()
+    {
+        // Spectre detects colour and width from stdout. When stderr is redirected to a file or
+        // a pipe, write plain text with no escape codes and no wrapping at 80 columns.
+        bool redirected = Console.IsErrorRedirected;
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Out = new AnsiConsoleOutput(Console.Error),
+            Ansi = redirected ? AnsiSupport.No : AnsiSupport.Detect,
+            ColorSystem = redirected ? ColorSystemSupport.NoColors : ColorSystemSupport.Detect,
+        });
+        if (redirected) console.Profile.Width = 1000;
+        return console;
+    }
+
+    /// <summary>Print "error: message" and the usage line to stderr; returns <see cref="ExitCodes.Usage"/>.</summary>
+    public static int Usage(string? message, string usage)
+    {
+        if (!string.IsNullOrEmpty(message))
+            Err.MarkupLineInterpolated($"[red]error:[/] {message}");
+        Err.MarkupLineInterpolated($"usage: [teal]{usage}[/]");
+        return ExitCodes.Usage;
+    }
+
+    /// <summary>Parse failure for <paramref name="args"/>, or null when the arguments are fine.</summary>
+    public static int? Check(CliArgs args, string usage) => args.Ok ? null : Usage(args.Error, usage);
+
+    /// <summary>Write JSON to stdout exactly as built (no markup processing, no wrapping).</summary>
+    public static int Json(string json)
+    {
+        Console.Out.WriteLine(json);
+        return ExitCodes.Ok;
+    }
+
+    /// <summary>The subcommand word, lower-cased so "List" works like "list".</summary>
+    public static string Sub(string[] args) => args.Length == 0 ? "" : args[0].ToLowerInvariant();
+}

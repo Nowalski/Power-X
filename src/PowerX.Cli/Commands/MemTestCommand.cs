@@ -7,24 +7,13 @@ internal static class MemTestCommand
 {
     public static int Run(string[] args)
     {
-        long gb = 2;
-        int passes = 2;
-        for (int i = 0; i < args.Length; i++)
-        {
-            if (args[i] is not ("--gb" or "--passes")) continue;
-            // A value that is missing or not a number is an error, not a silent 1: "--gb 8GB"
-            // used to test 1 GB (TryParse wrote 0, then the clamp made it 1) and report success.
-            string? raw = i + 1 < args.Length ? args[i + 1] : null;
-            bool ok = args[i] == "--gb" ? long.TryParse(raw, out gb) : int.TryParse(raw, out passes);
-            if (!ok)
-            {
-                AnsiConsole.MarkupLineInterpolated($"[red]{args[i]} needs a whole number[/] (got \"{raw ?? ""}\").");
-                AnsiConsole.MarkupLine("usage: powerx memtest [[--gb N]] [[--passes N]]");
-                return 1;
-            }
-        }
-        passes = Math.Clamp(passes, 1, 20);   // what MemoryTest.Run runs, so "of N passes" is true
-        gb = Math.Clamp(gb, 1, 1024);         // also keeps gb * 2^30 from overflowing
+        // A value that is missing, not a number or out of range is an error, not a silent
+        // default: "--gb 8GB" used to test 1 GB and report success. The ranges are what
+        // MemoryTest.Run runs (so "of N passes" is true) and keep gb * 2^30 from overflowing.
+        var a = CliArgs.Parse(args, options: ["--gb", "--passes"]);
+        long gb = a.Int("--gb", 2, 1, 1024);
+        int passes = a.Int("--passes", 2, 1, 20);
+        if (Cli.Check(a, "powerx memtest [--gb N] [--passes N]") is { } bad) return bad;
 
         long bytes = gb * 1024 * 1024 * 1024;
         long safe = MemoryTest.SafeMaxBytes();
@@ -67,7 +56,7 @@ internal static class MemTestCommand
         {
             // Stopped (Ctrl+C) with no error found so far: that is not a pass.
             AnsiConsole.MarkupLineInterpolated($"[yellow]■ Stopped after {result.PassesCompleted} of {passes} passes.[/] No errors in what was tested, but the test did not finish.");
-            return 2;
+            return ExitCodes.Cancelled;
         }
         if (result.Passed)
             AnsiConsole.MarkupLineInterpolated($"[green]✔ No errors.[/] Tested {Format.Bytes((ulong)result.BytesTested)} · {result.PassesCompleted} passes · {Format.Duration(result.Elapsed)} · {result.AverageMBps / 1024:0.0} GB/s");

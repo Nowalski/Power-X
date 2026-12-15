@@ -8,6 +8,7 @@ internal static class StatusCommand
 {
     public static int Run(string[] args)
     {
+        if (Cli.Check(CliArgs.Parse(args), "powerx status") is { } bad) return bad;
         var info = SystemInfoProvider.Collect();
 
         var t = new Table().Border(TableBorder.Rounded).HideHeaders();

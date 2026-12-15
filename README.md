@@ -90,6 +90,7 @@ dotnet run --project src/PowerX.Cli -- startup --broken
 dotnet run --project src/PowerX.Cli -- tasks --telemetry
 dotnet run --project src/PowerX.Cli -- drivers --old
 dotnet run --project src/PowerX.Cli -- firewall
+dotnet run --project src/PowerX.Cli -- ports --exposed
 dotnet run --project src/PowerX.Cli -- events --24h
 dotnet run --project src/PowerX.Cli -- config export my-setup.json
 dotnet run --project src/PowerX.Cli -- doctor
@@ -99,6 +100,8 @@ dotnet run --project src/PowerX.Cli -- history
 The CLI and the GUI call the **same** `PowerX.Core`. Tweak logic is never duplicated.
 
 `powerx profile apply` prints the live plan and asks before changing Windows. Use `--dry-run` to print the plan without writing anything.
+
+For scripts: `process list`, `ports` and `reboot` take `--json` (plain JSON on stdout). Exit codes are 0 for success, 1 when the command failed or what you asked for was not found, 2 for a usage error (unknown command or option, missing or invalid value) and 130 when stopped with Ctrl+C. `powerx help` lists every command and option.
 For unattended scripts, pass `--yes` after reviewing the plan; redirected commands without `--yes` stop before applying.
 
 ## Build

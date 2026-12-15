@@ -7,7 +7,9 @@ internal static class DoctorCommand
 {
     public static int Run(string[] args)
     {
-        bool deep = args.Contains("--deep");
+        var a = CliArgs.Parse(args, flags: ["--deep"]);
+        if (Cli.Check(a, "powerx doctor [--deep]") is { } bad) return bad;
+        bool deep = a.Has("--deep");
         AnsiConsole.MarkupLine(deep
             ? "[grey]Scanning (including the component-store analysis, this can take a minute)...[/]"
             : "[grey]Scanning...[/]");

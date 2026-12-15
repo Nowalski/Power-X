@@ -8,25 +8,38 @@ internal static class TweakCommand
 {
     private static TweakEngine BuildEngine() => new(TweakCatalog.Default);
 
+    /// <summary>A tweak by id, ignoring case, as every other name on the command line is.</summary>
+    private static TweakDefinition? FindTweak(TweakEngine engine, string id) =>
+        engine.Find(id) ?? engine.Catalog.FirstOrDefault(t => t.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+
     public static int Run(string[] args)
     {
-        if (args.Length == 0) { AnsiConsole.MarkupLine("usage: powerx tweak [teal]list|show|apply|revert[/] ..."); return 1; }
+        const string usage = "powerx tweak list|show|apply|revert ...";
+        if (args.Length == 0) return Cli.Usage(null, usage);
         var engine = BuildEngine();
-        return args[0] switch
+        var rest = args[1..];
+        return Cli.Sub(args) switch
         {
-            "list" => List(engine, args),
-            "docs" => Docs(engine),
-            "show" => Show(engine, args),
-            "apply" => Execute(engine, args, ChangeAction.Apply),
-            "revert" => Execute(engine, args, ChangeAction.Revert),
-            _ => Unknown(args[0]),
+            "list" => List(engine, rest),
+            "docs" => Cli.Check(CliArgs.Parse(rest), "powerx tweak docs") ?? Docs(engine),
+            "show" => Show(engine, rest),
+            "apply" => Execute(engine, rest, ChangeAction.Apply),
+            "revert" => Execute(engine, rest, ChangeAction.Revert),
+            _ => Cli.Usage($"unknown subcommand '{args[0]}'", usage),
         };
     }
 
     private static int List(TweakEngine engine, string[] args)
     {
-        string? category = Arg(args, "--category");
-        bool recommendedOnly = args.Contains("--recommended");
+        const string usage = "powerx tweak list [--category X] [--recommended]";
+        var a = CliArgs.Parse(args, flags: ["--recommended"], options: ["--category"]);
+        if (Cli.Check(a, usage) is { } bad) return bad;
+        string? category = a.Value("--category");
+        bool recommendedOnly = a.Has("--recommended");
+        // A misspelt category used to print an empty table, which reads as "no tweaks".
+        var categories = engine.Catalog.Select(t => t.Category).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        if (category is not null && !categories.Contains(category, StringComparer.OrdinalIgnoreCase))
+            return Cli.Usage($"no tweak category '{category}'; categories: {string.Join(", ", categories)}", usage);
         var ctx = TweakContext.Detect();
 
         var table = new Table().Border(TableBorder.Rounded).Expand();
@@ -64,9 +77,13 @@ internal static class TweakCommand
 
     private static int Show(TweakEngine engine, string[] args)
     {
-        if (args.Length < 2) { AnsiConsole.MarkupLine("usage: powerx tweak show <id>"); return 1; }
-        var status = engine.Find(args[1]) is { } def ? engine.GetStatus(def.Id) : null;
-        if (status is null) { AnsiConsole.MarkupLineInterpolated($"[red]no such tweak:[/] {args[1]}"); return 1; }
+        const string usage = "powerx tweak show <id>";
+        var a = CliArgs.Parse(args, maxPositionals: 1);
+        if (Cli.Check(a, usage) is { } bad) return bad;
+        if (a.Positionals.Count == 0) return Cli.Usage("which tweak? Give its id (see powerx tweak list)", usage);
+        string wanted = a.Positionals[0];
+        var status = FindTweak(engine, wanted) is { } def ? engine.GetStatus(def.Id) : null;
+        if (status is null) { Cli.Err.MarkupLineInterpolated($"[red]no such tweak:[/] {wanted}"); return ExitCodes.Failed; }
         var d = status.Definition;
 
         var g = new Grid();
@@ -92,11 +109,14 @@ internal static class TweakCommand
 
     private static int Execute(TweakEngine engine, string[] args, ChangeAction action)
     {
-        if (args.Length < 2) { AnsiConsole.MarkupLineInterpolated($"usage: powerx tweak {action.ToString().ToLowerInvariant()} <id> [[--dry-run]]"); return 1; }
-        var def = engine.Find(args[1]);
-        if (def is null) { AnsiConsole.MarkupLineInterpolated($"[red]no such tweak:[/] {args[1]}"); return 1; }
+        string usage = $"powerx tweak {action.ToString().ToLowerInvariant()} <id> [--dry-run]";
+        var a = CliArgs.Parse(args, flags: ["--dry-run"], maxPositionals: 1);
+        if (Cli.Check(a, usage) is { } bad) return bad;
+        if (a.Positionals.Count == 0) return Cli.Usage("which tweak? Give its id (see powerx tweak list)", usage);
+        var def = FindTweak(engine, a.Positionals[0]);
+        if (def is null) { Cli.Err.MarkupLineInterpolated($"[red]no such tweak:[/] {a.Positionals[0]}"); return ExitCodes.Failed; }
 
-        bool dryRun = args.Contains("--dry-run");
+        bool dryRun = a.Has("--dry-run");
         var ctx = TweakContext.Detect() with { DryRun = dryRun };
 
         var rec = engine.Execute(def.Id, action, ctx);
@@ -111,14 +131,16 @@ internal static class TweakCommand
             AnsiConsole.MarkupLine($"{verb} {id}: {change}{suffix}");
             if (def.Restart != RestartScope.None && rec.PreviousState != rec.ResultingState)
                 AnsiConsole.MarkupLine($"[yellow]restart required:[/] {def.Restart.Label()}");
+            // A dry run skips the elevation check, so without this it promised a change that the
+            // real run, from this same prompt, refuses.
+            if (dryRun && !ctx.IsElevated && def.Privilege == PrivilegeLevel.Administrator && rec.PreviousState != rec.ResultingState)
+                AnsiConsole.MarkupLine("[yellow]This tweak changes a machine-wide setting:[/] the real run needs an elevated prompt.");
             return 0;
         }
 
         AnsiConsole.MarkupLine($"[red]{verb} {id} failed:[/] {Markup.Escape(rec.Message ?? "")}");
-        return 1;
+        return ExitCodes.Failed;
     }
-
-    private static int Unknown(string s) { AnsiConsole.MarkupLineInterpolated($"[red]unknown:[/] {s}"); return 1; }
 
     /// <summary>Emit the tweak reference as Markdown (docs/TWEAK_CATALOG.md is generated from this).</summary>
     private static int Docs(TweakEngine engine)
@@ -168,10 +190,4 @@ internal static class TweakCommand
         TweakState.NotApplicable => "[grey]n/a[/]",
         _ => "[grey]?[/]",
     };
-
-    private static string? Arg(string[] args, string name)
-    {
-        int i = Array.IndexOf(args, name);
-        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
-    }
 }

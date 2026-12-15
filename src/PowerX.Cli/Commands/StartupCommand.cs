@@ -12,7 +12,9 @@ internal static class StartupCommand
 {
     public static int Run(string[] args)
     {
-        bool brokenOnly = args.Contains("--broken");
+        var a = CliArgs.Parse(args, flags: ["--broken"]);
+        if (Cli.Check(a, "powerx startup [--broken]") is { } bad) return bad;
+        bool brokenOnly = a.Has("--broken");
         var all = StartupProvider.Enumerate();
         var (boot, bootItems) = BootPerformance.Read();
 

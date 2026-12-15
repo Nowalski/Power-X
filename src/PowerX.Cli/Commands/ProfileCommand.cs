@@ -11,13 +11,15 @@ internal static class ProfileCommand
 
     public static int Run(string[] args)
     {
-        if (args.Length == 0) { AnsiConsole.MarkupLine("usage: powerx profile [teal]list|show|apply[/] ..."); return 1; }
-        return args[0] switch
+        const string usage = "powerx profile list|show|apply ...";
+        if (args.Length == 0) return Cli.Usage(null, usage);
+        var rest = args[1..];
+        return Cli.Sub(args) switch
         {
-            "list" => List(),
-            "show" => Show(args),
-            "apply" => Apply(args),
-            _ => Unknown(args[0]),
+            "list" => Cli.Check(CliArgs.Parse(rest), "powerx profile list") ?? List(),
+            "show" => Show(rest),
+            "apply" => Apply(rest),
+            _ => Cli.Usage($"unknown subcommand '{args[0]}'", usage),
         };
     }
 
@@ -42,9 +44,12 @@ internal static class ProfileCommand
 
     private static int Show(string[] args)
     {
-        if (args.Length < 2) { AnsiConsole.MarkupLine("usage: powerx profile show <id>"); return 1; }
-        var p = Profiles.Get(args[1]);
-        if (p is null) { AnsiConsole.MarkupLineInterpolated($"[red]no such profile:[/] {args[1]}"); return 1; }
+        const string usage = "powerx profile show <id>";
+        var a = CliArgs.Parse(args, maxPositionals: 1);
+        if (Cli.Check(a, usage) is { } bad) return bad;
+        if (a.Positionals.Count == 0) return Cli.Usage("which profile? Give its id (see powerx profile list)", usage);
+        var p = FindProfile(a.Positionals[0]);
+        if (p is null) { Cli.Err.MarkupLineInterpolated($"[red]no such profile:[/] {a.Positionals[0]}"); return ExitCodes.Failed; }
         var engine = BuildEngine();
 
         AnsiConsole.Write(new Panel(Markup.Escape(p.Description)).Header($"[teal]{Markup.Escape(p.Name)}[/]").Border(BoxBorder.Rounded));
@@ -68,12 +73,15 @@ internal static class ProfileCommand
 
     private static int Apply(string[] args)
     {
-        if (args.Length < 2) { AnsiConsole.MarkupLine("usage: powerx profile apply <id> [--dry-run] [--yes] [--restore-point]"); return 1; }
-        var p = Profiles.Get(args[1]);
-        if (p is null) { AnsiConsole.MarkupLineInterpolated($"[red]no such profile:[/] {args[1]}"); return 1; }
+        const string usage = "powerx profile apply <id> [--dry-run] [--yes] [--restore-point]";
+        var a = CliArgs.Parse(args, flags: ["--dry-run", "--yes", "--restore-point"], maxPositionals: 1);
+        if (Cli.Check(a, usage) is { } bad) return bad;
+        if (a.Positionals.Count == 0) return Cli.Usage("which profile? Give its id (see powerx profile list)", usage);
+        var p = FindProfile(a.Positionals[0]);
+        if (p is null) { Cli.Err.MarkupLineInterpolated($"[red]no such profile:[/] {a.Positionals[0]}"); return ExitCodes.Failed; }
 
-        bool dryRun = args.Contains("--dry-run");
-        bool assumeYes = args.Contains("--yes");
+        bool dryRun = a.Has("--dry-run");
+        bool assumeYes = a.Has("--yes");
         bool restore = p.Tone == ProfileTone.Restore;
         var detected = TweakContext.Detect();
         var engine = BuildEngine();
@@ -136,14 +144,14 @@ internal static class ProfileCommand
                 AnsiConsole.MarkupLine("[yellow]This command needs confirmation. In scripts, review the plan and pass --yes to apply it.[/]");
                 return 1;
             }
-            if (!AnsiConsole.Confirm($"Apply the {p.Name} profile?", defaultValue: false))
+            if (!AnsiConsole.Confirm($"Apply the {Markup.Escape(p.Name)} profile?", defaultValue: false))
             {
                 AnsiConsole.MarkupLine("[grey]Cancelled. Nothing was changed.[/]");
                 return 0;
             }
         }
 
-        if (args.Contains("--restore-point"))
+        if (a.Has("--restore-point"))
         {
             var rp = SystemRestore.Create($"PowerX before {p.Name}");
             AnsiConsole.MarkupLine(rp.Success
@@ -176,5 +184,7 @@ internal static class ProfileCommand
         return result.Failed > 0 ? 1 : 0;
     }
 
-    private static int Unknown(string s) { AnsiConsole.MarkupLineInterpolated($"[red]unknown:[/] {s}"); return 1; }
+    /// <summary>A profile by id, ignoring case ("Privacy" finds "privacy").</summary>
+    private static OptimizationProfile? FindProfile(string id) =>
+        Profiles.Get(id) ?? Profiles.All.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 }

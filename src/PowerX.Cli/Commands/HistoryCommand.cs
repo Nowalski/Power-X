@@ -7,8 +7,10 @@ internal static class HistoryCommand
 {
     public static int Run(string[] args)
     {
+        var a = CliArgs.Parse(args, flags: ["--revertable"]);
+        if (Cli.Check(a, "powerx history [--revertable]") is { } bad) return bad;
         var log = new ChangeLog();
-        var records = args.Contains("--revertable") ? log.RevertableChanges() : log.ReadAll();
+        var records = a.Has("--revertable") ? log.RevertableChanges() : log.ReadAll();
 
         if (records.Count == 0)
         {
