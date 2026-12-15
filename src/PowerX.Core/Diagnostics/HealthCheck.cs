@@ -221,7 +221,7 @@ public static class HealthCheck
         int veryOld = drivers.Count(d => d.Age == DriverAge.VeryOld);
         int unsigned = drivers.Count(d => !d.Signed);
         if (veryOld > 0)
-            list.Add(R("Drivers", $"{veryOld} driver{(veryOld == 1 ? "" : "s")} are five years old or more",
+            list.Add(R("Drivers", $"{veryOld} driver{(veryOld == 1 ? " is" : "s are")} five years old or more",
                 "Worth checking the vendor for a newer version.", RecommendationImpact.Medium, "drivers", "Open Drivers"));
         if (unsigned > 0)
             list.Add(R("Drivers", $"{unsigned} unsigned driver{(unsigned == 1 ? "" : "s")}",
@@ -248,10 +248,7 @@ public static class HealthCheck
     {
         var list = new List<Recommendation>();
         var groups = EventLogBrowser.Read(TimeSpan.FromDays(7), includeWarnings: false);
-        int critical = groups.Count(g => g.Level == EventLevel2.Critical);
-        if (critical > 0)
-            list.Add(R("Event log", $"{critical} critical event{(critical == 1 ? "" : "s")} in the last 7 days",
-                "Often an unexpected shutdown or a serious driver fault.", RecommendationImpact.Medium, "events", "Open Event log"));
+        if (CriticalEventsItem(groups) is { } item) list.Add(item);
         return list;
     }
 
@@ -259,11 +256,29 @@ public static class HealthCheck
     {
         var list = new List<Recommendation>();
         var crashes = CrashScanner.Scan(new CrashScanner.ScanOptions { Window = TimeSpan.FromDays(7), Max = 20 });
-        if (crashes.Count > 0)
-            list.Add(R("Crashes", $"{crashes.Count} crash or hang in the last 7 days", "See Crash insights for what Windows recorded about each one.",
-                RecommendationImpact.Medium, "crashes", "Open Crash insights"));
+        if (CrashesItem(crashes.Count) is { } item) list.Add(item);
         return list;
     }
+
+    /// <summary>The critical-events item, or null. The groups are one per source and id, so the
+    /// number of events is the sum of their counts: counting groups said "1 critical event" for
+    /// a week with twelve Kernel-Power 41 restarts.</summary>
+    internal static Recommendation? CriticalEventsItem(IEnumerable<EventGroup> groups)
+    {
+        int critical = groups.Where(g => g.Level == EventLevel2.Critical).Sum(g => g.Count);
+        return critical > 0
+            ? R("Event log", $"{critical} critical event{(critical == 1 ? "" : "s")} in the last 7 days",
+                "Often an unexpected shutdown or a serious driver fault.", RecommendationImpact.Medium, "events", "Open Event log")
+            : null;
+    }
+
+    /// <summary>The crashes item, or null ("1 crash or hang", "3 crashes or hangs").</summary>
+    internal static Recommendation? CrashesItem(int count)
+        => count > 0
+            ? R("Crashes", $"{count} {(count == 1 ? "crash or hang" : "crashes or hangs")} in the last 7 days",
+                "See Crash insights for what Windows recorded about each one.",
+                RecommendationImpact.Medium, "crashes", "Open Crash insights")
+            : null;
 
     private static List<Recommendation> CheckTweaks()
     {
