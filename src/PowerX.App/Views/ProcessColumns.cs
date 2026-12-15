@@ -68,6 +68,7 @@ public sealed class ProcessColumns : INotifyPropertyChanged
 
     public static double Min(string key) => Array.Find(Spec, x => x.Key == key).Min;
     public static double Max(string key) => Array.Find(Spec, x => x.Key == key).Max;
+    public static double Default(string key) => Array.Find(Spec, x => x.Key == key).Default;
 
     /// <summary>Set one column to an absolute pixel width, clamped to its allowed range.</summary>
     public void SetPixels(string key, double value)

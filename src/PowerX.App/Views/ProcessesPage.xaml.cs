@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using Microsoft.UI.Xaml.Shapes;
 using PowerX.App.Services;
 using PowerX.Core.Processes;
 using PowerX.Core.Telemetry;
@@ -85,6 +86,10 @@ public sealed partial class ProcessesPage : Page
         InitializeComponent();
         PageLayout.CapListPage(this);
         List.ItemsSource = _rows;
+        _rowMenu = (MenuFlyout)Resources["RowMenu"];
+        // A right-click on the list while the menu is open reaches the list (and opens the menu
+        // on the new line) instead of only closing the menu.
+        _rowMenu.OverlayInputPassThroughElement = List;
         _totalRam = TelemetryHub.Instance.LastMemory?.Value?.TotalPhysical ?? 0;
         GroupButton.IsChecked = _grouped;
         CpuSpark.Accent = Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5);
@@ -145,26 +150,80 @@ public sealed partial class ProcessesPage : Page
         return line.Pid > 0 ? new ProcTarget(line.Pid, line.Name, line.Display, ProcessActions.StartTimeOf(line.Pid)) : null;
     }
 
-    private void Menu_Opening(object sender, object e)
+    private MenuFlyout _rowMenu = null!;
+
+    /// <summary>Opens the line menu for the line under the pointer (or the focused line, for
+    /// Shift+F10 and the menu key). Why this, and not a ContextFlyout on the row template, which
+    /// worked only most of the time:
+    /// <list type="bullet">
+    /// <item>The row Grid had no background, so a right-click on a gap between values, on a cool
+    /// (unfilled) number cell or at the right edge hit the ListViewItem, outside the Grid, and no
+    /// menu opened. Rows are Transparent now and this handler sits on the ListView, so the whole
+    /// line takes it.</item>
+    /// <item>The line was read from the slot's DataContext when the menu was already opening, so a
+    /// refresh landing between the click and the opening could hand it the process that moved into
+    /// that slot. The target is copied here, synchronously, from the line under the pointer.</item>
+    /// <item>A second right-click while a menu was open was eaten by the menu's light dismiss
+    /// (OverlayInputPassThroughElement now lets it through, and this reopens at the new line).</item>
+    /// </list></summary>
+    private void List_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
-        _menuOpen = true;
-        var row = sender is FlyoutBase { Target: FrameworkElement { DataContext: ProcessRow r } } ? r : null;
-        _menuTarget = row is null ? null : TargetFor(row.Key);
-        if (_menuTarget is not null) SelectKey(row!.Key);
+        e.Handled = true;
+        var (row, container) = RowAt(e.OriginalSource as DependencyObject);
+        if (row is null || row.IsSection || TargetFor(row.Key) is not { } target) return;
+
+        _menuTarget = target;
+        _menuOpen = true;                       // hold the list from now, not from Opening
+        SelectKey(row.Key);
         // A group's menu has no per-process items: priority or suspend on "Chrome (14)" would
         // only reach one of them.
-        if (sender is MenuFlyout menu)
+        bool single = !target.IsGroup;
+        foreach (var item in _rowMenu.Items)
+            if (item.Tag is "single") item.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
+
+        FrameworkElement anchor = List;
+        var options = new FlyoutShowOptions { ShowMode = FlyoutShowMode.Standard };
+        if (e.TryGetPosition(List, out var at)) options.Position = at;
+        else if (container is not null) { anchor = container; options.Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft; }
+
+        if (_rowMenu.IsOpen)
         {
-            bool single = _menuTarget is { IsGroup: false };
-            foreach (var item in menu.Items)
-                if (item.Tag is "single") item.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
+            // Reopen at the new line once the open menu has gone.
+            _reopening = true;
+            _rowMenu.Hide();
+            DispatcherQueue.TryEnqueue(() => { _reopening = false; _menuOpen = true; _rowMenu.ShowAt(anchor, options); });
         }
+        else _rowMenu.ShowAt(anchor, options);
+    }
+
+    private bool _reopening;
+
+    /// <summary>The line an event came from: the first DataContext that is a ProcessRow on the way
+    /// up from the element hit, and the ListViewItem holding it.</summary>
+    private (ProcessRow? Row, ListViewItem? Container) RowAt(DependencyObject? source)
+    {
+        ProcessRow? row = null;
+        for (var d = source; d is not null && !ReferenceEquals(d, List); d = VisualTreeHelper.GetParent(d))
+        {
+            if (row is null && d is FrameworkElement { DataContext: ProcessRow r }) row = r;
+            if (d is ListViewItem lvi)
+            {
+                row ??= lvi.Content as ProcessRow ?? lvi.DataContext as ProcessRow;
+                return (row, lvi);
+            }
+        }
+        return (row, null);
     }
 
     private void Menu_Closed(object sender, object e)
     {
+        if (_reopening) return;                 // another line's menu opens straight after
         _menuOpen = false;
-        if (FreezeButton.IsChecked != true) OnTick(null, EventArgs.Empty); // catch up (unless frozen on purpose)
+        // Catch up without re-sorting under the pointer: the order stays held a moment longer,
+        // as after the pointer leaves the list.
+        _holdUntil = DateTime.UtcNow + HoldAfterLeave;
+        if (FreezeButton.IsChecked != true && TelemetryHub.Instance.LastProcesses is { } snap)
+            Render(snap, resort: false);
     }
 
     private bool HoldOrder => _pointerOverList || DateTime.UtcNow < _holdUntil;
@@ -174,6 +233,8 @@ public sealed partial class ProcessesPage : Page
         if (!_loaded) return;
         if (TelemetryHub.Instance.LastProcesses is not { } snap) return;
         if (sender is not null) UpdateTiles(snap);       // the tiles stay live even while the list is frozen
+        if (_dragIndex >= 0) return;           // a column boundary is being dragged: catch up on release
+        if (_menuOpen && !_rowMenu.IsOpen && !_reopening) _menuOpen = false; // never stuck if Closed was missed
         if (_menuOpen) return;                 // hold the list still while a right-click menu is open
         // Freeze stops the *automatic* refresh (sender = TelemetryHub); explicit actions
         // (filter, or the unfrozen sort path) pass sender = null and still go through.
@@ -608,10 +669,12 @@ public sealed partial class ProcessesPage : Page
     //
     // {Binding} on ColumnDefinition.Width does not propagate in WinUI 3, so widths are applied
     // imperatively to the header grid and to each realized row grid. Column boundaries are
-    // draggable: pointer events are handled on the (never-moving) HeaderGrid with
-    // handledEventsToo — stable coordinate frame, and a header-button press still sorts
-    // everywhere except within a few px of a boundary. Dragging a boundary transfers width
-    // between its two adjacent columns (Excel-style), so the line follows the cursor.
+    // draggable through the grips (Grip0-4), small elements laid over the header buttons on
+    // each boundary: a press there is the grip's and never sorts, and positions are read in the
+    // (never-moving) HeaderGrid's frame. Dragging a boundary transfers width between its two
+    // adjacent columns (Excel-style), so the line follows the cursor. While dragging only the
+    // header moves with every pointer move; the rows follow once per frame and the list stops
+    // refreshing until release (it used to re-lay out every realized row twice per pixel).
     //
     // The saved widths are a preference. When the table is too narrow for all of them plus the
     // Name column's minimum, FitColumns narrows the five fixed columns (each no further than its
@@ -619,7 +682,6 @@ public sealed partial class ProcessesPage : Page
     // What is applied to the header and the rows is _applied, never the raw preference, and the
     // boundary maths below works on _applied too.
 
-    private const double GripTolerance = 8;
     private const double NameMinWidth = 190;   // the Name column's MinWidth in the XAML
 
     // Each boundary: left column (null = the flexible Name column) and right column. Dragging
@@ -644,19 +706,25 @@ public sealed partial class ProcessesPage : Page
     private void InitColumns()
     {
         FitColumns();
-        _cols.PropertyChanged += (_, _) => FitColumns();
+        // While a boundary is dragged only the header follows every pointer move; the rows catch
+        // up once per frame (and the list stops refreshing), so a drag no longer re-lays out
+        // every realized row twice per pixel.
+        _cols.PropertyChanged += (_, _) => FitColumns(rowsNow: _dragIndex < 0);
         // The Border, not HeaderGrid: when the columns overflow, a Grid is laid out at its full
         // desired width and clipped, so HeaderGrid.ActualWidth would report the overflowing width.
         HeaderBorder.SizeChanged += (_, _) => FitColumns();
 
-        HeaderGrid.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(Header_PointerMoved), true);
-        HeaderGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(Header_PointerPressed), true);
-        HeaderGrid.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(Header_PointerReleased), true);
-        HeaderGrid.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(Header_PointerReleased), true);
-        HeaderGrid.PointerExited += (_, _) =>
+        foreach (var grip in Grips)
         {
-            if (_dragIndex < 0) { HeaderGrid.ShowResizeCursor(false); ResizeGuide.Opacity = 0; }
-        };
+            grip.ShowResizeCursor(true);
+            grip.PointerEntered += Grip_PointerEntered;
+            grip.PointerExited += Grip_PointerExited;
+            grip.PointerPressed += Grip_PointerPressed;
+            grip.PointerMoved += Grip_PointerMoved;
+            grip.PointerReleased += Grip_PointerReleased;
+            grip.PointerCaptureLost += Grip_PointerReleased;
+            grip.DoubleTapped += Grip_DoubleTapped;
+        }
     }
 
     /// <summary>Width the table's columns share: the header row minus HeaderGrid's margins, which
@@ -666,7 +734,7 @@ public sealed partial class ProcessesPage : Page
 
     /// <summary>Work out the widths actually used (see the comment block above) and apply them to
     /// the header and every realized row.</summary>
-    private void FitColumns()
+    private void FitColumns(bool rowsNow = true)
     {
         var keys = ProcessColumns.Keys;
         double room = TableWidth() - NameMinWidth;
@@ -689,9 +757,53 @@ public sealed partial class ProcessesPage : Page
         }
 
         ApplyColumns(HeaderGrid);
+        PositionGrips();
+        if (rowsNow) ApplyRows();
+        else if (!_rowsPending)
+        {
+            _rowsPending = true;
+            CompositionTarget.Rendering += ApplyRowsOnFrame;
+        }
+    }
+
+    private bool _rowsPending;
+
+    private void ApplyRowsOnFrame(object? sender, object e)
+    {
+        CompositionTarget.Rendering -= ApplyRowsOnFrame;
+        _rowsPending = false;
+        ApplyRows();
+    }
+
+    private void ApplyRows()
+    {
         for (int i = 0; i < _rows.Count; i++)
             if (List.ContainerFromIndex(i) is ListViewItem { ContentTemplateRoot: Grid g })
                 ApplyColumns(g);
+    }
+
+    private Controls.ResizeGrid[] Grips => _grips ??= [Grip0, Grip1, Grip2, Grip3, Grip4];
+    private Controls.ResizeGrid[]? _grips;
+    private Rectangle[] Dividers => _dividers ??= [Div0, Div1, Div2, Div3, Div4];
+    private Rectangle[]? _dividers;
+
+    /// <summary>Centres each grip on its column boundary.</summary>
+    private void PositionGrips()
+    {
+        bool show = TableWidth() > 0;
+        for (int i = 0; i < Grips.Length; i++)
+        {
+            Canvas.SetLeft(Grips[i], Math.Round(BoundaryX(i)) - Grips[i].Width / 2);
+            Grips[i].Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private void HighlightGrip(int index, bool on)
+    {
+        var d = Dividers[index];
+        d.Width = on ? 2 : 1;
+        d.Height = on ? 30 : 20;
+        d.Fill = (Brush)(on ? Resources["GripHot"] : Resources["GripCold"]);
     }
 
     private void ApplyColumns(Grid grid)
@@ -720,33 +832,35 @@ public sealed partial class ProcessesPage : Page
         return index is >= 0 and < 5 ? x : 0;
     }
 
-    private int BoundaryNear(double x)
-    {
-        if (TableWidth() <= 0) return -1;
-        for (int i = 0; i < Boundaries.Length; i++)
-            if (Math.Abs(x - BoundaryX(i)) <= GripTolerance) return i;
-        return -1;
-    }
-
     private void PositionGuide(double headerLocalX) =>
         ResizeGuide.Margin = new Thickness(HeaderGrid.Margin.Left + headerLocalX - 1, 0, 0, 0);
 
-    private void Header_PointerMoved(object sender, PointerRoutedEventArgs e)
+    private static int GripIndex(object sender) =>
+        sender is FrameworkElement { Tag: string t } && int.TryParse(t, out int i) ? i : -1;
+
+    private void Grip_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
-        double x = e.GetCurrentPoint(HeaderGrid).Position.X;
+        int i = GripIndex(sender);
+        if (i < 0 || (_dragIndex >= 0 && _dragIndex != i)) return;
+        HighlightGrip(i, true);
+        PositionGuide(BoundaryX(i));
+        ResizeGuide.Opacity = 0.55;
+    }
 
-        if (_dragIndex >= 0)
-        {
-            ResizeTo(x - _dragStartX);
-            PositionGuide(BoundaryX(_dragIndex));
-            e.Handled = true;
-            return;
-        }
+    private void Grip_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        int i = GripIndex(sender);
+        if (i < 0 || _dragIndex == i) return;   // keep it lit while it is dragged
+        HighlightGrip(i, false);
+        if (_dragIndex < 0) ResizeGuide.Opacity = 0;
+    }
 
-        int near = BoundaryNear(x);
-        HeaderGrid.ShowResizeCursor(near >= 0);
-        if (near >= 0) { PositionGuide(BoundaryX(near)); ResizeGuide.Opacity = 0.55; }
-        else ResizeGuide.Opacity = 0;
+    private void Grip_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_dragIndex < 0 || GripIndex(sender) != _dragIndex) return;
+        ResizeTo(e.GetCurrentPoint(HeaderGrid).Position.X - _dragStartX);
+        PositionGuide(BoundaryX(_dragIndex));
+        e.Handled = true;
     }
 
     private void ResizeTo(double delta)
@@ -775,11 +889,11 @@ public sealed partial class ProcessesPage : Page
         _cols.SetPixels(right, _dragStartRight - delta);
     }
 
-    private void Header_PointerPressed(object sender, PointerRoutedEventArgs e)
+    private void Grip_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        int near = GripIndex(sender);
+        if (near < 0 || !e.GetCurrentPoint(HeaderGrid).Properties.IsLeftButtonPressed) return;
         double x = e.GetCurrentPoint(HeaderGrid).Position.X;
-        int near = BoundaryNear(x);
-        if (near < 0) return;   // not on a boundary — let the header button sort
 
         // Start from what is on screen. If FitColumns had narrowed the saved widths to fit, adopt
         // the narrowed ones as the preference first; a drag then moves only the two columns
@@ -790,23 +904,43 @@ public sealed partial class ProcessesPage : Page
 
         var (left, right) = Boundaries[near];
         _dragIndex = near;
+        // Measured from the boundary, not the press: grabbing a grip a few px off the line does
+        // not make the line jump to the cursor, and the line keeps that offset while dragging.
         _dragStartX = x;
         _dragStartLeft = left is null ? 0 : Applied(left);
         _dragStartRight = Applied(right);
         _dragStartName = BoundaryX(0);
-        HeaderGrid.CapturePointer(e.Pointer);
+        ((UIElement)sender).CapturePointer(e.Pointer);
+        HighlightGrip(near, true);
         PositionGuide(BoundaryX(near));
         ResizeGuide.Opacity = 0.9;
         e.Handled = true;
     }
 
-    private void Header_PointerReleased(object sender, PointerRoutedEventArgs e)
+    private void Grip_PointerReleased(object sender, PointerRoutedEventArgs e)
     {
-        if (_dragIndex < 0) return;
+        int i = GripIndex(sender);
+        if (_dragIndex < 0 || i != _dragIndex) return;
         _dragIndex = -1;
         ResizeGuide.Opacity = 0;
-        HeaderGrid.ShowResizeCursor(false);
-        try { HeaderGrid.ReleasePointerCapture(e.Pointer); } catch { }
+        HighlightGrip(i, false);
+        try { ((UIElement)sender).ReleasePointerCapture(e.Pointer); } catch { }
+        FitColumns();                           // the rows, now, at their final widths
+        _cols.Persist();
+        if (TelemetryHub.Instance.LastProcesses is { } snap && FreezeButton.IsChecked != true)
+            Render(snap, resort: false);        // catch up on the refreshes skipped while dragging
+        e.Handled = true;
+    }
+
+    /// <summary>Double-click a boundary: the column on its left goes back to its default width
+    /// (for the first boundary, whose left is the flexible Name column, the PID column does).</summary>
+    private void Grip_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        int near = GripIndex(sender);
+        if (near < 0) return;
+        var (left, right) = Boundaries[near];
+        string key = left ?? right;
+        _cols.SetPixels(key, ProcessColumns.Default(key));
         _cols.Persist();
         e.Handled = true;
     }

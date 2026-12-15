@@ -46,6 +46,48 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="Padding" Value="10,5" />
         </Style>
+        <!-- The right-click menu of a process line. One menu for the whole list, opened by
+             List_ContextRequested at the pointer with the line under it captured first (see there):
+             a menu per row template was only reachable where the row drew something.  -->
+        <MenuFlyout x:Key="RowMenu" Closed="Menu_Closed">
+            <MenuFlyoutItem Text="End task" Click="End_Click">
+                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE711;" /></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem Text="End process tree" Tag="single" Click="EndTree_Click" />
+            <MenuFlyoutSeparator Tag="single" />
+            <MenuFlyoutItem Text="Suspend" Tag="single" Click="Suspend_Click">
+                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE769;" /></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem Text="Resume" Tag="single" Click="Resume_Click">
+                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE768;" /></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem Text="Efficiency mode" Tag="single" Click="Eco_Click">
+                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEC0A;" /></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutSubItem Text="Priority" Tag="single">
+                <MenuFlyoutItem Text="Realtime" Tag="Realtime" Click="Priority_Click" />
+                <MenuFlyoutItem Text="High" Tag="High" Click="Priority_Click" />
+                <MenuFlyoutItem Text="Above normal" Tag="AboveNormal" Click="Priority_Click" />
+                <MenuFlyoutItem Text="Normal" Tag="Normal" Click="Priority_Click" />
+                <MenuFlyoutItem Text="Below normal" Tag="BelowNormal" Click="Priority_Click" />
+                <MenuFlyoutItem Text="Low" Tag="Idle" Click="Priority_Click" />
+            </MenuFlyoutSubItem>
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem Text="Open file location" Click="OpenLocation_Click">
+                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE838;" /></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem Text="Copy executable path" Click="CopyPath_Click">
+                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem Text="Copy PID" Tag="single" Click="CopyPid_Click" />
+            <MenuFlyoutItem Text="Search the web" Click="Search_Click">
+                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE721;" /></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem Text="Details…" Click="Props_Click">
+                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE946;" /></MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+        </MenuFlyout>
     </Page.Resources>
 
     <Grid RowSpacing="12">
@@ -230,6 +272,46 @@
                     <Button Grid.Column="5" Style="{StaticResource ColHeader}" Tag="thr"  Click="Header_Click" x:Name="HThr" />
                 </ctl:ResizeGrid>
 
+                <!-- A grip on every draggable boundary, above the header buttons so a press there
+                     never sorts: 14 px wide, the resize cursor over the whole header height, and a
+                     faint divider that lights up on hover. Placed by PositionGrips. -->
+                <Canvas x:Name="GripLayer" Margin="0,0,8,0">
+                    <ctl:ResizeGrid x:Name="Grip0" Tag="0" Width="14" Height="46" Background="Transparent"
+                                    ToolTipService.ToolTip="Drag to resize · double-click for the default width">
+                        <Rectangle x:Name="Div0" Width="1" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Fill="{ThemeResource DividerStrokeColorDefaultBrush}" IsHitTestVisible="False" />
+                        <Rectangle x:Name="Hot0" Width="2" Height="30" RadiusX="1" RadiusY="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0" IsHitTestVisible="False" />
+                    </ctl:ResizeGrid>
+                    <ctl:ResizeGrid x:Name="Grip1" Tag="1" Width="14" Height="46" Background="Transparent"
+                                    ToolTipService.ToolTip="Drag to resize · double-click for the default width">
+                        <Rectangle x:Name="Div1" Width="1" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Fill="{ThemeResource DividerStrokeColorDefaultBrush}" IsHitTestVisible="False" />
+                        <Rectangle x:Name="Hot1" Width="2" Height="30" RadiusX="1" RadiusY="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0" IsHitTestVisible="False" />
+                    </ctl:ResizeGrid>
+                    <ctl:ResizeGrid x:Name="Grip2" Tag="2" Width="14" Height="46" Background="Transparent"
+                                    ToolTipService.ToolTip="Drag to resize · double-click for the default width">
+                        <Rectangle x:Name="Div2" Width="1" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Fill="{ThemeResource DividerStrokeColorDefaultBrush}" IsHitTestVisible="False" />
+                        <Rectangle x:Name="Hot2" Width="2" Height="30" RadiusX="1" RadiusY="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0" IsHitTestVisible="False" />
+                    </ctl:ResizeGrid>
+                    <ctl:ResizeGrid x:Name="Grip3" Tag="3" Width="14" Height="46" Background="Transparent"
+                                    ToolTipService.ToolTip="Drag to resize · double-click for the default width">
+                        <Rectangle x:Name="Div3" Width="1" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Fill="{ThemeResource DividerStrokeColorDefaultBrush}" IsHitTestVisible="False" />
+                        <Rectangle x:Name="Hot3" Width="2" Height="30" RadiusX="1" RadiusY="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0" IsHitTestVisible="False" />
+                    </ctl:ResizeGrid>
+                    <ctl:ResizeGrid x:Name="Grip4" Tag="4" Width="14" Height="46" Background="Transparent"
+                                    ToolTipService.ToolTip="Drag to resize · double-click for the default width">
+                        <Rectangle x:Name="Div4" Width="1" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Fill="{ThemeResource DividerStrokeColorDefaultBrush}" IsHitTestVisible="False" />
+                        <Rectangle x:Name="Hot4" Width="2" Height="30" RadiusX="1" RadiusY="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0" IsHitTestVisible="False" />
+                    </ctl:ResizeGrid>
+                </Canvas>
                 <!-- thin guide shown while hovering / dragging a boundary -->
                 <Rectangle x:Name="ResizeGuide" Width="2" HorizontalAlignment="Left" VerticalAlignment="Stretch"
                            Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0" IsHitTestVisible="False" />
@@ -250,7 +332,8 @@
                   ContainerContentChanging="List_ContainerContentChanging"
                   PointerEntered="List_PointerEntered" PointerExited="List_PointerExited"
                   KeyDown="List_KeyDown"
-                  IsDoubleTapEnabled="True" DoubleTapped="List_DoubleTapped">
+                  IsDoubleTapEnabled="True" DoubleTapped="List_DoubleTapped"
+                  ContextRequested="List_ContextRequested">
             <ListView.ItemContainerTransitions>
                 <TransitionCollection />
             </ListView.ItemContainerTransitions>
@@ -263,48 +346,8 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:ProcessRow">
-                    <Grid Height="32" Padding="0,0,8,0" ToolTipService.ToolTip="{x:Bind Tip, Mode=OneWay}">
-                        <Grid.ContextFlyout>
-                            <MenuFlyout Opening="Menu_Opening" Closed="Menu_Closed">
-                                <MenuFlyoutItem Text="End task" Click="End_Click">
-                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE711;" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="End process tree" Tag="single" Click="EndTree_Click" />
-                                <MenuFlyoutSeparator Tag="single" />
-                                <MenuFlyoutItem Text="Suspend" Tag="single" Click="Suspend_Click">
-                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE769;" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Resume" Tag="single" Click="Resume_Click">
-                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE768;" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Efficiency mode" Tag="single" Click="Eco_Click">
-                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEC0A;" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutSubItem Text="Priority" Tag="single">
-                                    <MenuFlyoutItem Text="Realtime" Tag="Realtime" Click="Priority_Click" />
-                                    <MenuFlyoutItem Text="High" Tag="High" Click="Priority_Click" />
-                                    <MenuFlyoutItem Text="Above normal" Tag="AboveNormal" Click="Priority_Click" />
-                                    <MenuFlyoutItem Text="Normal" Tag="Normal" Click="Priority_Click" />
-                                    <MenuFlyoutItem Text="Below normal" Tag="BelowNormal" Click="Priority_Click" />
-                                    <MenuFlyoutItem Text="Low" Tag="Idle" Click="Priority_Click" />
-                                </MenuFlyoutSubItem>
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Open file location" Click="OpenLocation_Click">
-                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE838;" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Copy executable path" Click="CopyPath_Click">
-                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Copy PID" Tag="single" Click="CopyPid_Click" />
-                                <MenuFlyoutItem Text="Search the web" Click="Search_Click">
-                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE721;" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Details…" Click="Props_Click">
-                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE946;" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                            </MenuFlyout>
-                        </Grid.ContextFlyout>
+                    <!-- Transparent, not null: the whole line takes clicks, gaps between values included. -->
+                    <Grid Height="32" Padding="0,0,8,0" Background="Transparent" ToolTipService.ToolTip="{x:Bind Tip, Mode=OneWay}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" MinWidth="190" />
                             <ColumnDefinition Width="66" />
