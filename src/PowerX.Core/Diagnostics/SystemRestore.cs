@@ -17,6 +17,18 @@ public static class SystemRestore
 {
     private const string Config = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore";
 
+    /// <summary>True when Windows has a System Restore configuration key at all. It is missing
+    /// where System Restore does not exist (Windows Server) and on some trimmed images.</summary>
+    public static bool IsConfigured()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(Config);
+            return key is not null;
+        }
+        catch (Exception) { return false; }
+    }
+
     public static bool IsEnabled()
     {
         using var key = Registry.LocalMachine.OpenSubKey(Config);

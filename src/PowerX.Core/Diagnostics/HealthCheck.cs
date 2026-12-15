@@ -38,7 +38,8 @@ public sealed record HealthReport
 /// <summary>
 /// Runs the checks PowerX already knows how to make (pending restart, driver age, battery wear,
 /// boot slowdowns, firewall, event-log errors, disk space and health, crashes, broken startup
-/// entries, unapplied recommended tweaks, antivirus status) and turns them into one prioritised
+/// entries, unapplied recommended tweaks, antivirus status, System Protection, low-spec hardware)
+/// and turns them into one prioritised
 /// list. Every item just points at the existing page that handles it — this page never changes
 /// anything by itself. Each check is independent and best-effort: one failing does not blank the
 /// rest of the report.
@@ -62,7 +63,7 @@ public static class HealthCheck
         // the rest: each runs in its own try/catch and contributes nothing on failure.
         Func<List<Recommendation>>[] checks =
         [
-            CheckRestart, CheckSecurity, CheckFirewall, CheckStorage, CheckStartup,
+            CheckRestart, CheckSecurity, CheckRestoreProtection, CheckFirewall, CheckStorage, CheckStartup,
             CheckScheduledTasks, CheckDrivers, () => CheckBattery(ct), CheckEventLog, CheckCrashes, CheckTweaks,
         ];
 
@@ -124,6 +125,24 @@ public static class HealthCheck
                 RecommendationImpact.High, "security", "Open Security"));
         return list;
     }
+
+    private static List<Recommendation> CheckRestoreProtection()
+    {
+        var list = new List<Recommendation>();
+        if (RestoreProtectionItem(SystemRestore.IsConfigured(), SystemRestore.IsEnabled()) is { } item)
+            list.Add(item);
+        return list;
+    }
+
+    /// <summary>The System Protection item, or null. <paramref name="configured"/> false means the
+    /// machine has no System Restore configuration at all (Windows Server, some trimmed images),
+    /// where "turn it on" is not advice anyone can follow, so nothing is reported.</summary>
+    internal static Recommendation? RestoreProtectionItem(bool configured, bool enabled)
+        => configured && !enabled
+            ? R("Safety", "System Protection is off",
+                "Without it Windows keeps no restore points, so there is nothing to roll back to if a driver, an update or a change goes wrong, and \"create a restore point first\" before a profile cannot work. Creating a restore point from Tools turns it on for the system drive.",
+                RecommendationImpact.Medium, "tools", "Open Tools")
+            : null;
 
     private static List<Recommendation> CheckFirewall()
     {
@@ -250,10 +269,16 @@ public static class HealthCheck
     {
         var list = new List<Recommendation>();
         var engine = new TweakEngine(TweakCatalog.Default);
-        int missing = engine.GetAllStatus().Count(s => s.Definition.Recommended && s.State != TweakState.Applied && s.State != TweakState.NotApplicable);
+        var all = engine.GetAllStatus();
+        int missing = all.Count(s => s.Definition.Recommended && s.State != TweakState.Applied && s.State != TweakState.NotApplicable);
         if (missing > 0)
             list.Add(R("Tweaks", $"{missing} recommended tweak{(missing == 1 ? " is" : "s are")} not applied",
                 "Conservative, broadly safe changes you have not turned on yet.", RecommendationImpact.Low, "tweaks", "Open Tweaks"));
+
+        // Potato mode is only suggested where the hardware is genuinely weak; see LowSpecAdvisor.
+        var states = all.ToDictionary(s => s.Definition.Id, s => s.State, StringComparer.Ordinal);
+        if (LowSpecAdvisor.Suggest(LowSpecAdvisor.Detect(), states) is { } lowSpec)
+            list.Add(lowSpec);
         return list;
     }
 

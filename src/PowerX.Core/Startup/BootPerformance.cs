@@ -56,6 +56,22 @@ public static class BootPerformance
     private const string Log = "Microsoft-Windows-Diagnostics-Performance/Operational";
     private static readonly XNamespace Ns = "http://schemas.microsoft.com/win/2004/08/events/event";
 
+    /// <summary>
+    /// The boot item Windows measured for a startup entry, or null: matched on the program file
+    /// name, then the entry name, then the publisher (Windows names an app by its file
+    /// description, which is often the publisher's product name). Shared by the Startup page and
+    /// <c>powerx startup</c> so both show the same impact for the same entry.
+    /// </summary>
+    public static BootItem? MatchEntry(IReadOnlyList<BootItem> items, StartupEntry entry)
+    {
+        if (items.Count == 0) return null;
+        string? exe = entry.ExecutablePath is { } p ? System.IO.Path.GetFileName(p) : null;
+        return items.FirstOrDefault(b =>
+            (exe is not null && b.Path is { } bp && string.Equals(System.IO.Path.GetFileName(bp), exe, StringComparison.OrdinalIgnoreCase)) ||
+            b.Name.Equals(entry.Name, StringComparison.OrdinalIgnoreCase) ||
+            (entry.Publisher is not null && b.Name.Equals(entry.Publisher, StringComparison.OrdinalIgnoreCase)));
+    }
+
     public static (BootTimeline? Timeline, IReadOnlyList<BootItem> Items) Read(int recentBoots = 12)
     {
         try
