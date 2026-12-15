@@ -106,6 +106,23 @@ internal static class ProfileCommand
             AnsiConsole.MarkupLine("[red]The preview could not be completed, so nothing was changed.[/]");
             return 1;
         }
+        // A dry run previews admin-only tweaks even without elevation, so the preview above can
+        // show "0 failed" for changes the real run would refuse. Stop here instead of applying
+        // the per-user half of the profile and failing the rest.
+        if (!detected.IsElevated)
+        {
+            int needAdmin = preview.Records.Count(r => r.Success && r.PreviousState != r.ResultingState
+                && engine.Find(r.TweakId)?.Privilege == PrivilegeLevel.Administrator);
+            if (needAdmin > 0)
+            {
+                AnsiConsole.MarkupLine($"[yellow]{needAdmin} of these change{(needAdmin == 1 ? "s" : "")} machine-wide settings and need administrator rights.[/] Run this from an elevated prompt.");
+                if (!dryRun)
+                {
+                    AnsiConsole.MarkupLine("[grey]Nothing was changed.[/]");
+                    return 1;
+                }
+            }
+        }
         if (dryRun)
         {
             AnsiConsole.MarkupLine("[grey](dry-run; no changes made)[/]");
