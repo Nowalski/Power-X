@@ -205,7 +205,9 @@ public sealed partial class CleanupPage : Page
 
         if (!t.IsRecycleBin)
         {
-            var preview = new HyperlinkButton { Content = "Preview", Padding = new Thickness(6, 2, 6, 3), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            // A standard outlined Button like every other row action (Startup's "...", Storage's
+            // Open, Repair's Run); as a bare link it read as text, not as something to press.
+            var preview = new Button { Content = "Preview", VerticalAlignment = VerticalAlignment.Center };
             ToolTipService.SetToolTip(preview, "The largest files this would delete");
             preview.Click += (_, _) => ShowPreview(preview, t);
             Grid.SetColumn(preview, 3);
