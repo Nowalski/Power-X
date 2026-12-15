@@ -28,3 +28,26 @@ public class ConfigBundleNullEntriesTests
     public void A_file_without_a_schema_is_not_a_setup_file() =>
         PowerX.Core.Transactions.ConfigBundleService.FromJson("""{"Schema":null}""").Should().BeNull();
 }
+
+public class ChangeLogNullFieldTests
+{
+    [Fact]
+    public void A_line_with_a_null_tweak_id_is_skipped_and_the_rest_still_reads()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"px-null-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "h.jsonl");
+        try
+        {
+            File.WriteAllLines(path,
+            [
+                """{"TweakId":null,"TweakName":"x","Action":0,"PreviousState":"Default","ResultingState":"Applied","Success":true,"Timestamp":"2026-12-01T00:00:00+00:00"}""",
+                """{"TweakId":"a","TweakName":"A","Action":0,"PreviousState":"Default","ResultingState":"Applied","Success":true,"Timestamp":"2026-12-01T00:00:00+00:00"}""",
+            ]);
+            var log = new PowerX.Core.Transactions.ChangeLog(path);
+            log.ReadAll().Select(r => r.TweakId).Should().Equal("a");
+            log.RevertableChanges().Select(r => r.TweakId).Should().Equal("a");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+}

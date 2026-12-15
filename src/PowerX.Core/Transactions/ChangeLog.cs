@@ -99,7 +99,10 @@ public sealed class ChangeLog
                     if (string.IsNullOrWhiteSpace(line)) continue;
                     try
                     {
-                        if (JsonSerializer.Deserialize<ChangeRecord>(line, Json) is { } r) result.Add(r);
+                        // "required" only checks that a property is present: an explicit null
+                        // still gets through, and a null TweakId made RevertableChanges throw on
+                        // its dictionary key, losing the whole history over one bad line.
+                        if (JsonSerializer.Deserialize<ChangeRecord>(line, Json) is { } r && IsComplete(r)) result.Add(r);
                     }
                     catch (JsonException) { /* skip corrupt line, keep history readable */ }
                 }
@@ -107,6 +110,10 @@ public sealed class ChangeLog
             });
         }
     }
+
+    private static bool IsComplete(ChangeRecord r) =>
+        !string.IsNullOrEmpty(r.TweakId) && r.TweakName is not null &&
+        r.PreviousState is not null && r.ResultingState is not null;
 
     private void WithCrossProcessLock(Action action) => WithCrossProcessLock(() =>
     {
