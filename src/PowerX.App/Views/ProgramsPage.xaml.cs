@@ -95,6 +95,28 @@ public sealed partial class ProgramsPage : Page
         EmptyText.Visibility = _view.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>The installed-program list as a file, like the Drivers, Event log, Firewall and
+    /// Scheduled tasks pages offer: the usual "what is on this PC" question from a support chat.</summary>
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            nint hwnd = App.Window is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : 0;
+            string? path = Services.NativeFileDialog.SaveFile(hwnd, "powerx-programs.csv", "csv", "Save the installed program list");
+            if (string.IsNullOrEmpty(path)) return;
+
+            Services.CsvExport.Write(path,
+                ["Name", "Publisher", "Version", "InstalledOn", "SizeBytes", "Scope"],
+                _all.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Select(p => (IReadOnlyList<string>)[
+                    p.Program.Name, p.Program.Publisher, p.Program.Version,
+                    p.Program.InstalledOn?.ToString("yyyy-MM-dd") ?? "",
+                    p.Program.EstimatedSizeBytes > 0 ? p.Program.EstimatedSizeBytes.ToString() : "",
+                    p.Program.Scope,
+                ]));
+        }
+        catch (Exception ex) { App.Log("Programs.Export", ex); }
+    }
+
     private async void Uninstall_Click(object sender, RoutedEventArgs e)
     {
         // The row's own item, not a lookup by name: two versions of one program (or a machine

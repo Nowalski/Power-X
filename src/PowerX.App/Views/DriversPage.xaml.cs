@@ -49,7 +49,7 @@ public sealed partial class DriversPage : Page
     {
         int old = _all.Count(d => d.Age is DriverAge.Old or DriverAge.VeryOld);
         Summary.Text = $"{_all.Count} driver{Fmt.S(_all.Count)}, {_all.Count(d => !d.IsInbox)} from a third party."
-                     + (old > 0 ? $"  {old} are three years old or more." : "  None look stale.")
+                     + (old > 0 ? $"  {old} {(old == 1 ? "is" : "are")} three years old or more." : "  None look stale.")
                      + "  PowerX never installs a driver; check the vendor if one is flagged.";
 
         var caution = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
