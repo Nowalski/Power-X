@@ -190,6 +190,9 @@ public sealed partial class MainWindow
         };
         if (tag is null) return;
         args.Handled = true;
+        // Pressed with the palette open (its box has the focus), the page changed behind the
+        // overlay, which stayed up over it.
+        PaletteOverlay.Visibility = Visibility.Collapsed;
         Navigate(tag);
     }
 
