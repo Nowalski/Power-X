@@ -55,10 +55,21 @@ public sealed partial class StoragePage : Page
     private void Scan_Click(object sender, RoutedEventArgs e) { _cts?.Cancel(); _ = ScanAsync(); }
     private void Stop_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
 
+    /// <summary>Which scan request is the newest. Every request used to wait its turn and then
+    /// run, and each one scans whatever folder is current by then: two clicks (a folder, then Up)
+    /// during a long scan of a drive measured that same drive twice, one full scan after the other.</summary>
+    private int _scanGen;
+
     private async Task ScanAsync()
     {
-        // Wait for any previous scan to unwind so its callbacks don't bleed into this one.
-        while (_busy) await Task.Delay(30);
+        int gen = ++_scanGen;
+        // Wait for any previous scan to unwind so its callbacks don't bleed into this one. A
+        // request overtaken while it waits is dropped: the newer one scans the current folder.
+        while (_busy)
+        {
+            await Task.Delay(30);
+            if (gen != _scanGen) return;
+        }
         if (_current is null) return;
 
         _busy = true;
