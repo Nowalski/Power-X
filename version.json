@@ -1,10 +1,10 @@
 {
-  "version": "0.1.28",
-  "published": "2026-12-08",
-  "notes": "An audit release: fixes for empty event views on non-Gregorian calendars, garbled power plan names on non-English Windows, snapshot comparisons and restore point times; safer elevated folder handling; Reliability chart label, aligned Settings dropdowns and other UI polish.",
+  "version": "0.1.29",
+  "published": "2026-12-15",
+  "notes": "A redesigned Task Manager style Processes page, an instant accent colour, new health checks and a refreshed website, plus dozens of fixes across the app and the CLI.",
   "url": "https://github.com/Nowalski/Power-X/releases",
   "minimumWindowsBuild": 19041,
-  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.28/PowerX-Setup-0.1.28-win-x64.msi",
-  "installerSha256": "5093911c97235095cd7ac71483f47d88b914bcedfcd01e444e9668c2834f37a9",
-  "installerBytes": 71389323
+  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.29/PowerX-Setup-0.1.29-win-x64.msi",
+  "installerSha256": "a777672bab091a91ec7dc8f25c265d15d5fc7800bbe3123b451290ea48996eae",
+  "installerBytes": 71409803
 }
