@@ -22,20 +22,34 @@ public partial class App : Application
         Window.Activate();
     }
 
+    private static readonly string[] AccentKeys =
+    [
+        "SystemAccentColor",
+        "SystemAccentColorLight1", "SystemAccentColorLight2", "SystemAccentColorLight3",
+        "SystemAccentColorDark1", "SystemAccentColorDark2", "SystemAccentColorDark3",
+    ];
+
     /// <summary>
-    /// Override the six accent-tint resources before any brush resolves them, so a custom
-    /// accent flows through every derived brush. "System" leaves Windows' own accent alone.
+    /// Override the accent colour and its six tints in the app's resources, so a custom accent
+    /// flows through every brush derived from them. "System" removes the overrides, which hands
+    /// those keys back to Windows' own accent. At launch this runs before any brush resolves
+    /// them; when the setting changes later, <see cref="MainWindow.RefreshThemeResources"/> makes
+    /// the window resolve them again.
     /// </summary>
     internal static void ApplyAccent()
     {
         try
         {
-            var hex = Services.AppSettings.Current.Accent;
-            if (string.IsNullOrWhiteSpace(hex) || hex.Equals("System", StringComparison.OrdinalIgnoreCase))
-                return;
-            if (!TryParseHex(hex, out var baseColor)) return;
-
             var res = Current.Resources;
+            var hex = Services.AppSettings.Current.Accent;
+            if (string.IsNullOrWhiteSpace(hex) || hex.Equals("System", StringComparison.OrdinalIgnoreCase)
+                || !TryParseHex(hex, out var baseColor))
+            {
+                foreach (var key in AccentKeys)
+                    if (res.ContainsKey(key)) res.Remove(key);
+                return;
+            }
+
             res["SystemAccentColor"] = baseColor;
             res["SystemAccentColorLight1"] = Mix(baseColor, 255, 0.20);
             res["SystemAccentColorLight2"] = Mix(baseColor, 255, 0.40);

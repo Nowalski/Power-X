@@ -83,7 +83,7 @@
                     <StackPanel Spacing="6">
                         <TextBlock Text="Accent colour" />
                         <TextBlock Style="{StaticResource MutedStyle}"
-                                   Text="Applies after PowerX restarts. 'System' follows your Windows accent." />
+                                   Text="'System' follows your Windows accent." />
                         <StackPanel x:Name="AccentSwatches" Orientation="Horizontal" Spacing="8" Margin="0,4,0,0" />
                     </StackPanel>
                 </StackPanel>

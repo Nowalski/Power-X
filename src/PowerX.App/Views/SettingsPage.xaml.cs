@@ -154,13 +154,16 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private async void Accent_Click(object sender, RoutedEventArgs e)
+    private void Accent_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string hex }) return;
         AppSettings.Current.Accent = hex;
         AppSettings.Current.Save();
+        // Live, like the theme: new colours into the app's resources, then the window resolves
+        // its theme references again so every accent brush picks them up.
+        App.ApplyAccent();
+        App.Window?.RefreshThemeResources();
         BuildAccentSwatches(hex);
-        await Services.Dialogs.InfoAsync("Accent colour saved", "Restart PowerX to apply the new accent everywhere.", XamlRoot);
     }
 
     private static Windows.UI.Color Hex(string hex)
