@@ -96,9 +96,22 @@ public static class ConfigBundleService
         try
         {
             var b = JsonSerializer.Deserialize<ConfigBundle>(json, Json);
-            return b?.Schema.StartsWith("powerx.config/", StringComparison.Ordinal) == true ? b : null;
+            if (b?.Schema?.StartsWith("powerx.config/", StringComparison.Ordinal) != true) return null;
+            // A setup file can come from anyone. "AppliedTweaks": null or a null entry in a list
+            // deserialises as such and made Plan throw (a null dictionary key) instead of
+            // skipping it, so keep only real, non-empty IDs.
+            return b with
+            {
+                AppliedTweaks = Clean(b.AppliedTweaks),
+                RemovedApps = Clean(b.RemovedApps),
+                PowerXVersion = b.PowerXVersion ?? "",
+                WindowsBuild = b.WindowsBuild ?? "",
+            };
         }
         catch (Exception) { return null; }
+
+        static List<string> Clean(List<string>? ids) =>
+            ids?.Where(id => !string.IsNullOrWhiteSpace(id)).ToList() ?? [];
     }
 
     /// <summary>A reason the bundle comes from a newer PowerX than this one, or null.</summary>
