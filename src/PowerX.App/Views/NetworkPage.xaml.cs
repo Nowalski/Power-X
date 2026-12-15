@@ -470,6 +470,10 @@ public sealed partial class NetworkPage : Page
 
     private string _interfaceSig = "";
     private readonly List<TextBlock> _ifaceThroughput = [];
+    private readonly List<TextBlock> _ifaceTotals = [];
+
+    private static string TotalsText(NetworkInterfaceMetrics i) =>
+        $"received {Fmt.Bytes((ulong)i.TotalBytesReceived)}, sent {Fmt.Bytes((ulong)i.TotalBytesSent)}";
 
     private void RebuildInterfaces(NetworkMetrics net)
     {
@@ -480,12 +484,18 @@ public sealed partial class NetworkPage : Page
             $"{i.Name};{i.IsUp};{i.LinkSpeedBps};{string.Join(",", i.IpAddresses)}"));
         if (sig == _interfaceSig && _ifaceThroughput.Count == net.Interfaces.Count)
         {
+            // The totals move with the traffic too: they were only written when the cards were
+            // built, so "Total" stood still while the throughput line above it kept changing.
             for (int n = 0; n < net.Interfaces.Count; n++)
+            {
                 _ifaceThroughput[n].Text = $"down {Fmt.Rate(net.Interfaces[n].ReceiveBytesPerSec)}    up {Fmt.Rate(net.Interfaces[n].SendBytesPerSec)}";
+                _ifaceTotals[n].Text = TotalsText(net.Interfaces[n]);
+            }
             return;
         }
         _interfaceSig = sig;
         _ifaceThroughput.Clear();
+        _ifaceTotals.Clear();
 
         Interfaces.Children.Clear();
         foreach (var i in net.Interfaces)
@@ -511,7 +521,9 @@ public sealed partial class NetworkPage : Page
             rows.Children.Add(throughputRow);
             if (i.LinkSpeedBps > 0)
                 rows.Children.Add(Line("Link speed", $"{i.LinkSpeedBps / 1_000_000:N0} Mbps"));
-            rows.Children.Add(Line("Total", $"received {Fmt.Bytes((ulong)i.TotalBytesReceived)}, sent {Fmt.Bytes((ulong)i.TotalBytesSent)}"));
+            var (totalRow, totalValue) = LinePair("Total", TotalsText(i));
+            _ifaceTotals.Add(totalValue);
+            rows.Children.Add(totalRow);
             if (i.IpAddresses.Count > 0)
                 rows.Children.Add(Line("IP address", string.Join("  ", i.IpAddresses)));
             if (i.Gateways.Count > 0)
