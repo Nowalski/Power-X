@@ -101,12 +101,52 @@ public static class ServiceProvider
         sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20));
     });
 
+    /// <summary>
+    /// Stop and start a service. <see cref="ServiceController.Stop()"/> stops every running
+    /// service that depends on this one first, and this used to start only the service itself,
+    /// so a restart left its dependents stopped. The ones that were running are started again,
+    /// in start order, the way services.msc's Restart does it.
+    /// </summary>
     public static ActionResult Restart(string name)
     {
+        var dependents = RunningDependents(name);
         var stop = Stop(name);
         if (!stop.Success && !stop.Message!.Contains("already", StringComparison.OrdinalIgnoreCase)) return stop;
         Thread.Sleep(500);
-        return Start(name);
+        var start = Start(name);
+        if (!start.Success) return start;
+
+        var failed = new List<string>();
+        foreach (var dependent in dependents)
+            if (!Start(dependent).Success) failed.Add(dependent);
+        return failed.Count == 0
+            ? ActionResult.Ok
+            : ActionResult.Fail($"The service restarted, but these services that depend on it did not start again: {string.Join(", ", failed)}.");
+    }
+
+    /// <summary>The services that depend on <paramref name="name"/> and are not stopped, in the
+    /// order to start them. EnumDependentServices lists them in reverse start order.</summary>
+    private static List<string> RunningDependents(string name)
+    {
+        var running = new List<string>();
+        try
+        {
+            using var sc = new ServiceController(name);
+            foreach (var dependent in sc.DependentServices)
+            {
+                using (dependent)
+                {
+                    try
+                    {
+                        if (dependent.Status != ServiceControllerStatus.Stopped) running.Add(dependent.ServiceName);
+                    }
+                    catch (Exception) { /* gone or unreadable: nothing to bring back */ }
+                }
+            }
+        }
+        catch (Exception) { /* no dependents can be read; restart the service alone */ }
+        running.Reverse();
+        return running;
     }
 
     /// <summary>

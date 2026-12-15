@@ -133,9 +133,12 @@ public sealed partial class ServicesPage : Page
         try
         {
             result = await Task.Run(op);
-            // re-read this one service
-            var fresh = await Task.Run(() => CoreServices.Enumerate().FirstOrDefault(x => x.Name == vm.Name));
-            if (fresh is not null) vm.Refresh(fresh);
+            // Re-read every row, not only this one: stopping a service stops the services that
+            // depend on it too, and those rows went on saying Running.
+            var fresh = (await Task.Run(() => CoreServices.Enumerate()))
+                .ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var row in _all)
+                if (fresh.TryGetValue(row.Name, out var entry)) row.Refresh(entry);
         }
         catch (Exception ex)
         {
