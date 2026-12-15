@@ -51,12 +51,18 @@ public sealed partial class MemoryPage : Page
                 var items = new List<NameValueVm>();
                 foreach (var m in hw.Modules)
                 {
-                    string rated = m.SpeedMtps > 0 && m.SpeedMtps != m.ConfiguredSpeedMtps ? $" (rated {m.SpeedMtps})" : "";
+                    // "Rated" only beside a configured speed that differs from it. Without a
+                    // configured speed the rated one is what is shown, and it used to follow
+                    // itself: "3200 MT/s (rated 3200)". Neither known: say so, not "0 MT/s".
+                    int running = m.ConfiguredSpeedMtps > 0 ? m.ConfiguredSpeedMtps : m.SpeedMtps;
+                    string rated = m.ConfiguredSpeedMtps > 0 && m.SpeedMtps > 0 && m.SpeedMtps != m.ConfiguredSpeedMtps
+                        ? $" (rated {m.SpeedMtps})" : "";
+                    string speedText = running > 0 ? $"{running} MT/s{rated}" : "speed unknown";
                     string maker = string.Join(" ", new[] { m.Manufacturer, m.PartNumber }.Where(s => !string.IsNullOrWhiteSpace(s)));
                     items.Add(new NameValueVm
                     {
                         Name = m.Slot,
-                        Value = $"{Fmt.Bytes(m.CapacityBytes)} · {m.Type} · {(m.ConfiguredSpeedMtps > 0 ? m.ConfiguredSpeedMtps : m.SpeedMtps)} MT/s{rated} · {m.FormFactor}"
+                        Value = $"{Fmt.Bytes(m.CapacityBytes)} · {m.Type} · {speedText} · {m.FormFactor}"
                                 + (maker.Length > 0 ? $"\n{maker}" : ""),
                     });
                 }
