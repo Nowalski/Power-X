@@ -213,6 +213,15 @@ public sealed partial class MainWindow
 
     private void PaletteOverlay_Tapped(object sender, TappedRoutedEventArgs e) => PaletteOverlay.Visibility = Visibility.Collapsed;
 
+    /// <summary>Escape closes the palette wherever the focus is inside it. Only the search box
+    /// listened, so after clicking a row or its pin, Escape did nothing.</summary>
+    private void PaletteOverlay_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Escape) return;
+        PaletteOverlay.Visibility = Visibility.Collapsed;
+        e.Handled = true;
+    }
+
     private void PaletteCard_Tapped(object sender, TappedRoutedEventArgs e) => e.Handled = true; // don't close when clicking inside
 
     private void PaletteBox_TextChanged(object sender, TextChangedEventArgs e) => FilterPalette(PaletteBox.Text);

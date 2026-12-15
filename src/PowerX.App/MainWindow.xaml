@@ -180,7 +180,7 @@
 
         <!-- command palette overlay -->
         <Grid x:Name="PaletteOverlay" Grid.RowSpan="2" Visibility="Collapsed"
-              Background="#66000000" Tapped="PaletteOverlay_Tapped">
+              Background="#66000000" Tapped="PaletteOverlay_Tapped" KeyDown="PaletteOverlay_KeyDown">
             <Border Width="560" MaxHeight="440" VerticalAlignment="Top" Margin="0,90,0,0"
                     HorizontalAlignment="Center" CornerRadius="10" BorderThickness="1"
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
