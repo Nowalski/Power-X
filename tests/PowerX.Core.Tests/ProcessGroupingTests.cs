@@ -1,0 +1,74 @@
+using FluentAssertions;
+using PowerX.Core.Processes;
+using Xunit;
+
+namespace PowerX.Core.Tests;
+
+/// <summary>
+/// The Processes page's grouped view: Apps, Background processes and Windows processes, with
+/// same-name processes folded into one group. Hand-built processes, nothing real is read.
+/// </summary>
+public class ProcessGroupingTests
+{
+    private static ProcessInfo P(int pid, string name, int parent = 1, double cpu = 0, ulong ws = 0, int threads = 1) => new()
+    {
+        Pid = pid, ParentPid = parent, Name = name,
+        SessionId = 1, ThreadCount = threads, HandleCount = 1, BasePriority = 8,
+        CpuPercent = cpu, WorkingSetBytes = ws, PrivateBytes = 0, IoBytesPerSec = 0,
+        HardFaultDelta = 0, StartTime = null,
+    };
+
+    [Fact]
+    public void A_window_makes_every_process_of_that_name_an_app()
+    {
+        var procs = new[] { P(10, "chrome.exe"), P(11, "chrome.exe", parent: 10), P(12, "chrome.exe", parent: 10) };
+        var groups = ProcessGrouping.Build(procs, new HashSet<int> { 10 });
+
+        groups.Should().ContainSingle();
+        groups[0].Category.Should().Be(ProcessCategory.App);
+        groups[0].Members.Should().HaveCount(3);
+        groups[0].Main.Pid.Should().Be(10);
+    }
+
+    [Fact]
+    public void Windows_processes_are_known_by_name_or_by_a_path_under_the_windows_folder()
+    {
+        string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var procs = new[] { P(20, "svchost.exe"), P(21, "oddhelper.exe"), P(22, "vendor.exe") };
+        var groups = ProcessGrouping.Build(procs, new HashSet<int>(),
+            pid => pid == 21 ? Path.Combine(win, "System32", "oddhelper.exe") : @"C:\Program Files\Vendor\vendor.exe");
+
+        groups.Single(g => g.Name == "svchost.exe").Category.Should().Be(ProcessCategory.Windows);
+        groups.Single(g => g.Name == "oddhelper.exe").Category.Should().Be(ProcessCategory.Windows);
+        groups.Single(g => g.Name == "vendor.exe").Category.Should().Be(ProcessCategory.Background);
+    }
+
+    [Fact]
+    public void Groups_come_in_section_order_and_sum_their_members()
+    {
+        var procs = new[]
+        {
+            P(30, "svchost.exe", cpu: 1, ws: 100, threads: 2),
+            P(31, "svchost.exe", cpu: 2, ws: 200, threads: 3),
+            P(32, "tool.exe"),
+            P(33, "app.exe"),
+        };
+        var groups = ProcessGrouping.Build(procs, new HashSet<int> { 33 });
+
+        groups.Select(g => g.Category).Should().BeInAscendingOrder();
+        var svc = groups.Single(g => g.Name == "svchost.exe");
+        svc.CpuPercent.Should().Be(3);
+        svc.WorkingSetBytes.Should().Be(300UL);
+        svc.ThreadCount.Should().Be(5);
+    }
+
+    [Fact]
+    public void Names_group_case_insensitively_and_keys_differ_by_section()
+    {
+        var procs = new[] { P(40, "Code.exe"), P(41, "code.exe") };
+        var groups = ProcessGrouping.Build(procs, new HashSet<int>());
+
+        groups.Should().ContainSingle().Which.Members.Should().HaveCount(2);
+        groups[0].Key.Should().StartWith($"{(int)ProcessCategory.Background}:");
+    }
+}
