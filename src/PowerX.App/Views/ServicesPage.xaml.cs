@@ -52,23 +52,15 @@ public sealed partial class ServicesPage : Page
 
     /// <summary>The service list as a file, like the Drivers, Event log, Firewall and Scheduled
     /// tasks pages offer.</summary>
-    private void Export_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            nint hwnd = App.Window is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : 0;
-            string? path = Services.NativeFileDialog.SaveFile(hwnd, "powerx-services.csv", "csv", "Save the service list");
-            if (string.IsNullOrEmpty(path)) return;
-
-            Services.CsvExport.Write(path,
-                ["Name", "DisplayName", "Status", "StartType", "Account", "Critical", "Path", "Description"],
-                _all.Select(s => (IReadOnlyList<string>)[
-                    s.Entry.Name, s.Entry.DisplayName, s.Entry.StatusText, s.Entry.StartModeText,
-                    s.Entry.Account, s.Entry.IsCritical ? "yes" : "no", s.Entry.ImagePath, s.Entry.Description,
-                ]));
-        }
-        catch (Exception ex) { App.Log("Services.Export", ex); }
-    }
+    // Exceptions (a file held open by Excel, a folder that cannot be written) are reported
+    // in a dialog by CsvExport, not swallowed here.
+    private async void Export_Click(object sender, RoutedEventArgs e) =>
+        await Services.CsvExport.SaveAsync("Services", "powerx-services.csv", "Save the service list",
+            ["Name", "DisplayName", "Status", "StartType", "Account", "Critical", "Path", "Description"],
+            () => _all.Select(s => (IReadOnlyList<string>)[
+                s.Entry.Name, s.Entry.DisplayName, s.Entry.StatusText, s.Entry.StartModeText,
+                s.Entry.Account, s.Entry.IsCritical ? "yes" : "no", s.Entry.ImagePath, s.Entry.Description,
+            ]));
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)
     {

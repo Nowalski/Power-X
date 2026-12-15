@@ -182,23 +182,15 @@ public sealed partial class TasksPage : Page
         await LoadAsync();
     }
 
-    private void Export_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            nint hwnd = App.Window is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : 0;
-            string? path = Services.NativeFileDialog.SaveFile(hwnd, "powerx-scheduled-tasks.csv", "csv", "Save the task list");
-            if (string.IsNullOrEmpty(path)) return;
-
-            Services.CsvExport.Write(path,
-                ["Path", "Name", "Enabled", "Stance", "Triggers", "Action", "LastRun"],
-                _all.Select(t => (IReadOnlyList<string>)[
-                    t.Path, t.Name, t.Enabled ? "yes" : "no", t.Stance.ToString(), t.Triggers, t.Action,
-                    t.LastRun?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "",
-                ]));
-        }
-        catch (Exception ex) { App.Log("Tasks.Export", ex); }
-    }
+    // Exceptions (a file held open by Excel, a folder that cannot be written) are reported
+    // in a dialog by CsvExport, not swallowed here.
+    private async void Export_Click(object sender, RoutedEventArgs e) =>
+        await Services.CsvExport.SaveAsync("Tasks", "powerx-scheduled-tasks.csv", "Save the task list",
+            ["Path", "Name", "Enabled", "Stance", "Triggers", "Action", "LastRun"],
+            () => _all.Select(t => (IReadOnlyList<string>)[
+                t.Path, t.Name, t.Enabled ? "yes" : "no", t.Stance.ToString(), t.Triggers, t.Action,
+                t.LastRun?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "",
+            ]));
 
     /// <summary>The documented SCHED_S_* results are informational successes, so they are spelled
     /// out; 0 is a clean run and needs no note at all; anything else really is a failure and keeps

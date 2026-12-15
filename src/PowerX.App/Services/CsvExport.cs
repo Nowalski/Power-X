@@ -1,4 +1,5 @@
 using System.Text;
+using PowerX.Core.Diagnostics;
 
 namespace PowerX.App.Services;
 
@@ -6,6 +7,41 @@ namespace PowerX.App.Services;
 /// the "Export" button on the list-heavy pages so a machine's data can leave PowerX as a file.</summary>
 internal static class CsvExport
 {
+    /// <summary>
+    /// The whole Export button: ask where to save, write the file, and say so in a dialog when
+    /// that fails. Every page goes through here, so a file held open by Excel (a sharing
+    /// violation) or a folder the user cannot write to is reported the same way everywhere,
+    /// instead of being logged and dropped while the user believes the file was saved.
+    /// <paramref name="rows"/> is enumerated only after a path was chosen.
+    /// </summary>
+    public static async Task SaveAsync(string page, string suggestedName, string dialogTitle,
+                                       IReadOnlyList<string> header, Func<IEnumerable<IReadOnlyList<string>>> rows)
+    {
+        string? path;
+        try
+        {
+            nint hwnd = App.Window is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : 0;
+            path = NativeFileDialog.SaveFile(hwnd, suggestedName, "csv", dialogTitle);
+        }
+        catch (Exception ex)
+        {
+            App.Log($"{page}.Export", ex);
+            await Dialogs.InfoAsync("Export failed", "Could not open the save dialog: " + ex.Message);
+            return;
+        }
+        if (string.IsNullOrEmpty(path)) return;
+
+        try
+        {
+            Write(path, header, rows());
+        }
+        catch (Exception ex)
+        {
+            App.Log($"{page}.Export", ex);
+            await Dialogs.InfoAsync("Export failed", FileSaveErrors.Describe(ex));
+        }
+    }
+
     public static void Write(string path, IReadOnlyList<string> header, IEnumerable<IReadOnlyList<string>> rows)
     {
         var sb = new StringBuilder();

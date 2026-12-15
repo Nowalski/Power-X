@@ -94,22 +94,14 @@ public sealed partial class DriversPage : Page
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void Export_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            nint hwnd = App.Window is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : 0;
-            string? path = Services.NativeFileDialog.SaveFile(hwnd, "powerx-drivers.csv", "csv", "Save the driver list");
-            if (string.IsNullOrEmpty(path)) return;
-
-            Services.CsvExport.Write(path,
-                ["Device", "Provider", "DeviceClass", "Version", "Date", "Signed", "AgeYears"],
-                _all.Select(d => (IReadOnlyList<string>)[
-                    d.Device, d.Provider, d.DeviceClass, d.Version,
-                    d.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "", d.Signed ? "yes" : "no",
-                    d.AgeYears.ToString(CultureInfo.InvariantCulture),
-                ]));
-        }
-        catch (Exception ex) { App.Log("Drivers.Export", ex); }
-    }
+    // Exceptions (a file held open by Excel, a folder that cannot be written) are reported
+    // in a dialog by CsvExport, not swallowed here.
+    private async void Export_Click(object sender, RoutedEventArgs e) =>
+        await Services.CsvExport.SaveAsync("Drivers", "powerx-drivers.csv", "Save the driver list",
+            ["Device", "Provider", "DeviceClass", "Version", "Date", "Signed", "AgeYears"],
+            () => _all.Select(d => (IReadOnlyList<string>)[
+                d.Device, d.Provider, d.DeviceClass, d.Version,
+                d.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "", d.Signed ? "yes" : "no",
+                d.AgeYears.ToString(CultureInfo.InvariantCulture),
+            ]));
 }

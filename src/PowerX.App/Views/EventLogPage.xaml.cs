@@ -152,27 +152,19 @@ public sealed partial class EventLogPage : Page
         return new Border { Style = (Style)Application.Current.Resources["CardStyle"], Margin = new Thickness(0, 3, 0, 3), Child = text };
     }
 
-    private void Export_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            nint hwnd = App.Window is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : 0;
-            string? path = Services.NativeFileDialog.SaveFile(hwnd, "powerx-event-log.csv", "csv", "Save the event log summary");
-            if (string.IsNullOrEmpty(path)) return;
-
-            Services.CsvExport.Write(path,
-                ["Log", "Provider", "EventId", "Level", "Count", "FirstSeen", "LastSeen", "Message"],
-                _all.Select(g => (IReadOnlyList<string>)[
-                    g.Log, g.Provider, g.EventId.ToString(), g.Level.ToString(), g.Count.ToString(),
-                    // Invariant: ':' in a format is the culture's time separator, and a culture
-                    // with another calendar would write a different year into the file.
-                    g.FirstSeen.LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
-                    g.LastSeen.LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
-                    g.Explanation ?? g.SampleMessage,
-                ]));
-        }
-        catch (Exception ex) { App.Log("EventLog.Export", ex); }
-    }
+    // Exceptions (a file held open by Excel, a folder that cannot be written) are reported
+    // in a dialog by CsvExport, not swallowed here.
+    private async void Export_Click(object sender, RoutedEventArgs e) =>
+        await Services.CsvExport.SaveAsync("EventLog", "powerx-event-log.csv", "Save the event log summary",
+            ["Log", "Provider", "EventId", "Level", "Count", "FirstSeen", "LastSeen", "Message"],
+            () => _all.Select(g => (IReadOnlyList<string>)[
+                g.Log, g.Provider, g.EventId.ToString(), g.Level.ToString(), g.Count.ToString(),
+                // Invariant: ':' in a format is the culture's time separator, and a culture
+                // with another calendar would write a different year into the file.
+                g.FirstSeen.LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                g.LastSeen.LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                g.Explanation ?? g.SampleMessage,
+            ]));
 
     private static Border Chip(string text, Brush fg) => new()
     {
