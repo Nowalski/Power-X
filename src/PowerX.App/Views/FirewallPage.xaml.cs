@@ -75,7 +75,7 @@ public sealed partial class FirewallPage : Page
         }
 
         _loaded = true;
-        OffBar.IsOpen = state.AnyOff;
+        Design.Show(OffBar, state.AnyOff);
         if (state.AnyOff)
         {
             var off = new List<string>();
@@ -110,7 +110,7 @@ public sealed partial class FirewallPage : Page
                 r.Program.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 r.Grouping.Contains(_filter, StringComparison.OrdinalIgnoreCase));
 
-        List.ItemsSource = shown.Take(600).Select(r =>
+        var rows = shown.Take(600).Select(r =>
         {
             var profiles = new List<string>();
             if (r.Domain) profiles.Add("domain");
@@ -134,5 +134,11 @@ public sealed partial class FirewallPage : Page
 
             return new FirewallVm(r.Name, detail, tag, tagBrush, r.WorthReviewing ? Visibility.Visible : Visibility.Collapsed);
         }).ToList();
+        List.ItemsSource = rows;
+
+        EmptyText.Text = _all.Count == 0
+            ? "No firewall rules were found."
+            : "No rules match this search and filter. Clear the search box, choose All or turn off Worth a look.";
+        EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }

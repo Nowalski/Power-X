@@ -63,7 +63,7 @@ public sealed partial class DriversPage : Page
                 d.Provider.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 d.DeviceClass.Contains(_filter, StringComparison.OrdinalIgnoreCase));
 
-        List.ItemsSource = shown.Select(d =>
+        var rows = shown.Select(d =>
         {
             string meta = string.Join("  ", new[]
             {
@@ -83,6 +83,12 @@ public sealed partial class DriversPage : Page
 
             return new DriverVm(d.Device, meta, d.Version, flag, brush, vis);
         }).ToList();
+        List.ItemsSource = rows;
+
+        EmptyText.Text = _all.Count == 0
+            ? "No drivers were found."
+            : "No drivers match this search. Clear the search box or turn off Old only.";
+        EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Export_Click(object sender, RoutedEventArgs e)
