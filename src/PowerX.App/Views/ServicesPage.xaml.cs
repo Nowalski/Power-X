@@ -27,6 +27,7 @@ public sealed partial class ServicesPage : Page
     private async Task LoadAsync()
     {
         _loaded = false;
+        RefreshButton.IsEnabled = false;
         IReadOnlyList<ServiceEntry> entries;
         try
         {
@@ -38,10 +39,35 @@ public sealed partial class ServicesPage : Page
             Summary.Text = "Could not read services: " + ex.Message;
             return;
         }
+        finally { RefreshButton.IsEnabled = true; }
         _all = entries.Select(e => new ServiceVm { Entry = e }).ToList();
         Summary.Text = $"{_all.Count} service{Fmt.S(_all.Count)} · {_all.Count(s => s.IsRunning)} running";
         _loaded = true;
         Render();
+    }
+
+    /// <summary>The page is cached, so without this the list kept the states it read on the first
+    /// visit: a service started or stopped by Windows, services.msc or a tweak stayed as it was.</summary>
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
+
+    /// <summary>The service list as a file, like the Drivers, Event log, Firewall and Scheduled
+    /// tasks pages offer.</summary>
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            nint hwnd = App.Window is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : 0;
+            string? path = Services.NativeFileDialog.SaveFile(hwnd, "powerx-services.csv", "csv", "Save the service list");
+            if (string.IsNullOrEmpty(path)) return;
+
+            Services.CsvExport.Write(path,
+                ["Name", "DisplayName", "Status", "StartType", "Account", "Critical", "Path", "Description"],
+                _all.Select(s => (IReadOnlyList<string>)[
+                    s.Entry.Name, s.Entry.DisplayName, s.Entry.StatusText, s.Entry.StartModeText,
+                    s.Entry.Account, s.Entry.IsCritical ? "yes" : "no", s.Entry.ImagePath, s.Entry.Description,
+                ]));
+        }
+        catch (Exception ex) { App.Log("Services.Export", ex); }
     }
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)

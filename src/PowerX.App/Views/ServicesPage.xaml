@@ -27,6 +27,8 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Search services…" TextChanged="Filter_Changed" />
             <ComboBox x:Name="ShowBox" Grid.Column="1" MinWidth="150" SelectedIndex="0" SelectionChanged="Show_Changed">
@@ -35,6 +37,8 @@
                 <ComboBoxItem Content="Stopped" />
                 <ComboBoxItem Content="Automatic" />
             </ComboBox>
+            <Button x:Name="ExportButton" Grid.Column="2" Content="Export CSV…" Click="Export_Click" />
+            <Button x:Name="RefreshButton" Grid.Column="3" Content="Refresh" Click="Refresh_Click" />
         </Grid>
 
         <!-- Empty state: a filter that matches nothing must not leave a blank panel. -->
