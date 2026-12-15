@@ -52,7 +52,13 @@ internal static class TweakCommand
         }
         AnsiConsole.Write(table);
         if (!ctx.IsElevated)
-            AnsiConsole.MarkupLine("[grey]All current tweaks are per-user (HKCU) and need no elevation.[/]");
+        {
+            // Machine-wide (HKLM policy) tweaks refuse to apply without elevation, so say how many.
+            int admin = engine.Catalog.Count(t => t.Privilege == PrivilegeLevel.Administrator);
+            AnsiConsole.MarkupLine(admin == 0
+                ? "[grey]All current tweaks are per-user (HKCU) and need no elevation.[/]"
+                : $"[grey]{admin} tweak{(admin == 1 ? "" : "s")} change machine-wide settings and need an elevated prompt to apply or revert; the rest are per-user.[/]");
+        }
         return 0;
     }
 
