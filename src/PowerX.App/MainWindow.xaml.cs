@@ -248,15 +248,14 @@ public sealed partial class MainWindow : Window
     public void Navigate(string tag)
     {
         // Settings is the NavigationView's own footer item, not one of MenuItems.
-        if (tag == "settings")
-        {
-            if (Nav.SettingsItem is NavigationViewItem settings) Nav.SelectedItem = settings;
-            return;
-        }
-        foreach (var item in Nav.MenuItems.OfType<NavigationViewItem>())
-        {
-            if ((string?)item.Tag == tag) { Nav.SelectedItem = item; return; }
-        }
+        var target = tag == "settings"
+            ? Nav.SettingsItem as NavigationViewItem
+            : Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (string?)i.Tag == tag);
+        if (target is null) return;
+        // SelectionChanged runs inside this assignment; the flag tells it the change came from code.
+        _selectingFromCode = true;
+        try { Nav.SelectedItem = target; }
+        finally { _selectingFromCode = false; }
     }
 
     public void ApplyTheme()
@@ -318,14 +317,26 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { App.Log("Backdrop", ex); return false; }
     }
 
+    /// <summary>Set by <see cref="Navigate"/> so the selection it causes is scrolled to the middle of the pane.</summary>
+    private bool _selectingFromCode;
+
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         // A selection made from code (Ctrl+K, Ctrl+1..6, a link on a page, the start page setting)
         // can be an item scrolled out of the pane; bring it into view so the highlight is visible.
         // Low priority, after layout: at startup the container has not been arranged yet. An item
-        // that is already visible does not scroll.
+        // selected from code is centred in the pane (scrolling "just enough" left the first row cut
+        // in half under the search box); a click only scrolls if the item isn't fully visible, so
+        // the list doesn't move under the pointer.
+        bool fromCode = _selectingFromCode;
         if (args.SelectedItemContainer is { } container)
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => container.StartBringIntoView());
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (fromCode)
+                    container.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5, AnimationDesired = false });
+                else
+                    container.StartBringIntoView();
+            });
 
         if (args.IsSettingsSelected)
         {
