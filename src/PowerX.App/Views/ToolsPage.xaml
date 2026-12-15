@@ -117,7 +117,11 @@
                     </Grid>
                     <Border Style="{StaticResource CardDividerStyle}" />
                     <TextBox x:Name="EnvFilter" PlaceholderText="Filter…" TextChanged="EnvFilter_Changed" />
-                    <ItemsControl x:Name="EnvList" MaxHeight="320" />
+                    <!-- An ItemsControl has no scroller of its own: with MaxHeight on it, rows past
+                         320 px were cut off with no way to reach them. -->
+                    <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                        <ItemsControl x:Name="EnvList" />
+                    </ScrollViewer>
                 </StackPanel>
             </Border>
 

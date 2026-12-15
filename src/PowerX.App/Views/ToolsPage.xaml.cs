@@ -318,7 +318,9 @@ public sealed partial class ToolsPage : Page
             || v.Value.Contains(_envFilter, StringComparison.OrdinalIgnoreCase));
 
         var items = new List<UIElement>();
-        foreach (var v in shown.Take(200))
+        // No cap: a machine has a few dozen to a couple of hundred variables, few enough to build
+        // them all, and the 200 it used to stop at hid the rest without a word.
+        foreach (var v in shown)
         {
             var edit = new HyperlinkButton { Content = "edit", Padding = new Thickness(4, 0, 4, 0) };
             edit.Click += async (_, _) => await EditEnv(v);
