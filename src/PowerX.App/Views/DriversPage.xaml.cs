@@ -29,7 +29,7 @@ public sealed partial class DriversPage : Page
     private async Task LoadAsync()
     {
         RefreshButton.IsEnabled = false;
-        Summary.Text = "Reading the driver inventory...";
+        Summary.Text = "Reading the driver inventory…";
         try
         {
             _all = Services.DemoData.Active ? Services.DemoData.Drivers() : await DriverInventory.ReadAsync();

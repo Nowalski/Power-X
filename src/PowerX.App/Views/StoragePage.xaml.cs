@@ -92,7 +92,7 @@ public sealed partial class StoragePage : Page
         foreach (var d in childDirs)
             _entries[d] = new FolderEntry(d, System.IO.Path.GetFileName(d), true, -1, 0);
         RenderNow();
-        Summary.Text = _dirsTotal == 0 ? "Measuring..." : $"Measuring {_dirsTotal} folder{Fmt.S(_dirsTotal)}...";
+        Summary.Text = _dirsTotal == 0 ? "Measuring…" : $"Measuring {_dirsTotal} folder{Fmt.S(_dirsTotal)}…";
 
         bool cancelled = false;
         try
@@ -246,7 +246,7 @@ public sealed partial class StoragePage : Page
             // different x. 80 px fits "measuring..." and "999.9 GB" in the mono font.
             var size = new TextBlock
             {
-                Text = entry.Pending ? "measuring..." : Fmt.Bytes((ulong)entry.SizeBytes),
+                Text = entry.Pending ? "measuring…" : Fmt.Bytes((ulong)entry.SizeBytes),
                 Style = (Style)Application.Current.Resources["MonoStyle"],
                 MinWidth = 80, TextAlignment = TextAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,

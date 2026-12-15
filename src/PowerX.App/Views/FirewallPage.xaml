@@ -21,7 +21,7 @@
 
         <StackPanel Grid.Row="0" Style="{StaticResource PageHeaderStyle}">
             <TextBlock Text="Firewall" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Loading..." />
+            <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Loading…" />
         </StackPanel>
 
         <InfoBar x:Name="OffBar" Grid.Row="1" IsOpen="False" IsClosable="False" Severity="Warning" />
@@ -34,14 +34,14 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Search rules, programs..." TextChanged="Filter_Changed" />
+            <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Search rules, programs…" TextChanged="Filter_Changed" />
             <ComboBox x:Name="DirBox" Grid.Column="1" SelectedIndex="0" SelectionChanged="Filter_Toggled">
                 <ComboBoxItem Content="All" />
                 <ComboBoxItem Content="Inbound" />
                 <ComboBoxItem Content="Outbound" />
             </ComboBox>
             <ToggleButton x:Name="ReviewOnly" Grid.Column="2" Content="Worth a look" Click="Toggle_Click" />
-            <Button x:Name="ExportButton" Grid.Column="3" Content="Export CSV..." Click="Export_Click" />
+            <Button x:Name="ExportButton" Grid.Column="3" Content="Export CSV…" Click="Export_Click" />
             <Button x:Name="OpenFw" Grid.Column="4" Content="Windows Firewall" Click="OpenFw_Click" />
         </Grid>
 

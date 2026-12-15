@@ -9,7 +9,7 @@
 
             <StackPanel Style="{StaticResource PageHeaderStyle}">
                 <TextBlock Text="Temperatures" Style="{StaticResource PageTitleStyle}" />
-                <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Reading..." TextWrapping="Wrap" />
+                <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Reading…" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border x:Name="UnsupportedCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">

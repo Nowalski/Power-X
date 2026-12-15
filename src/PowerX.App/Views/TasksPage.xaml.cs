@@ -33,7 +33,7 @@ public sealed partial class TasksPage : Page
         int gen = ++_loadGen;
         _loaded = false;
         RefreshButton.IsEnabled = false;
-        Summary.Text = "Reading the Task Scheduler...";
+        Summary.Text = "Reading the Task Scheduler…";
         IReadOnlyList<ScheduledTaskInfo> tasks;
         try
         {

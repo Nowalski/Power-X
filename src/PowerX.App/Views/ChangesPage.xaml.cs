@@ -219,7 +219,7 @@ public sealed partial class ChangesPage : Page
     {
         if (Services.DemoData.Active) return;
         SnapButton.IsEnabled = false;
-        SnapButton.Content = "Taking snapshot...";
+        SnapButton.Content = "Taking snapshot…";
         try
         {
             await Task.Run(() => SystemSnapshot.Save(SystemSnapshot.Capture()));

@@ -18,7 +18,7 @@
 
         <StackPanel Grid.Row="0" Style="{StaticResource PageHeaderStyle}">
             <TextBlock Text="Scheduled tasks" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Loading..." />
+            <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Loading…" />
         </StackPanel>
 
         <InfoBar Grid.Row="1" IsOpen="True" Severity="Informational" IsClosable="False"
@@ -31,9 +31,9 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Search tasks..." TextChanged="Filter_Changed" />
+            <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Search tasks…" TextChanged="Filter_Changed" />
             <ToggleButton x:Name="ReviewedOnly" Grid.Column="1" Content="Reviewed only" Click="Filter_Toggled" />
-            <Button x:Name="ExportButton" Grid.Column="2" Content="Export CSV..." Click="Export_Click" />
+            <Button x:Name="ExportButton" Grid.Column="2" Content="Export CSV…" Click="Export_Click" />
             <Button x:Name="RefreshButton" Grid.Column="3" Content="Rescan" Click="Refresh_Click" />
         </Grid>
 

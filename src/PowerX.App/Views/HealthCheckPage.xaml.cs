@@ -30,7 +30,7 @@ public sealed partial class HealthCheckPage : Page
 
         ScanButton.IsEnabled = false;
         DeepToggle.IsEnabled = false;
-        ScanHeadline.Text = "Scanning...";
+        ScanHeadline.Text = "Scanning…";
         ScanDetail.Text = DeepToggle.IsChecked == true
             ? "This includes the component-store analysis, which can take up to a minute."
             : "Usually a few seconds.";

@@ -54,7 +54,7 @@ public sealed partial class FirewallPage : Page
 
     private async Task LoadAsync()
     {
-        Summary.Text = "Reading firewall rules...";
+        Summary.Text = "Reading firewall rules…";
         FirewallProfileState state;
         try
         {

@@ -37,7 +37,7 @@ public sealed partial class EventLogPage : Page
         int gen = ++_loadGen;
         _loaded = false;
         RefreshButton.IsEnabled = false;
-        Summary.Text = "Reading the event logs...";
+        Summary.Text = "Reading the event logs…";
         var window = WindowBox.SelectedIndex switch { 0 => TimeSpan.FromHours(24), 2 => TimeSpan.FromDays(30), _ => TimeSpan.FromDays(7) };
         bool warnings = WarnToggle.IsChecked == true;
 
