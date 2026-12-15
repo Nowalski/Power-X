@@ -199,6 +199,7 @@ public sealed partial class TweaksPage : Page
         var willChange = new List<string>();
         var already = 0;
         var unavailable = 0;
+        var unreadable = 0;
         var action = restore ? ChangeAction.Revert : ChangeAction.Apply;
         IReadOnlyList<string> ids;
 
@@ -210,18 +211,24 @@ public sealed partial class TweaksPage : Page
         }
         else
         {
-            ids = profile.TweakIds;
+            // Only what the preview says will run. The tweaks it lists as skipped used to be
+            // passed on as well, so each one came back as a failure ("Not applicable to Windows
+            // build ...") in the summary and in Change history after a profile that had worked.
+            var run = new List<string>();
             var ctx = TweakContext.Detect();
             foreach (var id in profile.TweakIds)
             {
+                if (_engine.Find(id) is null) continue;
                 var st = _engine.GetStatus(id, ctx);
                 switch (st.State)
                 {
-                    case TweakState.Applied: already++; break;
-                    case TweakState.Default or TweakState.Custom: willChange.Add(st.Definition.Name); break;
-                    default: unavailable++; break;
+                    case TweakState.Applied: already++; run.Add(id); break;
+                    case TweakState.Default or TweakState.Custom: willChange.Add(st.Definition.Name); run.Add(id); break;
+                    case TweakState.NotApplicable: unavailable++; break;
+                    default: unreadable++; break;
                 }
             }
+            ids = run;
         }
 
         if (willChange.Count == 0)
@@ -244,6 +251,7 @@ public sealed partial class TweaksPage : Page
             list.Children.Add(Muted("•  " + name, 13));
         if (already > 0) list.Children.Add(Muted($"{already} already configured. These stay as they are.", 12, tertiary: true));
         if (unavailable > 0) list.Children.Add(Muted($"{unavailable} not applicable to this Windows build, so they are skipped.", 12, tertiary: true));
+        if (unreadable > 0) list.Children.Add(Muted($"{unreadable} could not be read on this PC, so they are skipped.", 12, tertiary: true));
 
         var restorePoint = new CheckBox
         {
