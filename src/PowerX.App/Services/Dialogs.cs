@@ -29,6 +29,10 @@ internal static class Dialogs
             if (dialog.XamlRoot is null && App.Window?.Content?.XamlRoot is { } root)
                 dialog.XamlRoot = root;
             if (dialog.XamlRoot is null) return ContentDialogResult.None;
+            // A ContentDialog lives in the popup layer, outside the window's root element, so it
+            // followed Windows' theme rather than the one picked in Settings.
+            if (dialog.RequestedTheme == ElementTheme.Default && dialog.XamlRoot.Content is FrameworkElement themed)
+                dialog.RequestedTheme = themed.ActualTheme;
             return await dialog.ShowAsync();
         }
         catch (Exception ex)

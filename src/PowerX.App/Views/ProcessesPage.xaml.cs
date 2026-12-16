@@ -303,7 +303,7 @@ public sealed partial class ProcessesPage : Page
     /// <summary>Two-line headers: the total on top, the column's name and sort arrow under it.</summary>
     private void InitHeaders()
     {
-        _defaultTotalBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        _defaultTotalBrush = AppResources.Brush("TextFillColorPrimaryBrush");
         foreach (var (key, btn) in HeaderButtons())
         {
             bool name = key == "name";
@@ -319,7 +319,7 @@ public sealed partial class ProcessesPage : Page
             {
                 FontSize = 12,
                 HorizontalAlignment = name ? HorizontalAlignment.Left : HorizontalAlignment.Right,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                Foreground = AppResources.Brush("TextFillColorSecondaryBrush"),
             };
             _totals[key] = total;
             _labels[key] = label;

@@ -1,3 +1,4 @@
+using PowerX.App.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -100,9 +101,9 @@ public sealed partial class StartupPage : Page
 
         int max = recent.Max(r => r.TotalMs);
         int min = recent.Min(r => r.TotalMs);
-        var slow = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
-        var fast = (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"];
-        var mid = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        var slow = AppResources.Brush("SystemFillColorCautionBrush");
+        var fast = AppResources.Brush("SystemFillColorSuccessBrush");
+        var mid = AppResources.Brush("AccentFillColorDefaultBrush");
 
         foreach (var r in recent)
         {
@@ -174,18 +175,18 @@ public sealed partial class StartupPage : Page
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
         });
         if (entry.Publisher is not null)
-            titleRow.Children.Add(Chip(entry.Publisher, (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]));
+            titleRow.Children.Add(Chip(entry.Publisher, AppResources.Brush("TextFillColorSecondaryBrush")));
         if (entry.RequiresAdmin)
-            titleRow.Children.Add(Chip("all users", (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"]));
+            titleRow.Children.Add(Chip("all users", AppResources.Brush("TextFillColorTertiaryBrush")));
         if (entry.Broken)
-            titleRow.Children.Add(Chip("program missing", (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"]));
+            titleRow.Children.Add(Chip("program missing", AppResources.Brush("SystemFillColorCriticalBrush")));
         if (BootFor(entry) is { Impact: not StartupImpact.NotMeasured } b)
         {
             var brush = b.Impact switch
             {
-                StartupImpact.High => (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
-                StartupImpact.Medium => (Brush)Application.Current.Resources["SystemFillColorCautionBrush"],
-                _ => (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                StartupImpact.High => AppResources.Brush("SystemFillColorCriticalBrush"),
+                StartupImpact.Medium => AppResources.Brush("SystemFillColorCautionBrush"),
+                _ => AppResources.Brush("TextFillColorSecondaryBrush"),
             };
             titleRow.Children.Add(Chip($"{b.Impact} impact · +{b.DegradationMs / 1000.0:0.0}s at boot", brush));
         }
@@ -193,7 +194,7 @@ public sealed partial class StartupPage : Page
         text.Children.Add(new TextBlock
         {
             Text = entry.Command, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+            Foreground = AppResources.Brush("TextFillColorTertiaryBrush"),
         });
 
         bool canToggle = StartupProvider.CanToggle(entry);
@@ -211,7 +212,7 @@ public sealed partial class StartupPage : Page
             {
                 Text = "Runs once at the next sign-in. It cannot be disabled, only removed from the ... menu.",
                 FontSize = 11, TextWrapping = TextWrapping.Wrap,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
+                Foreground = AppResources.Brush("TextFillColorTertiaryBrush"),
             });
 
         var menuBtn = new Button { Content = "…", VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(10, 4, 10, 4) };
@@ -331,7 +332,7 @@ public sealed partial class StartupPage : Page
 
     private static Border Chip(string text, Brush fg) => new()
     {
-        Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
+        Background = AppResources.Brush("LayerFillColorDefaultBrush"),
         CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
         VerticalAlignment = VerticalAlignment.Center,
         Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },

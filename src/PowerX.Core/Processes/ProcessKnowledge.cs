@@ -73,7 +73,7 @@ public static class ProcessKnowledge
 
         if (!string.IsNullOrEmpty(company))
             return new ProcessExplanation(
-                $"Not in PowerX's list of common processes, but its file says it is published by {company}. " +
+                $"Not in PowerX's list of common processes, but its file says it is published by {company.TrimEnd().TrimEnd('.')}. " +
                 "If you want a second opinion on the actual file, check its hash on the Security page.",
                 false, "file metadata");
 
