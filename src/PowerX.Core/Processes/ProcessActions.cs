@@ -139,14 +139,32 @@ public static class ProcessActions
 
     // Efficiency mode forces Idle priority (like Task Manager). Remember the class the process
     // was at when it was turned on, so turning it off restores the user's real choice instead of
-    // flattening every process to Normal.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, uint> PriorityBeforeEco = new();
+    // flattening every process to Normal. Keyed by process ID and start time: by ID alone, a
+    // process that took over the ID of one that ended with efficiency mode on was given that
+    // other program's priority when its own efficiency mode was turned off.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Pid, long Started), uint> PriorityBeforeEco = new();
+
+    /// <summary>Remembers the priority class a process had before efficiency mode.</summary>
+    internal static void RememberPriority(int pid, long? started, uint priority)
+    {
+        // Entries for processes that have since ended never match again; drop them for an ID
+        // that is now someone else's, so the table does not grow for ever.
+        foreach (var key in PriorityBeforeEco.Keys)
+            if (key.Pid == pid && key.Started != (started ?? 0)) PriorityBeforeEco.TryRemove(key, out _);
+        PriorityBeforeEco[(pid, started ?? 0)] = priority;
+    }
+
+    /// <summary>The priority class remembered for this very process (same ID and start time),
+    /// removed from the table; null when none was.</summary>
+    internal static uint? TakeRememberedPriority(int pid, long? started) =>
+        PriorityBeforeEco.TryRemove((pid, started ?? 0), out var saved) && saved != 0 ? saved : null;
 
     /// <summary>Toggle EcoQoS (Task Manager's "Efficiency mode").</summary>
     public static ActionResult SetEfficiencyMode(int pid, bool enabled) =>
         WithHandle(pid, ProcessNative.PROCESS_SET_INFORMATION | ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION, h =>
         {
             uint priorBefore = enabled ? ProcessNative.GetPriorityClass(h) : 0;
+            long? started = CreationTime(h);
 
             var state = new ProcessNative.PROCESS_POWER_THROTTLING_STATE
             {
@@ -161,15 +179,13 @@ public static class ProcessActions
             uint idle = PriorityClass[ProcessPriority.Idle];
             if (enabled)
             {
-                if (priorBefore != 0 && priorBefore != idle) PriorityBeforeEco[pid] = priorBefore;
+                if (priorBefore != 0 && priorBefore != idle) RememberPriority(pid, started, priorBefore);
                 ProcessNative.SetPriorityClass(h, idle);
             }
             else
             {
                 // restore what the user had; fall back to Normal only if we never recorded it
-                uint restore = PriorityBeforeEco.TryRemove(pid, out var saved) && saved != 0
-                    ? saved
-                    : PriorityClass[ProcessPriority.Normal];
+                uint restore = TakeRememberedPriority(pid, started) ?? PriorityClass[ProcessPriority.Normal];
                 ProcessNative.SetPriorityClass(h, restore);
             }
             return ActionResult.Ok;
