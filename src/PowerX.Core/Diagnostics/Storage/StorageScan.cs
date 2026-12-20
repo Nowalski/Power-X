@@ -158,7 +158,7 @@ public static partial class StorageScan
             StorageLiveTotals? live;
             lock (s.Gate) live = tree.SnapshotLive();
             progress.Report(new StorageScanProgress(Interlocked.Read(ref s.Files), Interlocked.Read(ref s.Folders),
-                Interlocked.Read(ref s.Bytes), s.Current, sw.Elapsed, live));
+                Interlocked.Read(ref s.Bytes), s.Current, sw.Elapsed, Live: live));
         } while (!finished);
 
         tree.SkippedLinks = s.Links;

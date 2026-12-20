@@ -941,7 +941,7 @@ internal static class DemoData
         long rootBytes = files.Sum(f => f.Size), rootFiles = files.Count;
         var root = tree.Folder(StorageTree.Root);
         return new StorageScanProgress(live.Sum(l => l.Files) + rootFiles, (long)(root.Folders * fraction),
-            live.Sum(l => l.Bytes) + rootBytes, current, elapsed, new StorageLiveTotals(live, folders.Count, rootBytes, rootFiles));
+            live.Sum(l => l.Bytes) + rootBytes, current, elapsed, Live: new StorageLiveTotals(live, folders.Count, rootBytes, rootFiles));
     }
 
     public static DuplicateResult Duplicates(string root)
