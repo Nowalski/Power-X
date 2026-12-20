@@ -9,6 +9,7 @@
             <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="Palette_Invoked" />
             <KeyboardAccelerator Key="P" Modifiers="Control,Shift" Invoked="Palette_Invoked" />
             <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="Find_Invoked" />
+            <KeyboardAccelerator Key="F5" Invoked="Refresh_Invoked" />
             <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="Jump_Invoked" />
             <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="Jump_Invoked" />
             <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="Jump_Invoked" />

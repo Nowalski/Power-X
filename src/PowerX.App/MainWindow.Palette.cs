@@ -175,6 +175,37 @@ public sealed partial class MainWindow
         return null;
     }
 
+    /// <summary>F5: the page's own Refresh or Rescan button, the way Explorer and browsers
+    /// reload. Pressed through the button (its automation peer), so a page that disables the
+    /// button while it is busy is not asked to load twice, and pages without one ignore the key.</summary>
+    private void Refresh_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (PaletteOverlay.Visibility == Visibility.Visible) return;
+        if (ContentFrame.Content is not FrameworkElement page) return;
+        // Not behind a dialog: the page would reload under a question about what is on it.
+        if (page.XamlRoot is { } root && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
+                .Any(p => p.Child is ContentDialog)) return;
+        if (FindRefreshButton(page) is { } button)
+        {
+            new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(button).Invoke();
+            args.Handled = true;
+        }
+    }
+
+    private static Button? FindRefreshButton(DependencyObject root)
+    {
+        int n = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < n; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is Button { IsEnabled: true, Visibility: Visibility.Visible } b &&
+                (b.Name == "RefreshButton" || b.Name == "RescanButton"))
+                return b;
+            if (FindRefreshButton(child) is { } found) return found;
+        }
+        return null;
+    }
+
     /// <summary>Ctrl+1 to Ctrl+6: the first page of each sidebar group.</summary>
     private void Jump_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
