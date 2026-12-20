@@ -7,9 +7,11 @@ internal static class DoctorCommand
 {
     public static int Run(string[] args)
     {
-        var a = CliArgs.Parse(args, flags: ["--deep"]);
-        if (Cli.Check(a, "powerx doctor [--deep]") is { } bad) return bad;
+        var a = CliArgs.Parse(args, flags: ["--deep", "--json"]);
+        if (Cli.Check(a, "powerx doctor [--deep] [--json]") is { } bad) return bad;
         bool deep = a.Has("--deep");
+        if (a.Has("--json"))
+            return Cli.Json(CliJson.Doctor(HealthCheck.ScanAsync(deep).GetAwaiter().GetResult()));
         AnsiConsole.MarkupLine(deep
             ? "[grey]Scanning (including the component-store analysis, this can take a minute)...[/]"
             : "[grey]Scanning...[/]");

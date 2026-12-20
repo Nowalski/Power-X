@@ -172,4 +172,155 @@ internal static class CliJson
         w.WriteEndArray();
         w.WriteEndObject();
     });
+
+    private static void DateOrNull(Utf8JsonWriter w, string name, DateTimeOffset? value)
+    {
+        if (value is { } v) w.WriteString(name, v); else w.WriteNull(name);
+    }
+
+    /// <summary><c>powerx startup --json</c>: the boot timeline (null without admin rights) and
+    /// each entry with the boot impact Windows measured for it (null when not measured).</summary>
+    public static string Startup(BootTimeline? boot, IEnumerable<(StartupEntry Entry, BootItem? Boot)> rows) => Write(w =>
+    {
+        w.WriteStartObject();
+        if (boot is null) w.WriteNull("boot");
+        else
+        {
+            w.WriteStartObject("boot");
+            w.WriteString("lastBootAt", boot.LastBootWhen);
+            w.WriteNumber("lastBootMs", boot.LastBootMs);
+            w.WriteNumber("mainPathMs", boot.MainPathMs);
+            w.WriteNumber("averageBootMs", boot.AverageBootMs);
+            w.WriteBoolean("degraded", boot.Degraded);
+            w.WriteEndObject();
+        }
+        w.WriteStartArray("entries");
+        foreach (var (e, b) in rows)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", e.Name);
+            w.WriteString("command", e.Command);
+            w.WriteString("source", Camel(e.Source.ToString()));
+            w.WriteString("sourceLabel", e.SourceLabel);
+            w.WriteBoolean("enabled", e.Enabled);
+            w.WriteBoolean("runOnce", e.IsRunOnce);
+            w.WriteBoolean("broken", e.Broken);
+            StringOrNull(w, "executablePath", e.ExecutablePath);
+            StringOrNull(w, "publisher", e.Publisher);
+            StringOrNull(w, "taskPath", e.TaskPath);
+            if (b is { Impact: not StartupImpact.NotMeasured })
+            {
+                w.WriteStartObject("bootImpact");
+                w.WriteString("impact", Camel(b.Impact.ToString()));
+                w.WriteNumber("totalMs", b.TotalMs);
+                w.WriteNumber("degradationMs", b.DegradationMs);
+                w.WriteEndObject();
+            }
+            else w.WriteNull("bootImpact");
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
+
+    /// <summary><c>powerx drivers --json</c>. <c>date</c> is the driver's own date (yyyy-MM-dd) or null.</summary>
+    public static string Drivers(IEnumerable<DriverEntry> drivers) => Write(w =>
+    {
+        w.WriteStartObject();
+        w.WriteStartArray("drivers");
+        foreach (var d in drivers)
+        {
+            w.WriteStartObject();
+            w.WriteString("device", d.Device);
+            w.WriteString("provider", d.Provider);
+            w.WriteString("version", d.Version);
+            if (d.Date is { } date) w.WriteString("date", date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+            else w.WriteNull("date");
+            w.WriteString("deviceClass", d.DeviceClass);
+            w.WriteString("infName", d.InfName);
+            w.WriteBoolean("signed", d.Signed);
+            w.WriteNumber("ageYears", d.AgeYears);
+            w.WriteString("age", Camel(d.Age.ToString()));
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
+
+    /// <summary><c>powerx tasks --json</c>.</summary>
+    public static string Tasks(IEnumerable<ScheduledTaskInfo> tasks) => Write(w =>
+    {
+        w.WriteStartObject();
+        w.WriteStartArray("tasks");
+        foreach (var t in tasks)
+        {
+            w.WriteStartObject();
+            w.WriteString("path", t.Path);
+            w.WriteString("name", t.Name);
+            w.WriteString("folder", t.Folder);
+            w.WriteBoolean("enabled", t.Enabled);
+            w.WriteBoolean("hidden", t.Hidden);
+            w.WriteString("action", t.Action);
+            w.WriteString("author", t.Author);
+            w.WriteString("triggers", t.Triggers);
+            DateOrNull(w, "lastRun", t.LastRun);
+            DateOrNull(w, "nextRun", t.NextRun);
+            w.WriteNumber("lastResult", t.LastResult);
+            w.WriteString("stance", Camel(t.Stance.ToString()));
+            StringOrNull(w, "stanceNote", t.StanceNote);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
+
+    /// <summary><c>powerx events --json</c>: every group in the window, not just the 40 the table shows.</summary>
+    public static string Events(TimeSpan window, bool includeWarnings, IEnumerable<EventGroup> groups) => Write(w =>
+    {
+        w.WriteStartObject();
+        w.WriteNumber("windowHours", (int)Math.Round(window.TotalHours));
+        w.WriteBoolean("includeWarnings", includeWarnings);
+        w.WriteStartArray("groups");
+        foreach (var g in groups)
+        {
+            w.WriteStartObject();
+            w.WriteString("log", g.Log);
+            w.WriteString("provider", g.Provider);
+            w.WriteNumber("eventId", g.EventId);
+            w.WriteString("level", Camel(g.Level.ToString()));
+            w.WriteNumber("count", g.Count);
+            w.WriteString("firstSeen", g.FirstSeen);
+            w.WriteString("lastSeen", g.LastSeen);
+            w.WriteString("sampleMessage", g.SampleMessage);
+            StringOrNull(w, "explanation", g.Explanation);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
+
+    /// <summary><c>powerx doctor --json</c>: the score, the counts and the items, most impactful first.</summary>
+    public static string Doctor(HealthReport report) => Write(w =>
+    {
+        w.WriteStartObject();
+        w.WriteString("scannedAt", report.When);
+        w.WriteBoolean("deep", report.Deep);
+        w.WriteNumber("score", report.Score);
+        w.WriteNumber("high", report.High);
+        w.WriteNumber("medium", report.Medium);
+        w.WriteNumber("low", report.Low);
+        w.WriteStartArray("items");
+        foreach (var i in report.Items)
+        {
+            w.WriteStartObject();
+            w.WriteString("impact", Camel(i.Impact.ToString()));
+            w.WriteString("category", i.Category);
+            w.WriteString("title", i.Title);
+            w.WriteString("detail", i.Detail);
+            StringOrNull(w, "page", i.NavigateTag);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
 }

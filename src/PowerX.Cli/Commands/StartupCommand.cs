@@ -12,11 +12,16 @@ internal static class StartupCommand
 {
     public static int Run(string[] args)
     {
-        var a = CliArgs.Parse(args, flags: ["--broken"]);
-        if (Cli.Check(a, "powerx startup [--broken]") is { } bad) return bad;
+        var a = CliArgs.Parse(args, flags: ["--broken", "--json"]);
+        if (Cli.Check(a, "powerx startup [--broken] [--json]") is { } bad) return bad;
         bool brokenOnly = a.Has("--broken");
         var all = StartupProvider.Enumerate();
         var (boot, bootItems) = BootPerformance.Read();
+
+        if (a.Has("--json"))
+            return Cli.Json(CliJson.Startup(boot, (brokenOnly ? all.Where(e => e.Broken) : all)
+                .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(e => (e, BootPerformance.MatchEntry(bootItems, e)))));
 
         if (boot is not null)
         {

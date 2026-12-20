@@ -9,11 +9,12 @@ internal static class DriversCommand
 {
     public static int Run(string[] args)
     {
-        var a = CliArgs.Parse(args, flags: ["--old"]);
-        if (Cli.Check(a, "powerx drivers [--old]") is { } bad) return bad;
+        var a = CliArgs.Parse(args, flags: ["--old", "--json"]);
+        if (Cli.Check(a, "powerx drivers [--old] [--json]") is { } bad) return bad;
         bool oldOnly = a.Has("--old");
         var all = DriverInventory.Read();
         var shown = oldOnly ? all.Where(d => d.Age is DriverAge.Old or DriverAge.VeryOld).ToList() : all.ToList();
+        if (a.Has("--json")) return Cli.Json(CliJson.Drivers(shown));
 
         var table = new Table().Border(TableBorder.Rounded);
         table.AddColumn("Device");
@@ -44,9 +45,9 @@ internal static class TasksCommand
 {
     public static int Run(string[] args)
     {
-        var a = CliArgs.Parse(args, flags: ["--telemetry", "--reviewed"]);
+        var a = CliArgs.Parse(args, flags: ["--telemetry", "--reviewed", "--json"]);
         a.OneOf("--telemetry", "--reviewed");
-        if (Cli.Check(a, "powerx tasks [--telemetry | --reviewed]") is { } bad) return bad;
+        if (Cli.Check(a, "powerx tasks [--telemetry | --reviewed] [--json]") is { } bad) return bad;
         var all = TaskInventory.Enumerate();
         string? only = a.Has("--telemetry") ? "telemetry"
             : a.Has("--reviewed") ? "reviewed" : null;
@@ -57,6 +58,8 @@ internal static class TasksCommand
             "reviewed" => all.Where(t => t.Stance != TaskStance.Unreviewed).ToList(),
             _ => all.ToList(),
         };
+        if (a.Has("--json"))
+            return Cli.Json(CliJson.Tasks(shown.OrderBy(t => t.Path, StringComparer.OrdinalIgnoreCase)));
 
         foreach (var g in shown.GroupBy(t => t.Stance).OrderBy(g => g.Key))
         {
@@ -116,15 +119,16 @@ internal static class EventsCommand
 {
     public static int Run(string[] args)
     {
-        var a = CliArgs.Parse(args, flags: ["--24h", "--7d", "--30d", "--warnings"]);
+        var a = CliArgs.Parse(args, flags: ["--24h", "--7d", "--30d", "--warnings", "--json"]);
         // "--24h --30d" used to silently mean 30 days.
         a.OneOf("--24h", "--7d", "--30d");
-        if (Cli.Check(a, "powerx events [--24h | --7d | --30d] [--warnings]") is { } bad) return bad;
+        if (Cli.Check(a, "powerx events [--24h | --7d | --30d] [--warnings] [--json]") is { } bad) return bad;
         var window = a.Has("--30d") ? TimeSpan.FromDays(30)
             : a.Has("--24h") ? TimeSpan.FromHours(24) : TimeSpan.FromDays(7);
         bool warnings = a.Has("--warnings");
 
         var groups = EventLogBrowser.Read(window, warnings);
+        if (a.Has("--json")) return Cli.Json(CliJson.Events(window, warnings, groups));
         if (groups.Count == 0)
         {
             AnsiConsole.MarkupLine("[green]Nothing logged in this window.[/]");

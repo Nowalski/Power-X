@@ -104,7 +104,7 @@ The CLI and the GUI call the **same** `PowerX.Core`. Tweak logic is never duplic
 
 `powerx profile apply` prints the live plan and asks before changing Windows. Use `--dry-run` to print the plan without writing anything.
 
-For scripts: `process list`, `ports`, `reboot` and `sleep` take `--json` (plain JSON on stdout). Exit codes are 0 for success, 1 when the command failed or what you asked for was not found, 2 for a usage error (unknown command or option, missing or invalid value) and 130 when stopped with Ctrl+C. `powerx help` lists every command and option.
+For scripts: `process list`, `ports`, `reboot`, `sleep`, `startup`, `autoruns`, `drivers`, `tasks`, `events` and `doctor` take `--json` (plain, indented JSON on stdout; camelCase keys, enum values as camelCase strings such as `"veryOld"`, times in ISO 8601, a missing value as `null`, never omitted). The top-level keys are stable: `startup` → `boot`, `entries`; `autoruns` → `findings`, `checked`, `errors`; `drivers` → `drivers`; `tasks` → `tasks`; `events` → `windowHours`, `includeWarnings`, `groups` (every group, not only the 40 the table shows); `doctor` → `scannedAt`, `deep`, `score`, `high`, `medium`, `low`, `items`. The filters (`--broken`, `--old`, `--telemetry`, `--24h`, …) apply to the JSON too. Exit codes are 0 for success, 1 when the command failed or what you asked for was not found, 2 for a usage error (unknown command or option, missing or invalid value) and 130 when stopped with Ctrl+C. `powerx help` lists every command and option.
 For unattended scripts, pass `--yes` after reviewing the plan; redirected commands without `--yes` stop before applying.
 
 ## Build
