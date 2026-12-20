@@ -336,6 +336,20 @@ public sealed class CleanupCatalogTests : IDisposable
     public void Group_keys_parse(string key, CleanupGroup g) => CleanupInsights.ParseGroup(key).Should().Be(g);
 
     [Fact]
+    public void Selection_by_id_and_recommended_refuses_report_only_and_reports_unknown_ids()
+    {
+        _m.Dir(_m.Local, @"npm-cache\_cacache");
+        _m.Dir(_m.Local, @"pnpm\store");
+        var all = CleanupScanner.BuildTargets(_m.Env());
+        var (picked, unknown, reportOnly) = CleanupInsights.Select(all, "recommended, NPM-CACHE ,pnpm-store,nope,user-temp");
+        picked.Select(t => t.Id).Should().Contain(["user-temp", "windows-temp", "wu-cache", "npm-cache"]).And.OnlyHaveUniqueItems();
+        picked.Should().OnlyContain(t => !t.ReportOnly);
+        unknown.Should().Equal("nope");
+        reportOnly.Should().Equal("pnpm-store");
+        CleanupInsights.Select(all, "recommended").Picked.Should().OnlyContain(t => t.RecommendedDefault && t.Group != CleanupGroup.Developer);
+    }
+
+    [Fact]
     public void Unknown_group_key_is_null() => CleanupInsights.ParseGroup("bogus").Should().BeNull();
 
     [Fact]

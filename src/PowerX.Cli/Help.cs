@@ -31,7 +31,8 @@ internal static class Help
         Row("powerx profile list", "Built-in profiles (Recommended, Privacy, Potato mode, …)");
         Row("powerx profile show <id>", "What a profile changes and current state");
         Row("powerx profile apply <id>", "Apply a profile  [--dry-run] [--yes] [--restore-point]");
-        Row("powerx clean", "Scan and size the disk-cleanup categories");
+        Row("powerx clean", "Size the cleanup locations by group  [--group G] [--list] [--json]");
+        Row("powerx clean --run <ids>", "Clean locations, or 'recommended'  [--dry-run] [--yes] [--json]");
         Row("powerx repair list", "List the repair / diagnostic jobs");
         Row("powerx repair run <#>", "Run one repair job, streaming its output  [--yes to skip the prompt]");
         Row("powerx memtest", "User-space RAM test  [--gb N] [--passes N]");

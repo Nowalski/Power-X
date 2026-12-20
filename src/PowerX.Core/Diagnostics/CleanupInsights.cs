@@ -141,6 +141,31 @@ public static class CleanupInsights
     public static IReadOnlyList<string> RecommendedIds(IEnumerable<CleanupTarget> targets) =>
         targets.Where(t => t.RecommendedDefault && !t.ReportOnly && t.SizeBytes > 0).Select(t => t.Id).ToList();
 
+    /// <summary>What a selection such as "recommended" or "user-temp,npm-cache" picks from
+    /// <paramref name="targets"/>: the targets, the ids that matched nothing, and the ids that
+    /// are report-only (never cleaned). "recommended" picks the Recommended set regardless of size.</summary>
+    public static (IReadOnlyList<CleanupTarget> Picked, IReadOnlyList<string> Unknown, IReadOnlyList<string> ReportOnly) Select(
+        IReadOnlyList<CleanupTarget> targets, string spec)
+    {
+        var picked = new List<CleanupTarget>();
+        var unknown = new List<string>();
+        var reportOnly = new List<string>();
+        foreach (var raw in spec.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (raw.Equals("recommended", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var t in targets.Where(t => t.RecommendedDefault && !t.ReportOnly))
+                    if (!picked.Contains(t)) picked.Add(t);
+                continue;
+            }
+            var hit = targets.FirstOrDefault(t => t.Id.Equals(raw, StringComparison.OrdinalIgnoreCase));
+            if (hit is null) unknown.Add(raw);
+            else if (hit.ReportOnly) reportOnly.Add(hit.Id);
+            else if (!picked.Contains(hit)) picked.Add(hit);
+        }
+        return (picked, unknown, reportOnly);
+    }
+
     /// <summary>Total bytes per group, and how many of them could be selected.</summary>
     public static long GroupTotal(IEnumerable<CleanupTarget> targets, CleanupGroup g, bool includeReportOnly = false) =>
         targets.Where(t => t.Group == g && (includeReportOnly || !t.ReportOnly)).Sum(t => t.SizeBytes);
