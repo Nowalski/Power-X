@@ -82,12 +82,15 @@
                             </StackPanel>
 
                             <Button Grid.Column="1" VerticalAlignment="Center" IsEnabled="{x:Bind RowEnabled, Mode=OneWay}"
-                                    Content="{x:Bind StartStopLabel, Mode=OneWay}" Tag="{x:Bind Name}" Click="StartStop_Click" />
+                                    Content="{x:Bind StartStopLabel, Mode=OneWay}" Tag="{x:Bind Name}" Click="StartStop_Click"
+                                    AutomationProperties.Name="{x:Bind StartStopName, Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind StartStopName, Mode=OneWay}" />
                             <Button Grid.Column="2" VerticalAlignment="Center" Content="…" Padding="10,6" Tag="{x:Bind Name}"
-                                    AutomationProperties.Name="More actions" ToolTipService.ToolTip="More actions">
+                                    AutomationProperties.Name="{x:Bind MoreActionsName}" ToolTipService.ToolTip="{x:Bind MoreActionsName}">
                                 <Button.Flyout>
                                     <MenuFlyout>
-                                        <MenuFlyoutItem Text="Restart" Tag="{x:Bind Name}" Click="Restart_Click" />
+                                        <MenuFlyoutItem Text="Restart" Tag="{x:Bind Name}" Click="Restart_Click"
+                                                        AutomationProperties.Name="{x:Bind RestartName}" />
                                         <MenuFlyoutSeparator />
                                         <MenuFlyoutItem Text="Start type: Automatic" Tag="{x:Bind Name}" Click="ModeAuto_Click" />
                                         <MenuFlyoutItem Text="Start type: Automatic (delayed)" Tag="{x:Bind Name}" Click="ModeDelayed_Click" />

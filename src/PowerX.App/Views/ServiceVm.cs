@@ -30,6 +30,12 @@ public sealed class ServiceVm : INotifyPropertyChanged
     public Visibility CriticalVisibility => Entry.IsCritical ? Visibility.Visible : Visibility.Collapsed;
     public string StartStopLabel => IsRunning ? "Stop" : "Start";
 
+    /// <summary>Screen-reader names and tooltips for the row's buttons, naming the service: a
+    /// list of 300 buttons all called "Stop" says nothing about which one has the focus.</summary>
+    public string StartStopName => $"{StartStopLabel} {DisplayName}";
+    public string RestartName => $"Restart {DisplayName}";
+    public string MoreActionsName => $"More actions for {DisplayName}";
+
     public bool Busy { get; private set; }
 
     public void Refresh(ServiceEntry fresh)
@@ -49,7 +55,7 @@ public sealed class ServiceVm : INotifyPropertyChanged
 
     private void RaiseAll()
     {
-        foreach (var p in new[] { nameof(StatusText), nameof(StartModeText), nameof(NameAndStartMode), nameof(IsRunning), nameof(StartStopLabel), nameof(Description) })
+        foreach (var p in new[] { nameof(StatusText), nameof(StartModeText), nameof(NameAndStartMode), nameof(IsRunning), nameof(StartStopLabel), nameof(StartStopName), nameof(Description) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p));
     }
 }
