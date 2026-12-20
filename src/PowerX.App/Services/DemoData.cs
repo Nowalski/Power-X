@@ -562,6 +562,7 @@ internal static class DemoData
             T("pnpm-store", "pnpm store", "pnpm's shared package store, hard-linked into your projects. Run \"pnpm store prune\" to remove only unused packages.", 3_400_000_000, 120_330, report: true,
                 action: new CleanupAction("Copy command", CleanupActionKind.CopyCommand, "pnpm store prune")),
             T("crash-dumps", "Crash dumps & error reports", "Windows Error Reporting's reports and local minidumps. Crash insights reads these.", 188_000_000, 37),
+            T("kernel-dumps", "Kernel & live dumps", "MEMORY.DMP and LiveKernelReports. Full and kernel crash dumps, often hundreds of MB each. Crash insights reads these.", 0, 0, admin: true),
             T("setup-logs", "Windows setup & servicing logs", "CBS / DISM / Panther logs left over from updates and feature installs.", 362_000_000, 58, admin: true),
             T("windows-old", "Previous Windows installation (Windows.old)", "The Windows you upgraded from, kept so you can go back for about ten days. Disk Cleanup removes it safely.", 21_700_000_000, 141_902, admin: true, report: true,
                 action: new CleanupAction("Open Disk Cleanup", CleanupActionKind.Tool, sys + "cleanmgr.exe", "/d C:")),
@@ -575,6 +576,59 @@ internal static class DemoData
                 action: new CleanupAction("Analyze", CleanupActionKind.ComponentStore, "")),
             T("old-downloads", "Old downloads", "Files in Downloads not changed for 90 days or more. PowerX never deletes these; Preview lists the biggest.", 7_940_000_000, 263, report: true,
                 action: new CleanupAction("Open folder", CleanupActionKind.Folder, "")),
+        ];
+    }
+
+    /// <summary>A 1 TB system drive with 118 GB free, plus whatever the pretend cleanups freed.</summary>
+    public static DriveSpace SystemDrive(long freedSoFar) => new(@"C:\", 1_000_202_039_296, 126_701_535_232 + freedSoFar);
+
+    /// <summary>Four past cleanups for the history card: one with files in use and a protected
+    /// file, one stopped part-way, and two plain ones.</summary>
+    public static IReadOnlyList<CleanupRun> CleanupHistory()
+    {
+        var now = DateTimeOffset.Now;
+        CleanupRunItem I(string id, string name, long est, long freed, int deleted, int inUse = 0, int denied = 0, int recent = 0) => new()
+        {
+            Id = id, Name = name, EstimatedBytes = est, FreedBytes = freed, Deleted = deleted,
+            Failed = inUse + denied, InUse = inUse, KeptRecent = recent,
+            Problems = inUse + denied == 0 ? null :
+            [
+                .. Enumerable.Range(1, Math.Min(inUse, 2)).Select(i => new CleanupProblem($@"C:\Demo\{id}\in-use-{i}.tmp", CleanupProblemKind.InUse)),
+                .. Enumerable.Range(1, Math.Min(denied, 1)).Select(i => new CleanupProblem($@"C:\Demo\{id}\protected-{i}.log", CleanupProblemKind.Denied)),
+            ],
+        };
+        return
+        [
+            new CleanupRun
+            {
+                When = now.AddDays(-6).AddHours(-3), FreeBefore = 112_400_000_000, FreeAfter = 120_150_000_000,
+                Items =
+                [
+                    I("user-temp", "Temporary files (your account)", 3_210_000_000, 2_980_000_000, 15_720, inUse: 14, recent: 180),
+                    I("wu-cache", "Windows Update download cache", 2_640_000_000, 2_640_000_000, 88),
+                    I("chrome-cache", "Google Chrome cache", 1_120_000_000, 1_050_000_000, 8_204, inUse: 31),
+                    I("gpu-installers", "Graphics driver installer leftovers", 1_090_000_000, 1_090_000_000, 640, denied: 1),
+                ],
+            },
+            new CleanupRun
+            {
+                When = now.AddDays(-21), Cancelled = true, FreeBefore = 98_300_000_000, FreeAfter = 101_900_000_000,
+                Items = [I("npm-cache", "npm cache", 3_900_000_000, 3_600_000_000, 70_112)],
+            },
+            new CleanupRun
+            {
+                When = now.AddDays(-47),
+                Items =
+                [
+                    I("user-temp", "Temporary files (your account)", 1_840_000_000, 1_790_000_000, 9_015, recent: 64),
+                    I("delivery-opt", "Delivery Optimization cache", 910_000_000, 910_000_000, 37),
+                ],
+            },
+            new CleanupRun
+            {
+                When = now.AddDays(-90),
+                Items = [I("recycle-bin", "Recycle Bin", 4_400_000_000, 4_400_000_000, 233)],
+            },
         ];
     }
 
