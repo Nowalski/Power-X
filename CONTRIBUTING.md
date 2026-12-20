@@ -48,3 +48,12 @@ A pull request that adds a `TweakDefinition` must have all of:
 - Short imperative subject with an area prefix (`core:`, `cli:`, `tweak:`, `docs:`).
 - Update [`docs/DECISIONS.md`](docs/DECISIONS.md) for anything architectural.
 - CI must be green: build, analyzers and tests.
+
+## Releasing
+Releases are built on GitHub Actions from `main`, never on a personal PC.
+1. Commit `release: prepare PowerX x.y.z`: `VersionPrefix` in `Directory.Build.props`, the README status line, `docs/PRODUCT_SPEC.md`, `site/index.html`, and the user-facing notes in `docs/releases/x.y.z.md`.
+2. Wait for CI to pass on that commit.
+3. Run **Actions > Build and publish release** on `main` (owner only). It tests, builds the MSI and portable zip on a clean runner, attests their provenance, publishes release `vx.y.z` with `SHA256SUMS.txt`, and commits `version.json: x.y.z` so the in-app updater offers it. Tick *draft* to test a private draft first.
+4. The site redeploys from `site/` through `pages.yml`.
+
+Verify a download with `gh attestation verify <file> --repo Nowalski/Power-X`.

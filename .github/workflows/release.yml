@@ -1,0 +1,219 @@
+name: Build and publish release
+run-name: 'Build and publish PowerX from ${{ github.sha }}'
+# Manual only, from main, by the repository owner. Builds PowerX on a clean GitHub runner from the
+# dispatched main commit (never from anyone's PC), signs a build-provenance attestation for every
+# asset, publishes the GitHub release and points version.json (the in-app updater) at it.
+# The site redeploys by itself through pages.yml when the release-prep commit touched site/.
+#
+# To release x.y.z:
+#   1. Commit "release: prepare PowerX x.y.z": VersionPrefix in Directory.Build.props, README status
+#      line, docs/PRODUCT_SPEC.md, site/index.html, and the user-facing notes in docs/releases/x.y.z.md.
+#   2. Wait for CI to pass, then Actions > Build and publish release > Run workflow (branch: main).
+#      Tick "draft" to get a private draft to test first; run again without it to publish.
+on:
+  workflow_dispatch:
+    inputs:
+      summary:
+        description: One line for the in-app updater (version.json notes). Empty = first sentence of the notes.
+        required: false
+        type: string
+      draft:
+        description: Only make a private draft release (version.json is left alone)
+        type: boolean
+        default: false
+permissions: {}
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+
+jobs:
+  prepare:
+    name: Check version, notes and CI
+    if: github.repository_id == '1356072777' && github.actor_id == '21989757' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write   # draft releases are only visible with write access
+      actions: read     # read the CI result for this commit
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        name: Refuse a released version, missing notes or a red CI
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          version="$(sed -nE 's#.*<VersionPrefix>([^<]+)</VersionPrefix>.*#\1#p' Directory.Build.props | head -n 1)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad VersionPrefix '$version'"; exit 1; }
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then
+            echo "::error::v$version is already released. Raise VersionPrefix in Directory.Build.props."; exit 1; fi
+          test -f "docs/releases/$version.md" || { echo "::error::Write docs/releases/$version.md first."; exit 1; }
+          grep -q "Status: $version," README.md || { echo "::error::README status line does not say $version."; exit 1; }
+          grep -q "\"softwareVersion\": \"$version\"" site/index.html || { echo "::error::site/index.html does not say $version."; exit 1; }
+          ci="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=20" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+          if [[ "$ci" == "0" ]]; then
+            echo "::error::CI has not passed on $GITHUB_SHA yet. Wait for it (or run CI on main), then try again."; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building PowerX $version from \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Windows MSI and portable zip
+    needs: prepare
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write       # sign the provenance attestation
+      attestations: write
+    outputs:
+      msi_sha256: ${{ steps.pkg.outputs.msi_sha256 }}
+      msi_bytes: ${{ steps.pkg.outputs.msi_bytes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Install WiX 5.0.2
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Join-Path $env:USERPROFILE '.dotnet\tools')
+      - name: Add the WiX UI extension
+        shell: pwsh
+        run: |
+          wix extension add --global WixToolset.UI.wixext/5.0.2
+          exit $LASTEXITCODE
+      - name: Test
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) { throw 'Checkout is not the dispatched commit.' }
+          dotnet test PowerX.sln --configuration Release
+          exit $LASTEXITCODE
+      - name: Build the MSI
+        shell: pwsh
+        run: ./installer/build.ps1 -Version '${{ needs.prepare.outputs.version }}'
+      - id: pkg
+        name: Portable zip and checksums
+        shell: pwsh
+        env:
+          PX_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = $env:PX_VERSION
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $msi = "dist/PowerX-Setup-$v-win-x64.msi"
+          Move-Item "publish/PowerX-Setup-$v-win-x64.msi" $msi
+          Compress-Archive -Path publish/app/* -DestinationPath "dist/PowerX-$v-portable-win-x64.zip" -CompressionLevel Optimal
+          $lines = Get-ChildItem dist -File | Sort-Object Name | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name }
+          [IO.File]::WriteAllText((Join-Path $PWD 'dist/SHA256SUMS.txt'), (($lines -join "`n") + "`n"))
+          Get-Content dist/SHA256SUMS.txt
+          "msi_sha256=$((Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "msi_bytes=$((Get-Item $msi).Length)" >> $env:GITHUB_OUTPUT
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/PowerX-Setup-*.msi
+            dist/PowerX-*-portable-win-x64.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish release and update version.json
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # create the release and push version.json to main
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - name: Create the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          MSI_SHA256: ${{ needs.build.outputs.msi_sha256 }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+          cd dist
+          msi="PowerX-Setup-$VERSION-win-x64.msi"
+          zip="PowerX-$VERSION-portable-win-x64.zip"
+          test "$(sha256sum "$msi" | cut -d' ' -f1)" = "$MSI_SHA256"
+          sha256sum -c SHA256SUMS.txt
+          { cat "../docs/releases/$VERSION.md"; echo; echo "Built on GitHub Actions from \`$GITHUB_SHA\`. Check downloads against SHA256SUMS.txt, or verify with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."; } > ../notes.md
+          # Keep one draft per version: replace an older one.
+          old="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq ".[] | select(.draft and .tag_name == \"v$VERSION\") | .id")"
+          for id in $old; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          flags=()
+          [[ "$DRAFT" == "true" ]] && flags+=(--draft)
+          gh release create "v$VERSION" "$msi" "$zip" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "PowerX $VERSION" --notes-file ../notes.md "${flags[@]}"
+          echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"
+      - name: Point version.json at the new installer
+        if: ${{ !inputs.draft }}
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          MSI_SHA256: ${{ needs.build.outputs.msi_sha256 }}
+          MSI_BYTES: ${{ needs.build.outputs.msi_bytes }}
+          SUMMARY: ${{ inputs.summary }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime, json, os, re
+          v = os.environ["VERSION"]
+          summary = os.environ.get("SUMMARY", "").strip()
+          if not summary:
+              for line in open(f"docs/releases/{v}.md", encoding="utf-8"):
+                  line = line.strip()
+                  if line and not re.match(r"^(#|-|\*|\|)", line):
+                      summary = re.sub(r"[*`]", "", line); break
+          j = json.load(open("version.json", encoding="utf-8"))
+          j.update({
+              "version": v,
+              "published": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"),
+              "notes": summary or f"PowerX {v}",
+              "url": "https://github.com/Nowalski/Power-X/releases",
+              "installerUrl": f"https://github.com/Nowalski/Power-X/releases/download/v{v}/PowerX-Setup-{v}-win-x64.msi",
+              "installerSha256": os.environ["MSI_SHA256"],
+              "installerBytes": int(os.environ["MSI_BYTES"]),
+          })
+          with open("version.json", "w", encoding="utf-8", newline="\n") as f:
+              json.dump(j, f, indent=2, ensure_ascii=False); f.write("\n")
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
+          git add version.json
+          git commit -m "version.json: $VERSION"
+          git push origin HEAD:main
+          echo "version.json now offers $VERSION to the in-app updater." >> "$GITHUB_STEP_SUMMARY"
