@@ -140,6 +140,13 @@ public sealed partial class ServicesPage : Page
         await Run(vm, () => CoreServices.SetStartMode(vm.Name, mode), "change start type");
     }
 
+    /// <summary>The short service name (wuauserv, not "Windows Update"), the one sc.exe,
+    /// PowerShell and support articles ask for.</summary>
+    private void CopyName_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is string name) Services.Clip.SetText(name);
+    }
+
     private void OpenMsc_Click(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo("services.msc") { UseShellExecute = true }); }

@@ -75,7 +75,7 @@
                                     <TextBlock Text="critical" FontSize="11" Foreground="{ThemeResource SystemFillColorCautionBrush}"
                                                VerticalAlignment="Center" Visibility="{x:Bind CriticalVisibility}" />
                                 </ctl:ShrinkRow>
-                                <TextBlock Text="{x:Bind Description, Mode=OneWay}" FontSize="12" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                <TextBlock Text="{x:Bind Description, Mode=OneWay}" FontSize="12" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                            Text="{x:Bind NameAndStartMode, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
@@ -94,6 +94,7 @@
                                         <MenuFlyoutItem Text="Start type: Manual" Tag="{x:Bind Name}" Click="ModeManual_Click" />
                                         <MenuFlyoutItem Text="Start type: Disabled" Tag="{x:Bind Name}" Click="ModeDisabled_Click" />
                                         <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem Text="Copy service name" Tag="{x:Bind Name}" Click="CopyName_Click" />
                                         <MenuFlyoutItem Text="Open in services.msc" Click="OpenMsc_Click" />
                                     </MenuFlyout>
                                 </Button.Flyout>
