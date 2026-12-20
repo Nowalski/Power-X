@@ -194,6 +194,9 @@ public sealed class CleanupCatalogTests : IDisposable
         _m.Dir(_m.Profile, @".cargo\bin");
         string go = _m.Dir(_m.Local, "go-build");
         File.WriteAllText(Path.Combine(go, "trim.txt"), "1");
+        _m.Dir(go, "0a");
+        _m.Dir(go, "ff");
+        _m.Dir(go, "notes");
         _m.Dir(_m.Local, @"pnpm\store\v10");
 
         var env = _m.Env();
@@ -205,7 +208,7 @@ public sealed class CleanupCatalogTests : IDisposable
         nuget.FilePattern.Should().Be("*.dat");
         Find("gradle-cache", env)!.Paths.Should().Equal(FakeMachine.P(_m.Profile, @".gradle\caches"));
         Find("cargo-cache", env)!.Paths.Should().Equal(FakeMachine.P(_m.Profile, @".cargo\registry\cache"));
-        Find("go-cache", env)!.Paths.Should().Equal(go);
+        Find("go-cache", env)!.Paths.Should().Equal(Path.Combine(go, "0a"), Path.Combine(go, "ff"));
         var pnpm = Find("pnpm-store", env)!;
         pnpm.ReportOnly.Should().BeTrue();
         pnpm.Action!.Target.Should().Be("pnpm store prune");
@@ -222,6 +225,7 @@ public sealed class CleanupCatalogTests : IDisposable
         _m.Dir(npm, "_cacache");
         string gocache = _m.Dir(_m.Profile, @"caches\go");
         File.WriteAllText(Path.Combine(gocache, "trim.txt"), "1");
+        _m.Dir(gocache, "3c");
         string gradle = _m.Dir(_m.Profile, @"gradlehome");
         _m.Dir(gradle, "caches");
         _m.Vars["npm_config_cache"] = npm;
@@ -229,7 +233,7 @@ public sealed class CleanupCatalogTests : IDisposable
         _m.Vars["GRADLE_USER_HOME"] = gradle;
         var env = _m.Env();
         Find("npm-cache", env)!.Paths.Should().Equal(Path.Combine(npm, "_cacache"));
-        Find("go-cache", env)!.Paths.Should().Equal(gocache);
+        Find("go-cache", env)!.Paths.Should().Equal(Path.Combine(gocache, "3c"));
         Find("gradle-cache", env)!.Paths.Should().Equal(Path.Combine(gradle, "caches"));
     }
 
@@ -257,6 +261,44 @@ public sealed class CleanupCatalogTests : IDisposable
         CleanupScanner.AcceptEnvRoot("relative\\path", env).Should().BeNull();
         CleanupScanner.AcceptEnvRoot("", env).Should().BeNull();
         CleanupScanner.AcceptEnvRoot(Path.Combine(_m.Profile, "..", "..", "x"), env).Should().BeNull("dots are resolved first");
+    }
+
+    [Fact]
+    public void Environment_roots_in_device_or_UNC_form_are_refused()
+    {
+        var env = _m.Env();
+        // Each names a folder under Windows without the text "C:\Windows" at its start.
+        CleanupScanner.AcceptEnvRoot(@"\\?\C:\Windows\System32\spool\drivers\color", env).Should().BeNull();
+        CleanupScanner.AcceptEnvRoot(@"\\.\C:\Windows\Temp", env).Should().BeNull();
+        CleanupScanner.AcceptEnvRoot(@"\\localhost\C$\Windows\Temp", env).Should().BeNull();
+        CleanupScanner.AcceptEnvRoot(@"\\?\GLOBALROOT\Device\HarddiskVolume3\Windows", env).Should().BeNull();
+        CleanupScanner.AcceptEnvRoot("//server/share/cache", env).Should().BeNull();
+    }
+
+    [Fact]
+    public void Environment_roots_are_refused_in_program_and_system_folders_on_any_drive()
+    {
+        var env = _m.Env() with { SystemDrive = "Q:" + Path.DirectorySeparatorChar };   // _m's drive is "another" drive
+        string root = Path.GetPathRoot(_m.Base)!;
+        CleanupScanner.AcceptEnvRoot(Path.Combine(_m.Base, "cache"), env).Should().NotBeNull("an ordinary folder on another drive");
+        foreach (var top in new[] { "Program Files", "WindowsApps", "ProgramData", "Users", "System Volume Information" })
+            CleanupScanner.AcceptEnvRoot(Path.Combine(root, top, "x"), env).Should().BeNull(top);
+        CleanupScanner.AcceptEnvRoot(Path.Combine(_m.Profile, "x"), env).Should().NotBeNull("the own profile is fine");
+    }
+
+    [Fact]
+    public void Go_cache_cleans_only_its_entry_folders_even_when_GOCACHE_names_a_folder_with_other_things()
+    {
+        string docs = _m.Dir(_m.Profile, "Documents");
+        File.WriteAllText(Path.Combine(docs, "trim.txt"), "1");
+        File.WriteAllText(Path.Combine(docs, "thesis.docx"), "x");
+        _m.Dir(docs, "Projects");
+        _m.Vars["GOCACHE"] = docs;
+        Find("go-cache").Should().BeNull("no 00..ff entry folders, so nothing is a Go cache here");
+        _m.Dir(docs, "7f");
+        Find("go-cache")!.Paths.Should().Equal(Path.Combine(docs, "7f"));
+        CleanupScanner.IsGoCacheEntryFolder("0g").Should().BeFalse();
+        CleanupScanner.IsGoCacheEntryFolder("abc").Should().BeFalse();
     }
 
     [Fact]
@@ -358,7 +400,7 @@ public sealed class CleanupCatalogTests : IDisposable
         CleanupScanner.WebViewCachePaths("W", ["WV2Profile_tfw", "WV2Profile_", "Default", "Crashpad", "Profile 2", "WV2Profile_..x"])
             .Select(p => Path.GetFileName(Path.GetDirectoryName(p))).Distinct()
             .Should().Equal("Default", "Profile 2", "WV2Profile_tfw");
-        CleanupScanner.AmdInstallerFolders("A", ["Chipset_Software", "Games", "..", "Radeon-Software-Adrenalin"])
+        CleanupScanner.AmdInstallerFolders("A", ["Chipset_Software", "Games", "..", "Radeon-Software-Adrenalin", "Radeon photos", "Packages"])
             .Select(Path.GetFileName).Should().Equal("Chipset_Software", "Radeon-Software-Adrenalin");
         CleanupScanner.IsYarnVersionFolder("v6").Should().BeTrue();
         CleanupScanner.IsYarnVersionFolder("v").Should().BeFalse();

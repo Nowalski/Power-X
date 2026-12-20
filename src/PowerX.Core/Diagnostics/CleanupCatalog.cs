@@ -80,8 +80,14 @@ internal sealed record CleanupEnvironment
         {
             try
             {
+                // HKCU is the user's to rewrite: only an ordinary drive path (no \\?\ or UNC
+                // spelling of another folder), not a drive root and nothing inside Windows.
+                if (c.StartsWith(@"\\", StringComparison.Ordinal)) continue;
                 string full = SafeFolder.Normalize(c);
-                if (!Path.IsPathFullyQualified(full) || string.Equals(Path.GetPathRoot(full), full, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!Path.IsPathFullyQualified(full) || !CleanupScanner.IsDriveLetterPath(full)
+                    || string.Equals(Path.GetPathRoot(full), full, StringComparison.OrdinalIgnoreCase)) continue;
+                string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                if (win.Length > 0 && (CleanupScanner.IsInsideFolder(full, win) || string.Equals(full, win, StringComparison.OrdinalIgnoreCase))) continue;
                 if (File.Exists(Path.Combine(full, "steam.exe"))) return full;
             }
             catch (Exception) { }
@@ -497,9 +503,11 @@ public static partial class CleanupScanner
             .SelectMany(n => new[] { "Cache", "Code Cache", "GPUCache" }.Select(c => Path.Combine(webViewDir, n, c)))
             .ToArray();
 
-    /// <summary>Names AMD's installers give the folders they unpack into under C:\AMD.</summary>
+    /// <summary>Names AMD's installers give the folders they unpack into under C:\AMD. Any user may
+    /// create folders at the root of C:, so these stay specific: a bare "Radeon" or "Packages"
+    /// would also take a folder of the user's own that happens to start that way.</summary>
     private static readonly string[] AmdInstallerPrefixes =
-        ["AMD-Software-Installer", "AMD_Software", "AMD-Software", "Chipset_Software", "Chipset_Driver", "Radeon", "Non-WHQL", "WU-CCC2", "Packages"];
+        ["AMD-Software-Installer", "AMD_Software", "AMD-Software", "Chipset_Software", "Chipset_Driver", "Radeon-Software", "Non-WHQL", "WU-CCC2"];
 
     internal static string[] AmdInstallerFolders(string amdDir, IEnumerable<string> subfolders) =>
         subfolders
@@ -525,11 +533,23 @@ public static partial class CleanupScanner
         try
         {
             string v = Environment.ExpandEnvironmentVariables(value.Trim().Trim('"'));
+            // Only an ordinary drive path (or, in the tests, a rooted Unix path). A device or
+            // UNC form names the same folders under a different root text: \\?\C:\Windows\...,
+            // \\localhost\C$\Windows\... or \\?\GLOBALROOT\Device\HarddiskVolume3\... would pass
+            // every text check below (not "the system drive", not "inside C:\Windows") and still
+            // point the elevated cleanup into Windows.
+            if (v.StartsWith(@"\\", StringComparison.Ordinal) || v.StartsWith("//", StringComparison.Ordinal)) return null;
             if (!Path.IsPathFullyQualified(v)) return null;
             string full = SafeFolder.Normalize(v);
+            if (OperatingSystem.IsWindows() && !IsDriveLetterPath(full)) return null;
             string? root = Path.GetPathRoot(full);
             if (root is null || full.Length <= Path.TrimEndingDirectorySeparator(root).Length + 1) return null;
             if (SamePathText(full, env.Windows) || IsInsideFolder(full, env.Windows)) return null;
+            // Programs, other profiles and the system's own folders on any drive (a second drive
+            // may hold a Program Files, a moved WindowsApps or another user's profile).
+            string top = full[root.Length..].Split(['\\', '/'], 2)[0];
+            if (ProtectedTopFolders.Contains(top, StringComparer.OrdinalIgnoreCase)
+                && !(env.Profile is not null && IsInsideFolder(full, env.Profile))) return null;
             foreach (var own in new[] { env.Profile, env.Local, env.Roaming, env.LocalLow, env.ProgramData })
                 if (own is not null && SamePathText(full, own)) return null;
             if (string.Equals(root, env.SystemDrive, StringComparison.OrdinalIgnoreCase))
@@ -540,6 +560,16 @@ public static partial class CleanupScanner
         }
         catch (Exception) { return null; }
     }
+
+    /// <summary>Folders at the root of any drive that an environment variable may not point into
+    /// (unless it is inside the user's own profile).</summary>
+    private static readonly string[] ProtectedTopFolders =
+        ["Windows", "Program Files", "Program Files (x86)", "ProgramData", "WindowsApps", "WpSystem", "Users",
+         "System Volume Information", "$Recycle.Bin", "Recovery", "Boot", "Documents and Settings"];
+
+    /// <summary>"X:\..." exactly: a drive letter, a colon and a backslash.</summary>
+    internal static bool IsDriveLetterPath(string path) =>
+        path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\';
 
     /// <summary>True when <paramref name="path"/> lies strictly inside <paramref name="folder"/>
     /// (both full paths), with this system's separator.</summary>
@@ -638,12 +668,18 @@ public static partial class CleanupScanner
                 Description = "Crate downloads and their unpacked sources. Tools installed with cargo install stay." + again,
             };
 
-        // Go build cache: recognised by the trim.txt Go keeps in it.
+        // Go build cache: recognised by the trim.txt Go keeps in it, and only its 256 "00".."ff"
+        // entry folders are cleaned. GOCACHE can name any folder (one trim.txt away from being
+        // taken as a cache), so the folder as a whole is never emptied.
         string? go = EnvOr(env, local is null ? null : Join(local, "go-build"), "GOCACHE");
-        if (go is not null && File.Exists(Path.Combine(go, "trim.txt")))
+        string[] goPaths = go is not null && File.Exists(Path.Combine(go, "trim.txt"))
+            ? SubfolderNames(go).Where(IsGoCacheEntryFolder).OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .Select(n => Path.Combine(go, n)).ToArray()
+            : [];
+        if (goPaths.Length > 0)
             yield return new CleanupTarget
             {
-                Id = "go-cache", Name = "Go build cache", Paths = [go],
+                Id = "go-cache", Name = "Go build cache", Paths = goPaths,
                 Description = "Compiled packages the go command keeps between builds. The next build is slower. (The module cache is left alone; use go clean -modcache for that.)",
             };
 
@@ -659,6 +695,10 @@ public static partial class CleanupScanner
                 Description = "pnpm's shared package store. Its files are hard-linked into your projects, so the size counts space they share. PowerX does not delete it: run \"pnpm store prune\" to remove only packages no project uses.",
             };
     }
+
+    /// <summary>"00" to "ff": the folders the Go build cache keeps its entries in.</summary>
+    internal static bool IsGoCacheEntryFolder(string name) =>
+        name.Length == 2 && char.IsAsciiHexDigit(name[0]) && char.IsAsciiHexDigit(name[1]);
 
     internal static bool IsYarnVersionFolder(string name) =>
         name.Length >= 2 && (name[0] is 'v' or 'V') && name[1..].All(char.IsAsciiDigit);
