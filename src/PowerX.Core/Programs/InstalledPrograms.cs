@@ -111,7 +111,6 @@ public static class InstalledPrograms
         string quiet = key.GetValue("QuietUninstallString") as string ?? "";
         if (uninstall.Length == 0 && quiet.Length == 0) return;
 
-        long sizeKb = key.GetValue("EstimatedSize") is int s ? s : 0;
 
         into.Add(new InstalledProgram
         {
@@ -119,13 +118,26 @@ public static class InstalledPrograms
             Version = (key.GetValue("DisplayVersion") as string ?? "").Trim(),
             Publisher = (key.GetValue("Publisher") as string ?? "").Trim(),
             InstalledOn = ParseInstallDate(key.GetValue("InstallDate") as string),
-            EstimatedSizeBytes = sizeKb * 1024L,
+            EstimatedSizeBytes = SizeBytes(key.GetValue("EstimatedSize")),
             UninstallCommand = uninstall.Length > 0 ? uninstall : quiet,
             QuietUninstallCommand = quiet.Length > 0 ? quiet : null,
             IsMsi = uninstall.Contains("msiexec", StringComparison.OrdinalIgnoreCase),
             Scope = scope,
         });
     }
+
+    /// <summary>
+    /// EstimatedSize (KB) in bytes. Some installers write a junk DWORD such as 0xFFFFFFFF, which
+    /// reads back as a negative int; that went into the Programs page's total as a negative size,
+    /// and the total, cast to unsigned for display, came out as billions of terabytes. A size that
+    /// is negative or of another type counts as unknown (0).
+    /// </summary>
+    internal static long SizeBytes(object? estimatedSizeKb) => estimatedSizeKb switch
+    {
+        int kb when kb > 0 => kb * 1024L,
+        long kb when kb > 0 && kb < long.MaxValue / 1024 => kb * 1024L,
+        _ => 0,
+    };
 
     private static DateTimeOffset? ParseInstallDate(string? s) =>
         DateTimeOffset.TryParseExact(s, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)

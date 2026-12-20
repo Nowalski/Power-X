@@ -122,4 +122,15 @@ public class CoreSweep6Tests
     [InlineData(null, @"C:\Windows", false)]
     public void Only_a_file_really_inside_the_Windows_folder_counts_as_in_it(string? path, string folder, bool expected)
         => ProcessKnowledge.IsUnder(path, folder).Should().Be(expected);
+
+    [Fact]
+    public void A_junk_estimated_size_counts_as_unknown_instead_of_negative()
+    {
+        InstalledPrograms.SizeBytes(unchecked((int)0xFFFFFFFF)).Should().Be(0);
+        InstalledPrograms.SizeBytes(int.MinValue).Should().Be(0);
+        InstalledPrograms.SizeBytes(2048).Should().Be(2048L * 1024);
+        InstalledPrograms.SizeBytes(5_000_000L).Should().Be(5_000_000L * 1024);
+        InstalledPrograms.SizeBytes("123").Should().Be(0);
+        InstalledPrograms.SizeBytes(null).Should().Be(0);
+    }
 }
