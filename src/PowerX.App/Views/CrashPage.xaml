@@ -16,11 +16,10 @@
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <TextBlock Text="Show" VerticalAlignment="Center" Style="{StaticResource MutedStyle}" />
                 <ComboBox x:Name="RangeBox" AutomationProperties.Name="Time range" SelectionChanged="Range_Changed" MinWidth="140">
-                    <ComboBoxItem Content="last 7 days" />
-                    <ComboBoxItem Content="last 30 days" IsSelected="True" />
-                    <ComboBoxItem Content="last 90 days" />
+                    <ComboBoxItem Content="Last 7 days" />
+                    <ComboBoxItem Content="Last 30 days" IsSelected="True" />
+                    <ComboBoxItem Content="Last 90 days" />
                 </ComboBox>
                 <CheckBox x:Name="DumpsBox" Content="Inspect crash dumps (needs admin)" Checked="Dumps_Changed" Unchecked="Dumps_Changed" />
                 <Button x:Name="RescanButton" Content="Rescan" Click="Rescan_Click" />
