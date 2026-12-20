@@ -50,7 +50,8 @@ public static class ScheduledTasks
 
     /// <summary>
     /// Toggle several tasks over a single Task Scheduler connection. Returns the first failure,
-    /// or Ok if every task (that exists) was set.
+    /// or Ok if every task (that exists) was set. It used to return Ok whatever happened, so a
+    /// task the caller was not allowed to change looked switched.
     /// </summary>
     public static ActionResult SetEnabledMany(IEnumerable<string> taskPaths, bool enabled)
     {
@@ -61,24 +62,44 @@ public static class ScheduledTasks
             if (type is null) return ActionResult.Fail("Task Scheduler is not available.");
             svc = Activator.CreateInstance(type);
             svc!.Connect();
+            dynamic connected = svc;
 
-            foreach (var path in taskPaths)
+            return SetEach(taskPaths, path =>
             {
+                dynamic? folder = null, task = null;
                 try
                 {
                     int slash = path.LastIndexOf('\\');
-                    dynamic folder = svc.GetFolder(slash <= 0 ? "\\" : path[..slash]);
-                    dynamic task = folder.GetTask(path[(slash + 1)..]);
+                    folder = connected.GetFolder(slash <= 0 ? "\\" : path[..slash]);
+                    task = folder.GetTask(path[(slash + 1)..]);
                     task.Enabled = enabled;
-                    Release(task); Release(folder);
                 }
-                catch (Exception) { /* task gone / not permitted — skip, keep going */ }
-            }
-            return ActionResult.Ok;
+                finally { Release(task); Release(folder); }
+            });
         }
         catch (UnauthorizedAccessException) { return ActionResult.Fail("Administrator rights required."); }
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
         finally { Release(svc); }
+    }
+
+    /// <summary>Runs <paramref name="setOne"/> for every path, carrying on past failures. A task
+    /// that does not exist is skipped; the first other failure is what is returned.</summary>
+    internal static ActionResult SetEach(IEnumerable<string> taskPaths, Action<string> setOne)
+    {
+        ActionResult? first = null;
+        foreach (var path in taskPaths)
+        {
+            try { setOne(path); }
+            catch (Exception ex) when (StartupDelay.IsNotFound(ex)) { /* task gone: nothing to set */ }
+            catch (Exception ex)
+            {
+                first ??= ActionResult.Fail(ex is UnauthorizedAccessException
+                    || ex is System.Reflection.TargetInvocationException { InnerException: UnauthorizedAccessException }
+                    ? $"Administrator rights required for {path}."
+                    : $"{path}: {ex.Message}");
+            }
+        }
+        return first ?? ActionResult.Ok;
     }
 
     private static T WithTask<T>(string taskPath, Func<dynamic, T> body, Func<T> onError)
