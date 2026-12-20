@@ -38,6 +38,10 @@ public sealed class SegmentBar : Grid
 
     private void Render()
     {
+        // Grow in only when the bar first gets something to show. A list that fills in row by
+        // row (Cleanup's scan) or a resize redraws it many times, and replaying the animation
+        // each time made the bar flicker. Never with Windows' animation effects off.
+        bool animate = _row.Children.Count == 0 && PowerX.App.Design.AnimationsEnabled;
         _row.Children.Clear();
         double total = 0;
         foreach (var s in _segments) total += Math.Max(0, s.Value);
@@ -48,7 +52,7 @@ public sealed class SegmentBar : Grid
         for (int i = 0; i < visible.Count; i++)
         {
             var s = visible[i];
-            var scale = new ScaleTransform { ScaleX = 0, CenterX = 0 };
+            var scale = new ScaleTransform { ScaleX = animate ? 0 : 1, CenterX = 0 };
             var rect = new Rectangle
             {
                 Width = Math.Max(2, w * s.Value / total - (i < visible.Count - 1 ? 1.5 : 0)),
@@ -60,6 +64,7 @@ public sealed class SegmentBar : Grid
             };
             ToolTipService.SetToolTip(rect, $"{s.Label}   {Fmt.Bytes((ulong)s.Value)}");
             _row.Children.Add(rect);
+            if (!animate) continue;
 
             var anim = new DoubleAnimation
             {
