@@ -347,13 +347,15 @@ public sealed partial class ProcessesPage : Page
 
         string filter = _filter;
         bool digits = filter.Length > 0 && filter.All(char.IsAsciiDigit);
-        var shown = new List<ProcessInfo>(snap.Processes.Count);
-        var paths = new Dictionary<int, string?>(snap.Processes.Count);
-        var aliveKeys = new HashSet<string>(StringComparer.Ordinal);
+        // Reused from refresh to refresh (Render runs on the UI thread and never re-enters).
+        var shown = _shown; shown.Clear();
+        var paths = _paths; paths.Clear();
+        var aliveKeys = _aliveKeys; aliveKeys.Clear();
+        if (_pidKeys.Count > snap.Processes.Count + 256) _pidKeys.Clear();
         foreach (var p in snap.Processes)
         {
             if (p.Pid <= 0) continue;
-            aliveKeys.Add($"p:{p.Pid}");
+            aliveKeys.Add(PidKey(p.Pid));
             string? path = visuals.PathOf(p);
             paths[p.Pid] = path;
             // Digits also match a PID by its start, so "12" finds 1204 as you type it. The name
@@ -474,10 +476,23 @@ public sealed partial class ProcessesPage : Page
         }
     }
 
-    private static Line ProcessLine(ProcessInfo p, string? path, string display, string? parentKey) => new()
+    private readonly List<ProcessInfo> _shown = [];
+    private readonly Dictionary<int, string?> _paths = [];
+    private readonly HashSet<string> _aliveKeys = new(StringComparer.Ordinal);
+
+    // "p:PID" for each PID, made once per process instead of twice per process per refresh.
+    private readonly Dictionary<int, string> _pidKeys = [];
+
+    private string PidKey(int pid)
+    {
+        if (!_pidKeys.TryGetValue(pid, out var key)) _pidKeys[pid] = key = $"p:{pid}";
+        return key;
+    }
+
+    private Line ProcessLine(ProcessInfo p, string? path, string display, string? parentKey) => new()
     {
         Kind = parentKey is null ? ProcessRowKind.Process : ProcessRowKind.Child,
-        Key = $"p:{p.Pid}",
+        Key = PidKey(p.Pid),
         Display = display,
         Name = p.Name,
         Pid = p.Pid,
@@ -516,7 +531,8 @@ public sealed partial class ProcessesPage : Page
             },
         };
         if (!hold || _ranks.Count == 0) return by;
-        var ranks = new Dictionary<string, int>(_ranks);
+        // No copy needed: Render sorts with this comparison before it rebuilds _ranks.
+        var ranks = _ranks;
         return (a, b) =>
         {
             int ra = ranks.TryGetValue(a.Key, out var x) ? x : int.MaxValue;
