@@ -114,11 +114,33 @@
                     </Grid>
                     <Border Style="{StaticResource RowDividerStyle}" />
 
-                    <ToggleSwitch x:Name="ThrottleSwitch" Header="Slow down sampling when the window is hidden"
-                                  Toggled="Throttle_Toggled" />
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Slow down sampling when the window is hidden" />
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                       Text="While PowerX is minimised or hidden it samples less often to save CPU. History stays complete." />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="ThrottleSwitch" Grid.Column="1" AutomationProperties.Name="Slow down sampling when the window is hidden" VerticalAlignment="Center"
+                                      MinWidth="0" OnContent="On" OffContent="Off" Toggled="Throttle_Toggled" />
+                    </Grid>
                     <Border Style="{StaticResource RowDividerStyle}" />
-                    <ToggleSwitch x:Name="ConfirmSwitch" Header="Confirm before ending or changing processes"
-                                  Toggled="Confirm_Toggled" />
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Confirm before ending processes" />
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                       Text="Ask before End task and End process tree. Ending a critical Windows process always asks." />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="ConfirmSwitch" Grid.Column="1" AutomationProperties.Name="Confirm before ending processes" VerticalAlignment="Center"
+                                      MinWidth="0" OnContent="On" OffContent="Off" Toggled="Confirm_Toggled" />
+                    </Grid>
                 </StackPanel>
             </Border>
 
@@ -126,8 +148,19 @@
                 <StackPanel Spacing="12">
                     <TextBlock Text="Updates" Style="{StaticResource SectionHeaderStyle}" />
                     <Border Style="{StaticResource CardDividerStyle}" />
-                    <ToggleSwitch x:Name="AutoUpdateSwitch" Header="Check for updates automatically"
-                                  Toggled="AutoUpdate_Toggled" />
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Check for updates automatically" />
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                       Text="A bar at the top of the window says when a new version is out." />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="AutoUpdateSwitch" Grid.Column="1" AutomationProperties.Name="Check for updates automatically" VerticalAlignment="Center"
+                                      MinWidth="0" OnContent="On" OffContent="Off" Toggled="AutoUpdate_Toggled" />
+                    </Grid>
                     <!-- A Grid so a failed check's reason can wrap instead of running off the card. -->
                     <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions>

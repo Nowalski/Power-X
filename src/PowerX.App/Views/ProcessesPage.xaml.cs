@@ -1040,7 +1040,7 @@ public sealed partial class ProcessesPage : Page
         if (row.Members is { Count: > 1 } members)
         {
             // A critical process takes Windows down with it, so that warning is shown whatever the
-            // "Confirm before ending or changing processes" setting says.
+            // "Confirm before ending processes" setting says.
             bool critical = members.Any(m => ProcessActions.IsCritical(m.Pid));
             bool go = critical
                 ? await ConfirmCritical($"{row.Display} includes a critical Windows process",
