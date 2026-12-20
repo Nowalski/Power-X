@@ -107,6 +107,23 @@ internal sealed class CliArgs
         return r;
     }
 
+    /// <summary>A help switch: <c>-h</c>, <c>--help</c>, <c>-?</c> or <c>/?</c>.</summary>
+    public static bool IsHelp(string a) => a is "-h" or "--help" or "-?" or "/?";
+
+    /// <summary>
+    /// True when a command's arguments ask for help. Only options count, so anything after
+    /// <c>--</c> is an argument even when it reads "-h" (a file of that name, say).
+    /// </summary>
+    public static bool WantsHelp(IEnumerable<string> args)
+    {
+        foreach (var a in args)
+        {
+            if (a == "--") return false;
+            if (IsHelp(a)) return true;
+        }
+        return false;
+    }
+
     /// <summary>True for <c>--x</c> or <c>-x</c>; a lone dash or a negative number is a value.</summary>
     private static bool LooksLikeOption(string a) =>
         a.Length > 1 && a[0] == '-' && !(char.IsDigit(a[1]) || a[1] == '.');

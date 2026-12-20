@@ -18,15 +18,15 @@ if (Console.IsOutputRedirected)
     });
 }
 
-if (args.Length == 0 || IsHelp(args[0]) || args[0].Equals("help", StringComparison.OrdinalIgnoreCase))
+if (args.Length == 0 || CliArgs.IsHelp(args[0]) || args[0].Equals("help", StringComparison.OrdinalIgnoreCase))
 {
     Help.Print();
     return ExitCodes.Ok;
 }
 
 // "powerx <command> --help" prints help rather than running the command (or failing on an
-// option the command does not know).
-if (args.Skip(1).Any(IsHelp))
+// option the command does not know). Not after "--", which ends the options.
+if (CliArgs.WantsHelp(args.Skip(1)))
 {
     Help.Print();
     return ExitCodes.Ok;
@@ -76,8 +76,6 @@ catch (Exception ex)
     Cli.Err.MarkupLineInterpolated($"[red]error:[/] {ex.Message}");
     return ExitCodes.Failed;
 }
-
-static bool IsHelp(string a) => a is "-h" or "--help" or "-?" or "/?";
 
 static int Version(string[] rest)
 {

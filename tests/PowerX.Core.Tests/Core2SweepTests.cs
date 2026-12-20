@@ -123,3 +123,16 @@ public class Core2ChangeLogTornLineTests : IDisposable
         PowerX.Core.Transactions.ChangeLog.EndsMidLine(LogPath).Should().BeTrue();
     }
 }
+
+public class Core2CliHelpTests
+{
+    [Theory]
+    [InlineData(new[] { "--help" }, true)]
+    [InlineData(new[] { "list", "-h" }, true)]
+    [InlineData(new[] { "/?" }, true)]
+    [InlineData(new[] { "--", "-h" }, false)]
+    [InlineData(new[] { "--", "--help" }, false)]
+    [InlineData(new[] { "file.txt" }, false)]
+    public void Help_switches_count_only_before_the_end_of_options(string[] args, bool expected)
+        => PowerX.Cli.CliArgs.WantsHelp(args).Should().Be(expected);
+}
