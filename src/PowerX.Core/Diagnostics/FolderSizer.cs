@@ -16,6 +16,11 @@ public sealed record FolderEntry(string Path, string Name, bool IsDirectory, lon
 ///
 /// Results are reported one child at a time as each finishes, so a scan of a whole drive shows
 /// the folders it has already measured instead of a frozen screen.
+/// <para>
+/// The Storage explorer and <c>powerx storage</c> now use <see cref="Storage.StorageScan"/>, which
+/// scans the whole tree once and answers drill-down from memory; this stays for <see cref="Roots"/>
+/// and for callers that want one level streamed.
+/// </para>
 /// </summary>
 public static class FolderSizer
 {

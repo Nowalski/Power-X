@@ -1,5 +1,6 @@
 using PowerX.Core.Diagnostics;
 using PowerX.Core.Diagnostics.Crash;
+using PowerX.Core.Diagnostics.Storage;
 using PowerX.Core.Processes;
 using PowerX.Core.Startup;
 using PowerX.Core.Telemetry;
@@ -738,19 +739,69 @@ internal static class DemoData
 
     // ---- storage explorer -----------------------------------------
 
-    public static IReadOnlyList<FolderEntry> FolderEntries(string path)
+    /// <summary>A believable drive for the Storage explorer: a few levels of folders with files of
+    /// every type, some old, plus online-only space. Sizes are fixed; nothing is read.</summary>
+    public static StorageTree Storage(string root)
     {
-        string P(string name) => System.IO.Path.Combine(path, name);
-        return
+        var now = DateTime.UtcNow;
+        DateTime Ago(int days) => now.AddDays(-days);
+        const long MB = 1024 * 1024, GB = 1024 * MB;
+        var b = new StorageTree.Builder(root);
+        var top = b.SetContent(StorageTree.Root,
+            [("Users", Ago(1)), ("Windows", Ago(3)), ("Program Files", Ago(9)), ("Program Files (x86)", Ago(40)),
+             ("ProgramData", Ago(2)), ("$Recycle.Bin", Ago(6)), ("Games", Ago(12))],
+            [("hiberfil.sys", 13 * GB + 600 * MB, Ago(0)), ("pagefile.sys", 9 * GB + 800 * MB, Ago(0)), ("swapfile.sys", 256 * MB, Ago(0))]);
+
+        var users = b.SetContent(top[0], [("user", Ago(1)), ("Public", Ago(200))], []);
+        var profile = b.SetContent(users[0],
+            [("Downloads", Ago(1)), ("Videos", Ago(20)), ("Pictures", Ago(5)), ("Documents", Ago(2)), ("AppData", Ago(0)),
+             ("source", Ago(3)), ("Music", Ago(400))],
+            [("NTUSER.DAT", 18 * MB, Ago(0))]);
+        var downloads = b.SetContent(profile[0], [("Old installers", Ago(500))],
+            [("Win11_24H2_English_x64.iso", 5 * GB + 700 * MB, Ago(420)), ("VSCodeUserSetup-x64.exe", 98 * MB, Ago(60)),
+             ("vacation-photos.zip", 3 * GB + 200 * MB, Ago(300)), ("driver-pack.zip", 1 * GB + 100 * MB, Ago(700)),
+             ("vacation-photos (1).zip", 3 * GB + 200 * MB, Ago(299)), ("report-final.pdf", 4 * MB, Ago(15))]);
+        b.SetContent(downloads[0], [], [("VSCodeUserSetup-x64.exe", 98 * MB, Ago(500)), ("GameLauncherSetup.exe", 260 * MB, Ago(640))]);
+        var videos = b.SetContent(profile[1], [("Captures", Ago(30))],
+            [("family-2023.mp4", 7 * GB + 300 * MB, Ago(380)), ("screen-recording.mkv", 2 * GB + 400 * MB, Ago(25)),
+             ("wedding.mov", 11 * GB + 900 * MB, Ago(900))]);
+        b.SetContent(videos[0], [], [("shared-video.mp4", 900 * MB, Ago(30)), ("clip-0412.mp4", 1 * GB + 600 * MB, Ago(31))]);
+        var pictures = b.SetContent(profile[2], [("Camera Roll", Ago(5))], [("panorama.tif", 640 * MB, Ago(500)), ("wallpaper.png", 22 * MB, Ago(100))]);
+        b.SetContent(pictures[0], [], [("IMG_2041.heic", 4 * MB, Ago(5)), ("VID_2040.mp4", 760 * MB, Ago(6))]);
+        b.SetContent(profile[3], [], [("thesis.docx", 48 * MB, Ago(800)), ("budget.xlsx", 3 * MB, Ago(10)), ("scans.pdf", 410 * MB, Ago(600))]);
+        var appData = b.SetContent(profile[4], [("Local", Ago(0)), ("Roaming", Ago(1))], []);
+        var local = b.SetContent(appData[0], [("Temp", Ago(0)), ("Packages", Ago(4)), ("Google", Ago(0))], [("IconCache.db", 40 * MB, Ago(1))]);
+        b.SetContent(local[0], [], [("setup-log.etl", 300 * MB, Ago(90)), ("cache.tmp", 1 * GB + 300 * MB, Ago(45))]);
+        b.SetContent(local[1], [], [("store-cache.bin", 2 * GB + 100 * MB, Ago(10))]);
+        b.SetContent(local[2], [], [("Chrome cache.dat", 1 * GB + 800 * MB, Ago(0))]);
+        b.SetContent(appData[1], [], [("Code backup.zip", 780 * MB, Ago(250))]);
+        b.SetContent(profile[5], [], [("build.pdb", 900 * MB, Ago(3)), ("node_modules.tar", 2 * GB + 600 * MB, Ago(200)), ("app.obj", 120 * MB, Ago(3))]);
+        b.SetContent(profile[6], [], [("album.flac", 1 * GB + 200 * MB, Ago(1200)), ("podcast.mp3", 180 * MB, Ago(700))]);
+        b.SetContent(users[1], [], [("shared-video.mp4", 900 * MB, Ago(600))]);
+
+        var windows = b.SetContent(top[1], [("WinSxS", Ago(3)), ("System32", Ago(3)), ("Installer", Ago(30)), ("SoftwareDistribution", Ago(2))],
+            [("explorer.exe", 5 * MB, Ago(30))]);
+        b.SetContent(windows[0], [], [("components.dll", 8 * GB + 900 * MB, Ago(3)), ("manifests.cat", 1 * GB + 100 * MB, Ago(3))]);
+        b.SetContent(windows[1], [], [("drivers.sys", 3 * GB + 200 * MB, Ago(3)), ("system.dll", 2 * GB + 700 * MB, Ago(3))]);
+        b.SetContent(windows[2], [], [("office-update.msp", 2 * GB + 900 * MB, Ago(400))]);
+        b.SetContent(windows[3], [], [("windows-update.cab", 1 * GB + 800 * MB, Ago(2))]);
+        b.SetContent(top[2], [], [("big-app.dll", 2 * GB + 100 * MB, Ago(9)), ("editor.exe", 900 * MB, Ago(9)), ("assets.pak", 9 * GB + 200 * MB, Ago(9))]);
+        b.SetContent(top[3], [], [("legacy.dll", 4 * GB + 400 * MB, Ago(40))]);
+        b.SetContent(top[4], [], [("Package Cache.cab", 6 * GB + 100 * MB, Ago(2))]);
+        b.SetContent(top[5], [], [("$R0X1.iso", 2 * GB, Ago(6))]);
+        b.SetContent(top[6], [], [("game-data.pak", 48 * GB, Ago(12)), ("shader-cache.bin", 3 * GB + 300 * MB, Ago(12))]);
+        return b.Build();
+    }
+
+    public static DuplicateResult Duplicates(string root)
+    {
+        string P(params string[] parts) => System.IO.Path.Combine([root, .. parts]);
+        const long MB = 1024 * 1024;
+        return new DuplicateResult(
         [
-            new(P("Windows"), "Windows", true, 32_400_000_000, 210_000),
-            new(P("Program Files"), "Program Files", true, 24_800_000_000, 95_000),
-            new(P("Users"), "Users", true, 61_300_000_000, 480_000),
-            new(P("Program Files (x86)"), "Program Files (x86)", true, 9_100_000_000, 61_000),
-            new(P("ProgramData"), "ProgramData", true, 6_700_000_000, 42_000),
-            new(P("hiberfil.sys"), "hiberfil.sys", false, 13_600_000_000, 1),
-            new(P("pagefile.sys"), "pagefile.sys", false, 9_800_000_000, 1),
-            new(P("$Recycle.Bin"), "$Recycle.Bin", true, 2_100_000_000, 3_400),
-        ];
+            new DuplicateGroup(3200 * MB, [P("Users", "user", "Downloads", "vacation-photos (1).zip"), P("Users", "user", "Downloads", "vacation-photos.zip")]),
+            new DuplicateGroup(900 * MB, [P("Users", "Public", "shared-video.mp4"), P("Users", "user", "Videos", "Captures", "shared-video.mp4")]),
+            new DuplicateGroup(98 * MB, [P("Users", "user", "Downloads", "Old installers", "VSCodeUserSetup-x64.exe"), P("Users", "user", "Downloads", "VSCodeUserSetup-x64.exe")]),
+        ], true, 0, 0);
     }
 }
