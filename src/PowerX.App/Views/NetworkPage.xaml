@@ -146,9 +146,9 @@
                             <ColumnDefinition Width="1.2*" MinWidth="90" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="Process" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="1" Text="Down" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="2" Text="Up" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="3" Text="Total this session" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="1" Text="Down" HorizontalAlignment="Right" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="2" Text="Up" HorizontalAlignment="Right" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="3" Text="Total this session" HorizontalAlignment="Right" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
                     <ItemsControl x:Name="ProcNetList">
                         <ItemsControl.ItemTemplate>
@@ -161,9 +161,9 @@
                                         <ColumnDefinition Width="1.2*" MinWidth="90" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{x:Bind Name}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind Down}" Style="{StaticResource MonoStyle}" />
-                                    <TextBlock Grid.Column="2" Text="{x:Bind Up}" Style="{StaticResource MonoStyle}" />
-                                    <TextBlock Grid.Column="3" Text="{x:Bind Total}" Style="{StaticResource MonoStyle}"
+                                    <TextBlock Grid.Column="1" Text="{x:Bind Down}" Style="{StaticResource MonoStyle}" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind Up}" Style="{StaticResource MonoStyle}" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="3" Text="{x:Bind Total}" Style="{StaticResource MonoStyle}" HorizontalAlignment="Right"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </Grid>
                             </DataTemplate>
