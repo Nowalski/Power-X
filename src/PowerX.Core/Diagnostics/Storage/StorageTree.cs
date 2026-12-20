@@ -109,6 +109,9 @@ public sealed class StorageTree
     /// it cannot be opened or removed.</summary>
     public int MetadataFolder { get; internal set; } = -1;
 
+    /// <summary>The name the fast scan gives its NTFS metadata pseudo-folder.</summary>
+    public const string MetadataFolderName = MftIndex.MetadataFolderName;
+
     /// <summary>Approximate managed memory the tree holds, for the record.</summary>
     public long ApproximateBytes =>
         (long)Dirs.Capacity * Marshal.SizeOf<DirRec>() + (long)FileRecs.Capacity * Marshal.SizeOf<FileRec>() + Names.CapacityBytes;

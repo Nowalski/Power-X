@@ -395,6 +395,14 @@ public sealed partial class StoragePage : Page
         ProgressRate.Text = p is { Files: > 0 } && secs > 0.5 ? $"{FilesPerSecond(p.Files, secs)} files/s" : "-";
         ProgressFolder.Text = p?.CurrentFolder is { Length: > 0 } now ? now : StorageSession.ScanningPath;
         ToolTipService.SetToolTip(ProgressFolder, ProgressFolder.Text);
+        // A fast (MFT) scan knows how far it is; a folder walk does not.
+        if (p?.Fraction is { } f)
+        {
+            Progress.IsIndeterminate = false;
+            Progress.Maximum = 1;
+            Progress.Value = f;
+        }
+        else Progress.IsIndeterminate = true;
     }
 
     private static string FilesPerSecond(long files, double seconds)
@@ -428,7 +436,7 @@ public sealed partial class StoragePage : Page
             ScanBadge.Visibility = Visibility.Collapsed;
             return;
         }
-        bool mft = tree.ScanMethod == StorageScanMethod.Mft;
+        bool mft = tree.Method == StorageScanMethod.Mft;
         double secs = Math.Max(0.001, tree.Elapsed.TotalSeconds);
         ScanBadgeIcon.Glyph = mft ? "\uE945" : "\uE8B7";
         ScanBadgeText.Text = $"{(mft ? "Fast scan (MFT)" : "Standard scan")} \u00B7 {Took(tree.Elapsed)} \u00B7 {FilesPerSecond(tree.FileCount, secs)} files/s";
@@ -1136,7 +1144,13 @@ public sealed partial class StoragePage : Page
     {
         var menu = new MenuFlyout();
         var open = new MenuFlyoutItem { Text = isDir ? "Open in Explorer" : "Show in folder", Icon = new FontIcon { Glyph = "\uE838" } };
-        open.Click += (_, _) => OpenInExplorer(path, isDir);
+        // The fast scan's <NTFS metadata> pseudo-folder is not a real folder: nothing to open.
+        if (path.Contains(StorageTree.MetadataFolderName, StringComparison.Ordinal))
+        {
+            open.IsEnabled = false;
+            ToolTipService.SetToolTip(open, "NTFS system files ($MFT, the change journal, folder indexes) are not a folder you can open.");
+        }
+        else open.Click += (_, _) => OpenInExplorer(path, isDir);
         menu.Items.Add(open);
         var copy = new MenuFlyoutItem { Text = "Copy path", Icon = new FontIcon { Glyph = "\uE8C8" } };
         copy.Click += (_, _) => Services.Clip.SetText(path);
