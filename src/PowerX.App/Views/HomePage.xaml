@@ -52,7 +52,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="2">
-                    <TextBlock Text="Overview" Style="{StaticResource PageTitleStyle}" />
+                    <TextBlock Text="Home" Style="{StaticResource PageTitleStyle}" />
                     <TextBlock x:Name="SubHeadline" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
                     <TextBlock x:Name="Glance" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
                 </StackPanel>
