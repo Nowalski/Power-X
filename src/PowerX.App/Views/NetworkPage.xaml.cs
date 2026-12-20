@@ -186,6 +186,25 @@ public sealed partial class NetworkPage : Page
         _ = RefreshConnectionsAsync();
     }
 
+    private ProcessSnapshot? _namesFrom;
+    private IReadOnlyDictionary<int, string> _names = new Dictionary<int, string>();
+
+    /// <summary>PID to process name for the latest process snapshot, built once per snapshot with
+    /// one plain pass (the first process seen for a PID wins, as before) instead of a GroupBy every
+    /// call. A new snapshot gets a new dictionary, so one already handed to a background
+    /// connection scan is never changed under it.</summary>
+    private IReadOnlyDictionary<int, string> PidNames()
+    {
+        var snap = TelemetryHub.Instance.LastProcesses;
+        if (ReferenceEquals(snap, _namesFrom)) return _names;
+        var map = new Dictionary<int, string>(snap?.Processes.Count ?? 0);
+        if (snap is not null)
+            foreach (var p in snap.Processes) map.TryAdd(p.Pid, p.Name);
+        _namesFrom = snap;
+        _names = map;
+        return map;
+    }
+
     private void RefreshProcNet()
     {
         if (Services.DemoData.Active)
@@ -199,8 +218,7 @@ public sealed partial class NetworkPage : Page
         var now = DateTimeOffset.UtcNow;
         double secs = Math.Max(0.5, (now - _lastNetAt).TotalSeconds);
         var totals = etw.Totals();
-        var names = TelemetryHub.Instance.LastProcesses?.Processes
-            .GroupBy(p => p.Pid).ToDictionary(g => g.Key, g => g.First().Name) ?? new();
+        var names = PidNames();
 
         var rows = new List<(string name, double down, double up, long total)>();
         var next = new Dictionary<int, (long, long)>();
@@ -239,9 +257,7 @@ public sealed partial class NetworkPage : Page
             }
             else
             {
-                var names = TelemetryHub.Instance.LastProcesses?.Processes
-                    .GroupBy(p => p.Pid).ToDictionary(g => g.Key, g => g.First().Name)
-                    ?? new Dictionary<int, string>();
+                var names = PidNames();
                 conns = await Task.Run(() => ConnectionProvider.Enumerate(names));
             }
             if (!_onPage) return;
