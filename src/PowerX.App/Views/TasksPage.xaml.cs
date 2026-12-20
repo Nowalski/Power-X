@@ -90,7 +90,7 @@ public sealed partial class TasksPage : Page
             foreach (var t in items) List.Children.Add(BuildRow(t));
         }
         if (List.Children.Count == 0)
-            List.Children.Add(new TextBlock { Text = "No tasks match.", Style = (Style)AppResources.Get("MutedStyle") });
+            List.Children.Add(new TextBlock { Text = Fmt.NoMatch("tasks", _filter, _all.Count, "No scheduled tasks were found. Press Refresh to read them again.", _reviewedOnly ? "turn off Reviewed only" : null), TextWrapping = TextWrapping.Wrap, Style = (Style)AppResources.Get("MutedStyle") });
     }
 
     private Border BuildRow(ScheduledTaskInfo t)

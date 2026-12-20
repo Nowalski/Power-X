@@ -89,9 +89,7 @@ public sealed partial class DriversPage : Page
         }).ToList();
         List.ItemsSource = rows;
 
-        EmptyText.Text = _all.Count == 0
-            ? "No drivers were found."
-            : "No drivers match this search. Clear the search box or turn off Old only.";
+        EmptyText.Text = Fmt.NoMatch("drivers", _filter, _all.Count, null, _oldOnly ? "turn off Old only" : null);
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

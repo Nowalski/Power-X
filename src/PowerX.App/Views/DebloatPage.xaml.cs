@@ -133,7 +133,7 @@ public sealed partial class DebloatPage : Page
         }
 
         if (Sections.Children.Count == 0)
-            Sections.Children.Add(new TextBlock { Text = "No apps match.", Style = (Style)AppResources.Get("MutedStyle"), Margin = new Thickness(2, 8, 0, 0) });
+            Sections.Children.Add(new TextBlock { Text = Fmt.NoMatch("apps", _filter, _apps.Count, "No installed apps were found.", _category != "All categories" ? "choose All categories" : null), TextWrapping = TextWrapping.Wrap, Style = (Style)AppResources.Get("MutedStyle"), Margin = new Thickness(2, 8, 0, 0) });
     }
 
     private Border BuildRow(AppVm vm)

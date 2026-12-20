@@ -99,7 +99,7 @@ public sealed partial class EventLogPage : Page
         if (Services.ListCapNote.Build(Math.Min(MaxRows, list.Count), list.Count) is { } note)
             List.Children.Add(note);
         if (List.Children.Count == 0)
-            List.Children.Add(new TextBlock { Text = "No entries match.", Style = (Style)AppResources.Get("MutedStyle") });
+            List.Children.Add(new TextBlock { Text = Fmt.NoMatch("entries", _filter, _all.Count, "Nothing logged in this time range. Choose a longer one to look further back."), TextWrapping = TextWrapping.Wrap, Style = (Style)AppResources.Get("MutedStyle") });
     }
 
     private Border BuildRow(EventGroup g)

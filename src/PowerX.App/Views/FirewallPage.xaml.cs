@@ -133,9 +133,8 @@ public sealed partial class FirewallPage : Page
         }).ToList();
         List.ItemsSource = rows;
 
-        EmptyText.Text = _all.Count == 0
-            ? "No firewall rules were found."
-            : "No rules match this search and filter. Clear the search box, choose All or turn off Worth a look.";
+        EmptyText.Text = Fmt.NoMatch("rules", _filter, _all.Count, "No firewall rules were found.",
+            _dir != 0 ? "choose All" : null, _reviewOnly ? "turn off Worth a look" : null);
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }

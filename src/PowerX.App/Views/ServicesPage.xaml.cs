@@ -95,9 +95,7 @@ public sealed partial class ServicesPage : Page
         // and the 500 it used to stop at could hide the end of "All" without a word.
         foreach (var vm in shown) _view.Add(vm);
 
-        EmptyText.Text = _all.Count == 0
-            ? "No services were found."
-            : "No services match this search and filter. Clear the search box or choose All.";
+        EmptyText.Text = Fmt.NoMatch("services", _filter, _all.Count, null, _show != 0 ? "choose All" : null);
         EmptyText.Visibility = _view.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

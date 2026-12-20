@@ -158,7 +158,7 @@ public sealed partial class StartupPage : Page
                 List.Children.Add(BuildRow(entry));
         }
         if (List.Children.Count == 0)
-            List.Children.Add(new TextBlock { Text = "No entries match.", Style = (Style)Application.Current.Resources["MutedStyle"], Margin = new Thickness(2, 8, 0, 0) });
+            List.Children.Add(new TextBlock { Text = Fmt.NoMatch("startup entries", _filter, _entries.Count, "No startup entries were found.", _brokenOnly ? "turn off Missing programs only" : null), TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MutedStyle"], Margin = new Thickness(2, 8, 0, 0) });
     }
 
     private Border BuildRow(StartupEntry entry)

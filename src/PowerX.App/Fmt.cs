@@ -43,4 +43,29 @@ internal static class Fmt
         t.TotalDays >= 1 ? $"{(int)t.TotalDays}d {t.Hours}h" :
         t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes}m" :
         $"{t.Minutes}m {t.Seconds}s";
+    /// <summary>
+    /// The empty-state line of a filtered list, naming the action that brings rows back (design
+    /// system, States): "No services match \u201Cfoo\u201D. Clear the search box to see all 312."
+    /// <paramref name="filterActions"/> are the steps that undo the page's other active filters
+    /// ("choose All", "turn off Old only"); pass null for a filter that is off. With nothing to
+    /// filter (<paramref name="total"/> is 0) it returns <paramref name="none"/>, or
+    /// "No {plural} were found.".
+    /// </summary>
+    public static string NoMatch(string plural, string search, int total, string? none = null, params string?[] filterActions)
+    {
+        if (total == 0) return none ?? $"No {plural} were found.";
+        var steps = new List<string>();
+        if (search.Length > 0) steps.Add("clear the search box");
+        steps.AddRange(filterActions.OfType<string>().Where(a => a.Length > 0));
+        int filters = steps.Count - (search.Length > 0 ? 1 : 0);
+        string what = filters == 1 ? "the current filter" : "the current filters";
+        string head = search.Length > 0
+            ? (filters > 0 ? $"No {plural} match \u201C{search}\u201D with {what}." : $"No {plural} match \u201C{search}\u201D.")
+            : filters > 0 ? $"No {plural} match {what}." : $"No {plural} to show.";
+        if (steps.Count == 0) return head;
+        string joined = steps.Count == 1
+            ? steps[0]
+            : string.Join(", ", steps.Take(steps.Count - 1)) + " and " + steps[^1];
+        return $"{head} {char.ToUpperInvariant(joined[0])}{joined[1..]} to see all {total}.";
+    }
 }

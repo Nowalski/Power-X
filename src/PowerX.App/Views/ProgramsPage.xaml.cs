@@ -95,9 +95,8 @@ public sealed partial class ProgramsPage : Page
         // are realized. The 1000 it used to stop at hid the rest of a big machine's programs.
         foreach (var p in shown) _view.Add(p);
 
-        EmptyText.Text = _all.Count == 0
-            ? "No installed programs were found. Press Rescan to read the list again."
-            : $"No programs match \"{_filter}\". Clear the search box to see all {_all.Count}.";
+        EmptyText.Text = Fmt.NoMatch("programs", _filter, _all.Count,
+            "No installed programs were found. Press Rescan to read the list again.");
         EmptyText.Visibility = _view.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

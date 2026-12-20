@@ -365,7 +365,8 @@ public sealed partial class TweaksPage : Page
         if (Sections.Children.Count == 0)
             Sections.Children.Add(new TextBlock
             {
-                Text = "No tweaks match.",
+                Text = Fmt.NoMatch("tweaks", _filter, all.Count, null, _recOnly ? "turn off Recommended only" : null),
+                TextWrapping = TextWrapping.Wrap,
                 Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
                 Margin = new Thickness(2, 8, 0, 0),
             });
