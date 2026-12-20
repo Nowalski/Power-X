@@ -36,6 +36,9 @@ public readonly record struct DuplicateCandidate(string Path, long Size);
 
 public enum StorageSort { Size, Name, Files, Modified }
 
+/// <summary>How a <see cref="StorageTree"/> was read.</summary>
+public enum StorageScanMethod { Walk, Mft }
+
 /// <summary>
 /// One scan of a folder, held in memory so that drilling down, going back up, re-sorting and every
 /// view (largest files, file types, old files) are answered without touching the disk again.
@@ -79,6 +82,14 @@ public sealed class StorageTree
 
     /// <summary>Junctions and symbolic links to folders that were seen and not followed.</summary>
     public int SkippedLinks { get; internal set; }
+
+    /// <summary>How the tree was read: the master file table (fast, NTFS and administrator only)
+    /// or by listing every folder. Trees built by hand (demo data, tests) say <see cref="StorageScanMethod.Walk"/>.</summary>
+    public StorageScanMethod ScanMethod { get; internal set; } = StorageScanMethod.Walk;
+
+    /// <summary>When a fast scan was possible in principle but the folder walk was used instead:
+    /// why (not NTFS, not administrator, the volume could not be opened...). Null otherwise.</summary>
+    public string? FallbackReason { get; internal set; }
 
     public int FolderCount => Dirs.Count;
     public int FileCount => FileRecs.Count;
