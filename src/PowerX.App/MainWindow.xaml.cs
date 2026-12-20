@@ -9,6 +9,22 @@ namespace PowerX.App;
 
 public sealed partial class MainWindow : Window
 {
+    private bool _windowVisible = true;
+
+    /// <summary>Tells the telemetry hub whether anyone can see the window: shown and not minimised.</summary>
+    private void ApplyHubVisibility()
+    {
+        bool minimized = AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter
+        {
+            State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized,
+        };
+        bool shown = _windowVisible && !minimized;
+        var hub = TelemetryHub.Instance;
+        if (hub.Visible != shown) hub.Visible = shown;
+        if (AppSettings.Current.BackgroundThrottle && hub.Active != shown)
+            hub.Active = shown;
+    }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -31,12 +47,12 @@ public sealed partial class MainWindow : Window
         TelemetryHub.Instance.Interval = TimeSpan.FromMilliseconds(Math.Clamp(s.SamplingMs, 250, 10_000));
         TelemetryHub.Instance.Start();
 
-        VisibilityChanged += (_, e) =>
-        {
-            TelemetryHub.Instance.Visible = e.Visible;
-            if (AppSettings.Current.BackgroundThrottle)
-                TelemetryHub.Instance.Active = e.Visible;
-        };
+        // The hub stops raising Updated (no chart or list redraws) while the window cannot be seen,
+        // and samples more slowly with Background throttle on; history keeps filling either way.
+        // Minimised is watched on the AppWindow too, not only through VisibilityChanged, so a
+        // minimised window never goes on redrawing every page on each tick.
+        VisibilityChanged += (_, e) => { _windowVisible = e.Visible; ApplyHubVisibility(); };
+        AppWindow.Changed += (_, _) => ApplyHubVisibility();
 
         Closed += (_, _) =>
         {
