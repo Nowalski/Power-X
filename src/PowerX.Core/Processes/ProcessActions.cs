@@ -117,9 +117,13 @@ public static class ProcessActions
 
         var failures = 0;
         foreach (var p in order)
-            if (!EndTask(p).Success) failures++;
+            if (!Ended(EndTask(p))) failures++;
         return failures == 0 ? ActionResult.Ok : ActionResult.Fail(failures == 1 ? "1 process could not be ended" : $"{failures} processes could not be ended");
     }
+
+    /// <summary>The process is gone: ended now, or it had already exited by the time PowerX got to
+    /// it (a helper that quit with its parent), which is not a failure to end it.</summary>
+    internal static bool Ended(ActionResult r) => r.Success || r.Message == AlreadyEnded;
 
     public static ActionResult Suspend(int pid) => WithHandle(pid, ProcessNative.PROCESS_SUSPEND_RESUME, h =>
         ProcessNative.NtSuspendProcess(h) == 0 ? ActionResult.Ok : ActionResult.Fail("Suspend failed"));
@@ -249,10 +253,7 @@ public static class ProcessActions
         nint h = ProcessNative.OpenProcess(access, false, (uint)pid);
         if (h == 0)
         {
-            int err = Marshal.GetLastPInvokeError();
-            return ActionResult.Fail(err == 5
-                ? "Windows denied access (the process may be protected or require elevation)."
-                : new Win32Exception(err).Message);
+            return ActionResult.Fail(OpenFailure(Marshal.GetLastPInvokeError()));
         }
         try
         {
@@ -267,6 +268,20 @@ public static class ProcessActions
             ProcessNative.CloseHandle(h);
         }
     }
+
+    /// <summary>
+    /// Why a process could not be opened, in words. OpenProcess reports a PID that no longer
+    /// exists as ERROR_INVALID_PARAMETER, which used to reach the user as "The parameter is
+    /// incorrect." when the process had simply exited before they confirmed the action.
+    /// </summary>
+    internal const string AlreadyEnded = "That process has already ended.";
+
+    internal static string OpenFailure(int error) => error switch
+    {
+        5 => "Windows denied access (the process may be protected or require elevation).",
+        87 => AlreadyEnded,
+        _ => new Win32Exception(error).Message,
+    };
 
     private static string Win32(string what) => $"{what} failed: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}";
 }

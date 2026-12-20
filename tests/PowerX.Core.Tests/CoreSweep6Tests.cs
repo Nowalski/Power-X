@@ -43,4 +43,19 @@ public class CoreSweep6Tests
         var (cpu, _) = ProcessProvider.Rates(new ProcessProvider.Sample(0, 0, 1, T0), b, 0);
         double.IsFinite(cpu).Should().BeTrue();
     }
+
+    [Fact]
+    public void Acting_on_a_process_that_has_exited_says_so()
+    {
+        ProcessActions.OpenFailure(87).Should().Be("That process has already ended.");
+        ProcessActions.OpenFailure(5).Should().Contain("denied access");
+    }
+
+    [Fact]
+    public void A_tree_member_that_exited_on_its_own_is_not_counted_as_a_failure()
+    {
+        ProcessActions.Ended(ActionResult.Fail(ProcessActions.OpenFailure(87))).Should().BeTrue();
+        ProcessActions.Ended(ActionResult.Ok).Should().BeTrue();
+        ProcessActions.Ended(ActionResult.Fail(ProcessActions.OpenFailure(5))).Should().BeFalse();
+    }
 }
