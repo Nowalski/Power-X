@@ -191,7 +191,8 @@ internal static class CleanCommand
         w.WriteString("id", t.Id);
         w.WriteString("name", t.Name);
         w.WriteString("group", CleanupInsights.GroupKey(t.Group));
-        w.WriteString("safety", CleanupInsights.SafetyLabel(t.Safety));
+        w.WriteString("safety", JsonNamingPolicy.CamelCase.ConvertName(t.Safety.ToString()));
+        w.WriteString("safetyLabel", CleanupInsights.SafetyLabel(t.Safety));
         w.WriteBoolean("recommended", t.RecommendedDefault && !t.ReportOnly);
         w.WriteBoolean("reportOnly", t.ReportOnly);
         w.WriteBoolean("needsAdmin", t.NeedsAdmin);
@@ -200,19 +201,20 @@ internal static class CleanCommand
         {
             w.WriteNumber("sizeBytes", t.SizeBytes);
             w.WriteNumber("files", t.FileCount);
-            if (t.RecentKept > 0) w.WriteNumber("recentKept", t.RecentKept);
-            if (t.Detail is not null) w.WriteString("detail", t.Detail);
-            if (t.SkipReason is not null) w.WriteString("skipped", t.SkipReason);
+            w.WriteNumber("recentKept", t.RecentKept);
+            w.WriteString("detail", t.Detail);
+            w.WriteString("skipped", t.SkipReason);
         }
         if (t.Action is { } a)
         {
             w.WriteStartObject("action");
             w.WriteString("label", a.Label);
-            w.WriteString("kind", a.Kind.ToString());
+            w.WriteString("kind", JsonNamingPolicy.CamelCase.ConvertName(a.Kind.ToString()));
             w.WriteString("target", a.Target);
-            if (a.Arguments is not null) w.WriteString("arguments", a.Arguments);
+            w.WriteString("arguments", a.Arguments);
             w.WriteEndObject();
         }
+        else w.WriteNull("action");
         w.WriteStartArray("paths");
         foreach (var p in t.Paths) w.WriteStringValue(p);
         w.WriteEndArray();
@@ -257,7 +259,7 @@ internal static class CleanCommand
                 w.WriteNumber("failed", i.Failed);
                 w.WriteNumber("inUse", i.InUse);
                 w.WriteNumber("keptRecent", i.KeptRecent);
-                if (i.SkipReason is not null) w.WriteString("skipped", i.SkipReason);
+                w.WriteString("skipped", i.SkipReason);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
