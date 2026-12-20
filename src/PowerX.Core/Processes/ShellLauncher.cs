@@ -79,7 +79,8 @@ public static partial class ShellLauncher
 
         int session;
         using (var self = Process.GetCurrentProcess()) session = self.SessionId;
-        SecurityIdentifier? me = WindowsIdentity.GetCurrent().User;
+        SecurityIdentifier? me;
+        using (var identity = WindowsIdentity.GetCurrent()) me = identity.User;   // holds a token handle
 
         string? lastError = null;
         foreach (var name in ParentCandidates)
