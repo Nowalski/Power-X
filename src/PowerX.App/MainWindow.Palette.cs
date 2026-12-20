@@ -29,6 +29,59 @@ public sealed partial class MainWindow
 
     private List<PaletteCommand> Commands => _commands ??= BuildCommands();
 
+    // The recommended tweaks and whether each is applied, from the latest detection; null until
+    // the first one finishes. Detecting reads the registry for each of ~100 tweaks, which ran on
+    // the UI thread every time the palette opened (and on every Home visit with pins). It runs on
+    // the thread pool now, as on Home, and the tweak commands follow when it finishes.
+    private List<(TweakDefinition Def, bool On)>? _recommendedTweaks;
+    private int _tweakDetectSeq, _tweakAppliedSeq;
+
+    /// <summary>Detects the recommended tweaks' states off the UI thread. Returns true when the
+    /// result differs from what the commands were built from (the commands are then rebuilt on
+    /// next use). A detection that finishes after a newer one has been applied is dropped.</summary>
+    private async Task<bool> RefreshTweakStatesAsync()
+    {
+        int seq = ++_tweakDetectSeq;
+        List<(TweakDefinition Def, bool On)> fresh;
+        try
+        {
+            fresh = await Task.Run(() => new TweakEngine(TweakCatalog.Default).GetAllStatus()
+                .Where(s => s.Definition.Recommended)
+                .Select(s => (s.Definition, s.State == TweakState.Applied))
+                .ToList());
+        }
+        catch (Exception ex)
+        {
+            App.Log("Palette.Tweaks", ex);
+            return false;
+        }
+        if (seq < _tweakAppliedSeq) return false;
+        _tweakAppliedSeq = seq;
+        bool changed = _recommendedTweaks is null
+            || !_recommendedTweaks.Select(t => (t.Def.Id, t.On)).SequenceEqual(fresh.Select(t => (t.Def.Id, t.On)));
+        _recommendedTweaks = fresh;
+        if (changed) _commands = null;
+        return changed;
+    }
+
+    /// <summary>Refreshes the tweak states and, when a label changed, the open palette's list (the
+    /// highlighted command stays highlighted) and Home's pinned buttons.</summary>
+    private async Task RefreshTweakCommandsAsync()
+    {
+        if (!await RefreshTweakStatesAsync()) return;
+        if (PaletteOverlay.Visibility == Visibility.Visible)
+        {
+            string? key = (PaletteList.SelectedItem as PaletteCommand)?.Key;
+            FilterPalette(PaletteBox.Text);
+            if (key is not null && PaletteList.ItemsSource is List<PaletteCommand> shown)
+            {
+                int i = shown.FindIndex(c => c.Key == key);
+                if (i >= 0) PaletteList.SelectedIndex = i;
+            }
+        }
+        PinsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Every page, as (title, tag, extra search words). Also used for the Home page's pins.</summary>
     internal static readonly (string Title, string Tag, string Keywords)[] Pages =
     [
@@ -87,12 +140,10 @@ public sealed partial class MainWindow
         }, "specs clipboard"));
         list.Add(new("act:updates", "Check for PowerX updates", "Action", () => CheckForUpdatesAsync(silent: false), "version"));
 
-        // toggle recommended tweaks straight from the palette
-        var engine = new TweakEngine(TweakCatalog.Default);
-        foreach (var s in engine.GetAllStatus().Where(s => s.Definition.Recommended))
+        // toggle recommended tweaks straight from the palette (states detected off the UI thread)
+        foreach (var (def, applied) in _recommendedTweaks ?? Enumerable.Empty<(TweakDefinition Def, bool On)>())
         {
-            var def = s.Definition;
-            bool on = s.State == TweakState.Applied;
+            bool on = applied;
             list.Add(new("tweak:" + def.Id, $"{(on ? "Revert" : "Apply")} tweak: {def.Name}", "Tweak", async () =>
             {
                 // The label was decided when the list was built; the tweak may have been changed
@@ -114,6 +165,7 @@ public sealed partial class MainWindow
                     if (!rec.Success) await Toast("Tweak failed", rec.Message);
                 }
                 finally { TweakSession.End(); }
+                await RefreshTweakStatesAsync();
                 _commands = null; // rebuild so the label flips
                 // Home's pinned buttons too: run from there, the button went on saying "Apply"
                 // for a tweak it had just applied.
@@ -130,7 +182,10 @@ public sealed partial class MainWindow
         // Rebuilt, as when the palette opens: a pinned tweak's "Apply" or "Revert" label was
         // otherwise the one from whenever the list was last built, from before a change on the
         // Tweaks page or in Settings.
+        // The tweak states are re-detected off the UI thread; if a label changed, PinsChanged
+        // fires and Home asks again.
         _commands = null;
+        _ = RefreshTweakCommandsAsync();
         var byKey = Commands.ToDictionary(c => c.Key);
         return AppSettings.Current.PinnedCommands.Where(byKey.ContainsKey).Select(k => byKey[k]).ToList();
     }
@@ -242,6 +297,7 @@ public sealed partial class MainWindow
             PaletteBox.Text = "";
             FilterPalette("");
             PaletteBox.Focus(FocusState.Programmatic);
+            _ = RefreshTweakCommandsAsync();
         }
     }
 
