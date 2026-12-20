@@ -85,7 +85,7 @@
                                     Content="{x:Bind StartStopLabel, Mode=OneWay}" Tag="{x:Bind Name}" Click="StartStop_Click"
                                     AutomationProperties.Name="{x:Bind StartStopName, Mode=OneWay}"
                                     ToolTipService.ToolTip="{x:Bind StartStopName, Mode=OneWay}" />
-                            <Button Grid.Column="2" VerticalAlignment="Center" Content="…" Padding="10,6" Tag="{x:Bind Name}"
+                            <Button Grid.Column="2" VerticalAlignment="Center" Content="…" Padding="10,5,10,6" Tag="{x:Bind Name}"
                                     AutomationProperties.Name="{x:Bind MoreActionsName}" ToolTipService.ToolTip="{x:Bind MoreActionsName}">
                                 <Button.Flyout>
                                     <MenuFlyout>

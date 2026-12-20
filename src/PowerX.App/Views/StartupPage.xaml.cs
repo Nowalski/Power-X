@@ -212,12 +212,12 @@ public sealed partial class StartupPage : Page
         if (!canToggle)
             text.Children.Add(new TextBlock
             {
-                Text = "Runs once at the next sign-in. It cannot be disabled, only removed from the ... menu.",
+                Text = "Runs once at the next sign-in. It cannot be disabled, only removed from the … menu.",
                 FontSize = 11, TextWrapping = TextWrapping.Wrap,
                 Foreground = AppResources.Brush("TextFillColorTertiaryBrush"),
             });
 
-        var menuBtn = new Button { Content = "…", VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(10, 4, 10, 4) };
+        var menuBtn = new Button { Content = "…", VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(10, 5, 10, 6) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(menuBtn, $"More actions for {entry.Name}");
         ToolTipService.SetToolTip(menuBtn, $"More actions for {entry.Name}");
         var flyout = new MenuFlyout();
