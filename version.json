@@ -1,10 +1,10 @@
 {
-  "version": "0.1.32",
+  "version": "0.1.33",
   "published": "2026-12-20",
-  "notes": "A Sleep and wake card, autostart hijack checks, browser cache cleanup, Esc to clear filters, smoother charts and every open bug fixed.",
+  "notes": "A Storage explorer that reads a whole drive in seconds, a reorganised Cleanup with app and developer caches and history, and polish across the app.",
   "url": "https://github.com/Nowalski/Power-X/releases",
   "minimumWindowsBuild": 19041,
-  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.32/PowerX-Setup-0.1.32-win-x64.msi",
-  "installerSha256": "c978a66d59eed6c7f8a8ab8701bbdb4dd1b1593f84dacaac65c5ee0f30ce131b",
-  "installerBytes": 71503996
+  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.33/PowerX-Setup-0.1.33-win-x64.msi",
+  "installerSha256": "69686d7ac817f85b5894f25a7425df708cf071ad56e5c6df7e34a3a2386b96b7",
+  "installerBytes": 71606396
 }
