@@ -189,11 +189,15 @@ public sealed class GpuMetricsProvider : IDisposable
         return ((long)high << 32) | low;
     }
 
-    private static string ParseEngineType(string instance)
+    /// <summary>The friendly engine type of a PDH GPU-engine instance name (the text after
+    /// <c>engtype_</c>). Runs for every engine instance of every process on every tick, so the
+    /// known types are matched on the span and returned as constants; only an unknown type
+    /// allocates a string.</summary>
+    internal static string ParseEngineType(string instance)
     {
         int i = instance.IndexOf("engtype_", StringComparison.OrdinalIgnoreCase);
         if (i < 0) return "Other";
-        string raw = instance[(i + 8)..].Trim();
+        var raw = instance.AsSpan(i + 8).Trim();
         return raw switch
         {
             "3D" => "3D",
@@ -203,7 +207,7 @@ public sealed class GpuMetricsProvider : IDisposable
             "Copy" => "Copy",
             "Compute" => "Compute",
             "Security" => "Security",
-            _ => raw,
+            _ => raw.ToString(),
         };
     }
 
