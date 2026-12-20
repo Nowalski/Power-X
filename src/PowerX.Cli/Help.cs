@@ -46,7 +46,7 @@ internal static class Help
         Row("powerx battery", "Battery wear, cycle count and runtime");
         Row("powerx sleep", "What keeps the PC awake, the wake timers and devices that can wake it, and what woke it recently  [--days N] [--json]");
         Row("powerx temps", "Every temperature reading Windows exposes (ACPI thermal zones, disk sensors)");
-        Row("powerx storage [scan] [path]", "Scan a folder once (default: your user folder) and list what is in it, largest first  [--top N] [--files | --types | --old DAYS | --duplicates] [--min-mb N] [--json]");
+        Row("powerx storage [scan] [path]", "Scan a folder or drive once (default: your user folder) and list what is in it, largest first; a whole NTFS drive is read from its file table when elevated  [--top N] [--files | --types | --old DAYS | --duplicates] [--min-mb N] [--walk] [--json]");
         Row("powerx startup", "Every autostart entry with its state and measured boot impact  [--broken] [--json]");
         Row("powerx autoruns", "Autostart locations malware hides in: Winlogon Shell/Userinit, IFEO debuggers, AppInit/AppCert DLLs, legacy load=  [--json]");
         Row("powerx drivers", "Driver inventory with an age flag  [--old] [--json]");

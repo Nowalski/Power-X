@@ -96,13 +96,13 @@ internal static class TempsCommand
 internal static class StorageCommand
 {
     private const string Usage =
-        "powerx storage [scan] [path] [--top N] [--files | --types | --old DAYS | --duplicates] [--min-mb N] [--json]";
+        "powerx storage [scan] [path] [--top N] [--files | --types | --old DAYS | --duplicates] [--min-mb N] [--walk] [--json]";
 
     public static int Run(string[] args)
     {
         // "scan" is optional: "powerx storage C:\" and "powerx storage scan C:\" are the same.
         if (args.Length > 0 && args[0].Equals("scan", StringComparison.OrdinalIgnoreCase)) args = args[1..];
-        var a = CliArgs.Parse(args, flags: ["--files", "--types", "--duplicates", "--json"],
+        var a = CliArgs.Parse(args, flags: ["--files", "--types", "--duplicates", "--walk", "--json"],
                               options: ["--top", "--old", "--min-mb"], maxPositionals: 1);
         a.OneOf("--files", "--types", "--duplicates");
         int top = a.Int("--top", 30, 1, 10_000);
@@ -124,17 +124,21 @@ internal static class StorageCommand
         // The live status line only on a terminal: redirected, Spectre's status swallowed the table.
         bool quiet = json || Console.IsOutputRedirected;
 
+        // A whole NTFS drive is read from its master file table when elevated (much faster);
+        // --walk forces the folder-by-folder scan.
+        var options = new StorageScanOptions { Method = a.Has("--walk") ? StorageScanMethod.Walk : StorageScanMethod.Auto };
+
         using var cts = new CancellationTokenSource();
         ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; cts.Cancel(); };
         Console.CancelKeyPress += onCancel;
         try
         {
             StorageTree tree = quiet
-                ? StorageScan.RunAsync(path, ct: cts.Token).GetAwaiter().GetResult()
+                ? StorageScan.RunAsync(path, options: options, ct: cts.Token).GetAwaiter().GetResult()
                 : AnsiConsole.Status().Start($"Scanning {Markup.Escape(path)} ...", ctx =>
                     StorageScan.RunAsync(path, new SyncProgress<StorageScanProgress>(p =>
                         ctx.Status($"Scanning {Markup.Escape(Shorten(p.CurrentFolder))}  [grey]{p.Files:N0} files, {Markup.Escape(Bytes(p.Bytes))}[/]")),
-                        ct: cts.Token).GetAwaiter().GetResult());
+                        options, cts.Token).GetAwaiter().GetResult());
             var root = tree.Folder(StorageTree.Root);
 
             if (a.Has("--duplicates"))
@@ -214,6 +218,9 @@ internal static class StorageCommand
         var root = tree.Folder(StorageTree.Root);
         AnsiConsole.MarkupLineInterpolated(
             $"[grey]Total:[/] {Bytes(root.Size)} ({Bytes(root.Allocated)} on disk) in {root.Files:N0} files and {root.Folders:N0} folders, scanned in {tree.Elapsed.TotalSeconds:0.0} s");
+        AnsiConsole.MarkupLine(tree.Method == StorageScanMethod.Mft
+            ? "[grey]Method: fast scan (read from the drive's NTFS master file table).[/]"
+            : "[grey]Method: folder by folder[/]" + (tree.FallbackReason is { } why ? $"[grey] ({Markup.Escape(why)})[/]" : ""));
         if (root.OnlineOnly > 0) AnsiConsole.MarkupLineInterpolated($"[grey]Plus {Bytes(root.OnlineOnly)} of online-only cloud files, which take no space here.[/]");
         if (tree.DeniedFolders > 0) AnsiConsole.MarkupLineInterpolated($"[grey]{tree.DeniedFolders:N0} folder(s) could not be read; run as administrator to include them.[/]");
         if (!tree.Complete) AnsiConsole.MarkupLine("[yellow]Stopped before the end: these are the figures so far.[/]");

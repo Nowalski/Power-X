@@ -339,6 +339,8 @@ internal static class CliJson
         w.WriteNumber("folders", root.Folders);
         w.WriteNumber("deniedFolders", tree.DeniedFolders);
         w.WriteNumber("skippedLinks", tree.SkippedLinks);
+        w.WriteString("method", tree.Method == StorageScanMethod.Mft ? "mft" : "walk");
+        if (tree.FallbackReason is { } why) w.WriteString("fallbackReason", why);
     }
 
     private static void StorageEntry(Utf8JsonWriter w, StorageTree tree, StorageItem e, long parentSize)
