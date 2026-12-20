@@ -86,7 +86,11 @@ public static class ProcessKnowledge
 
     private static bool IsUnderSystemDirectory(string? imagePath)
     {
-        try { return IsUnder(imagePath, Environment.GetFolderPath(Environment.SpecialFolder.Windows)); }
+        try
+        {
+            string windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            return IsUnder(imagePath, windir.Length > 0 ? windir : @"C:\Windows");
+        }
         catch { return false; }
     }
 
