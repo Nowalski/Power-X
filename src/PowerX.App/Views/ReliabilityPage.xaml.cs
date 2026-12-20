@@ -170,7 +170,12 @@ public sealed partial class ReliabilityPage : Page
             Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
         });
         var v = new TextBlock { Text = value, FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
-        if (accent is not null) v.Foreground = accent;
+        // The value is text, so it takes the theme's status colour (dark amber and red on a light
+        // card) rather than the chart hue, which was too pale to read there.
+        if (accent is not null)
+            v.Foreground = accent == Bad ? AppResources.Brush("SystemFillColorCriticalBrush")
+                : accent == Warn ? AppResources.Brush("SystemFillColorCautionBrush")
+                : accent;
         panel.Children.Add(v);
         panel.Children.Add(new TextBlock
         {

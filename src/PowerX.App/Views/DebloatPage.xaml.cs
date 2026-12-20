@@ -273,13 +273,15 @@ public sealed partial class DebloatPage : Page
     private Task Error(string name, string? message) =>
         Services.Dialogs.InfoAsync($"Could not remove {name}", message ?? "Unknown error.", XamlRoot);
 
-    private static Brush ClassBrush(RemovalClass c) => c switch
+    // Theme brushes, as the chips on Changes, Firewall and Tasks use: the fixed mid-tone
+    // orange and grey were under 3:1 on a light card at 11 px.
+    private static Brush ClassBrush(RemovalClass c) => AppResources.Brush(c switch
     {
-        RemovalClass.RecommendedRemovable => new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x3A, 0xA0, 0x55)),
-        RemovalClass.Optional => new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x86, 0x8E, 0x96)),
-        RemovalClass.Advanced => new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xE0, 0x7B, 0x2A)),
-        _ => new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xD1, 0x34, 0x38)),
-    };
+        RemovalClass.RecommendedRemovable => "SystemFillColorSuccessBrush",
+        RemovalClass.Optional => "TextFillColorSecondaryBrush",
+        RemovalClass.Advanced => "SystemFillColorCautionBrush",
+        _ => "SystemFillColorCriticalBrush",
+    });
 
     private static Border Chip(string text, Brush fg) => new()
     {
