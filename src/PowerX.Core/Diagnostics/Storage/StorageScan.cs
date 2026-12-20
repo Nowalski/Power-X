@@ -23,9 +23,10 @@ public sealed record StorageScanOptions
 
 /// <summary>A progress report: how far the scan has got. Sent a few times a second, not per file.
 /// A fast (MFT) scan also tells how many of the drive's file records it has read
-/// (<paramref name="RecordsDone"/> of <paramref name="RecordsTotal"/>); a walk leaves them 0.</summary>
+/// (<paramref name="RecordsDone"/> of <paramref name="RecordsTotal"/>); a walk leaves them 0.
+/// <paramref name="Live"/> has the top-level folders' totals so far, when the scan can tell.</summary>
 public sealed record StorageScanProgress(long Files, long Folders, long Bytes, string CurrentFolder, TimeSpan Elapsed,
-                                         long RecordsDone = 0, long RecordsTotal = 0)
+                                         long RecordsDone = 0, long RecordsTotal = 0, StorageLiveTotals? Live = null)
 {
     /// <summary>0 to 1 when the scan knows how far it is (a fast scan), otherwise null.</summary>
     public double? Fraction => RecordsTotal > 0 ? Math.Clamp((double)RecordsDone / RecordsTotal, 0, 1) : null;
@@ -153,8 +154,11 @@ public static partial class StorageScan
         do
         {
             finished = exited.Wait(200, CancellationToken.None);
-            progress?.Report(new StorageScanProgress(Interlocked.Read(ref s.Files), Interlocked.Read(ref s.Folders),
-                Interlocked.Read(ref s.Bytes), s.Current, sw.Elapsed));
+            if (progress is null) continue;
+            StorageLiveTotals? live;
+            lock (s.Gate) live = tree.SnapshotLive();
+            progress.Report(new StorageScanProgress(Interlocked.Read(ref s.Files), Interlocked.Read(ref s.Folders),
+                Interlocked.Read(ref s.Bytes), s.Current, sw.Elapsed, live));
         } while (!finished);
 
         tree.SkippedLinks = s.Links;

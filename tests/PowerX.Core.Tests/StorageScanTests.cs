@@ -272,6 +272,83 @@ public sealed class StorageScanTests : IDisposable
         tree.PathOf(ids[0]).Should().Be(@"C:\Users");
     }
 
+    [Fact]
+    public async Task Progress_carries_live_top_level_totals_that_end_at_the_final_figures()
+    {
+        Standard();
+        var reports = new List<StorageScanProgress>();
+        var tree = await StorageScan.RunAsync(_root, new SyncProgress<StorageScanProgress>(reports.Add),
+            new StorageScanOptions { MaxParallelism = 4, ClusterSize = 4096 });
+        var live = reports[^1].Live;
+        live.Should().NotBeNull();
+        live!.FolderTotal.Should().Be(3);
+        live.Folders.Select(f => f.Name).Should().Equal("videos", "docs", "empty");
+        live.Folders[0].Bytes.Should().Be(550_000);
+        live.Folders[0].Files.Should().Be(3);
+        live.RootFileBytes.Should().Be(620_000);
+        live.RootFiles.Should().Be(2);
+        (live.Folders.Sum(f => f.Bytes) + live.RootFileBytes).Should().Be(tree.Folder(StorageTree.Root).Size);
+    }
+
+    [Fact]
+    public void Live_totals_add_each_folder_to_its_top_level_folder_and_leave_online_only_files_out()
+    {
+        var b = new StorageTree.Builder(@"C:");
+        var now = DateTime.UtcNow;
+        var top = b.SetContent(StorageTree.Root, [("A", now), ("B", now)], [("root.bin", 10, now)]);
+        var a = b.SetContent(top[0], [("deep", now)], [("a.bin", 100, now)]);
+        var tree0 = b.Build();
+        // Before B and A\deep are listed: what is known so far.
+        var snap = tree0.SnapshotLive()!;
+        snap.Folders.Select(f => (f.Name, f.Bytes)).Should().Equal(("A", 100L), ("B", 0L));
+        snap.RootFileBytes.Should().Be(10);
+
+        var b2 = new StorageTree.Builder(@"C:");
+        var t2 = b2.SetContent(StorageTree.Root, [("A", now), ("B", now)], []);
+        var deep = b2.SetContent(t2[0], [("deep", now)], [("a.bin", 100, now)]);
+        b2.SetContent(deep[0], [], [("d.bin", 1_000, now)]);
+        b2.SetContent(t2[1], [], [("b.bin", 500, now)]);
+        var snap2 = b2.Build().SnapshotLive()!;
+        snap2.Folders.Select(f => (f.Name, f.Bytes, f.Files)).Should().Equal(("A", 1_100L, 2L), ("B", 500L, 1L));
+    }
+
+    [Fact]
+    public async Task Children_of_a_category_size_each_folder_by_that_type_only()
+    {
+        Standard();
+        var tree = await Scan();
+        var videos = tree.ChildrenOfCategory(StorageTree.Root, FileCategory.Videos);
+        videos.Should().ContainSingle();
+        videos[0].Name.Should().Be("videos");
+        videos[0].Size.Should().Be(550_000);
+        videos[0].Files.Should().Be(3);
+        videos[0].IsDirectory.Should().BeTrue();
+
+        var installers = tree.ChildrenOfCategory(StorageTree.Root, FileCategory.Installers);
+        installers.Select(i => i.Name).Should().Equal("setup.msi");
+        tree.ChildrenOfCategory(StorageTree.Root, FileCategory.Music).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Find_files_filters_by_category_minimum_size_and_name()
+    {
+        Standard();
+        var tree = await Scan();
+        tree.FindFiles(StorageTree.Root, 100).Select(f => f.Name).Should().Equal(tree.LargestFiles(StorageTree.Root, 100).Select(f => f.Name));
+        tree.FindFiles(StorageTree.Root, 100, FileCategory.Videos, minBytes: 100_000).Select(f => f.Name).Should().Equal("a.mp4", "b.mkv");
+        tree.FindFiles(StorageTree.Root, 100, nameContains: " MP4 ").Select(f => f.Name).Should().Equal("a.mp4", "c.mp4");
+        tree.FindFiles(StorageTree.Root, 100, nameContains: "nothing-like-this").Should().BeEmpty();
+        tree.FindFiles(StorageTree.Root, 1, minBytes: 1).Select(f => f.Name).Should().Equal("big.bin");
+    }
+
+    [Fact]
+    public void Trees_built_by_hand_say_they_were_walked()
+    {
+        var tree = new StorageTree.Builder(@"C:").Build();
+        tree.Method.Should().Be(StorageScanMethod.Walk);
+        tree.FallbackReason.Should().BeNull();
+    }
+
     // ---- duplicates ---------------------------------------------------------------------------
 
     [Fact]

@@ -36,8 +36,15 @@ public readonly record struct DuplicateCandidate(string Path, long Size);
 
 public enum StorageSort { Size, Name, Files, Modified }
 
-/// <summary>How a <see cref="StorageTree"/> was read.</summary>
-public enum StorageScanMethod { Walk, Mft }
+/// <summary>One folder directly under the scan's root, as far as the scan has got.</summary>
+public sealed record StorageLiveFolder(string Name, long Bytes, long Files);
+
+/// <summary>
+/// A snapshot of a scan still running: the folders directly under the root with what has been
+/// measured below each so far (largest first, at most <see cref="StorageTree.LiveFolderLimit"/>),
+/// and the files sitting in the root itself. The figures only ever go up until the scan ends.
+/// </summary>
+public sealed record StorageLiveTotals(IReadOnlyList<StorageLiveFolder> Folders, int FolderTotal, long RootFileBytes, long RootFiles);
 
 /// <summary>
 /// One scan of a folder, held in memory so that drilling down, going back up, re-sorting and every
@@ -82,14 +89,6 @@ public sealed class StorageTree
 
     /// <summary>Junctions and symbolic links to folders that were seen and not followed.</summary>
     public int SkippedLinks { get; internal set; }
-
-    /// <summary>How the tree was read: the master file table (fast, NTFS and administrator only)
-    /// or by listing every folder. Trees built by hand (demo data, tests) say <see cref="StorageScanMethod.Walk"/>.</summary>
-    public StorageScanMethod ScanMethod { get; internal set; } = StorageScanMethod.Walk;
-
-    /// <summary>When a fast scan was possible in principle but the folder walk was used instead:
-    /// why (not NTFS, not administrator, the volume could not be opened...). Null otherwise.</summary>
-    public string? FallbackReason { get; internal set; }
 
     public int FolderCount => Dirs.Count;
     public int FileCount => FileRecs.Count;
@@ -281,6 +280,55 @@ public sealed class StorageTree
     public IReadOnlyList<StorageItem> LargestOfCategory(int dir, FileCategory category, int count = 100) =>
         TopFiles(dir, count, (in FileRec f) => f.Category == (byte)category);
 
+    /// <summary>
+    /// The folders and files directly inside <paramref name="dir"/>, counting only files of one
+    /// category: a folder's size, size on disk and file count are those of its files of that type
+    /// anywhere below it. Folders without any, and files of other types, are left out; online-only
+    /// files too (they take no space here). Largest first. Walks the subtree once.
+    /// </summary>
+    public IReadOnlyList<StorageItem> ChildrenOfCategory(int dir, FileCategory category)
+    {
+        byte cat = (byte)category;
+        int firstChild = Dirs[dir].FirstChild, childCount = Dirs[dir].ChildCount;
+        int firstFile = Dirs[dir].FirstFile, fileCount = Dirs[dir].FileCount;
+        var list = new List<StorageItem>();
+        for (int i = 0; i < childCount; i++)
+        {
+            int c = firstChild + i;
+            if ((Dirs[c].Flags & FlagRemoved) != 0) continue;
+            long size = 0, alloc = 0, files = 0;
+            ForEachFile(c, (in FileRec f) =>
+            {
+                if (f.Category != cat || (f.Flags & FlagOnlineOnly) != 0) return;
+                size += f.Size; alloc += f.Allocated; files++;
+            });
+            if (files > 0) list.Add(Folder(c) with { Size = size, Allocated = alloc, Files = files, OnlineOnly = 0 });
+        }
+        for (int i = 0; i < fileCount; i++)
+        {
+            ref readonly FileRec f = ref FileRecs[firstFile + i];
+            if ((f.Flags & (FlagRemoved | FlagOnlineOnly)) == 0 && f.Category == cat) list.Add(File(firstFile + i));
+        }
+        list.Sort((a, b) => b.Size != a.Size ? b.Size.CompareTo(a.Size) : StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+        return list;
+    }
+
+    /// <summary>
+    /// The <paramref name="count"/> largest files below <paramref name="dir"/> that pass every filter
+    /// given: of <paramref name="category"/>, at least <paramref name="minBytes"/>, and with
+    /// <paramref name="nameContains"/> in their name (case ignored). Online-only files are left out.
+    /// The name is only decoded for files that pass the cheaper filters.
+    /// </summary>
+    public IReadOnlyList<StorageItem> FindFiles(int dir, int count = 100, FileCategory? category = null, long minBytes = 0,
+                                                string? nameContains = null)
+    {
+        int cat = category is { } c ? (byte)c : -1;
+        string? needle = string.IsNullOrWhiteSpace(nameContains) ? null : nameContains.Trim();
+        return TopFiles(dir, count, (in FileRec f) =>
+            (cat < 0 || f.Category == cat) && f.Size >= minBytes
+            && (needle is null || Names.Get(f.Name, f.NameLen).Contains(needle, StringComparison.OrdinalIgnoreCase)));
+    }
+
     /// <summary>Files below <paramref name="dir"/> that are at least <paramref name="minBytes"/> and
     /// share their size with another such file: the input of <see cref="DuplicateFinder"/>.
     /// Online-only files are never offered (reading one would download it).</summary>
@@ -405,6 +453,59 @@ public sealed class StorageTree
         }
     }
 
+    // ---- live totals while scanning -----------------------------------------------------------
+
+    /// <summary>The most folders a <see cref="StorageLiveTotals"/> lists.</summary>
+    public const int LiveFolderLimit = 40;
+
+    private string[]? _liveNames;
+    private long[]? _liveBytes, _liveFiles;
+    private long _liveRootBytes, _liveRootFiles;
+
+    /// <summary>Count one committed folder's files towards the top-level folder it is under, so a
+    /// running scan can show its top-level totals filling in without aggregating the tree.
+    /// Called from <see cref="Commit"/>, under the scan's lock; costs one walk up the parents per
+    /// folder, nothing per file.</summary>
+    private void AddLive(int dir, IReadOnlyList<(string Name, int LastWrite)> folders, long bytes, long files)
+    {
+        if (dir == Root)
+        {
+            if (_liveNames is null)
+            {
+                _liveNames = new string[folders.Count];
+                for (int i = 0; i < folders.Count; i++) _liveNames[i] = folders[i].Name;
+                _liveBytes = new long[folders.Count];
+                _liveFiles = new long[folders.Count];
+            }
+            _liveRootBytes += bytes;
+            _liveRootFiles += files;
+            return;
+        }
+        if (_liveBytes is null || _liveFiles is null) return;
+        int top = dir;
+        while (top > Root && Dirs[top].Parent != Root) top = Dirs[top].Parent;
+        int slot = top - Dirs[Root].FirstChild;
+        if ((uint)slot >= (uint)_liveBytes.Length) return;
+        _liveBytes[slot] += bytes;
+        _liveFiles[slot] += files;
+    }
+
+    /// <summary>What has been measured so far under each top-level folder. Only for the scanner,
+    /// under the same lock as <see cref="Commit"/>; null until the root has been listed.</summary>
+    internal StorageLiveTotals? SnapshotLive()
+    {
+        if (_liveNames is null || _liveBytes is null || _liveFiles is null) return null;
+        int n = _liveNames.Length;
+        var order = new int[n];
+        for (int i = 0; i < n; i++) order[i] = i;
+        var bytes = _liveBytes;
+        Array.Sort(order, (a, b) => bytes[b].CompareTo(bytes[a]));
+        var list = new List<StorageLiveFolder>(Math.Min(n, LiveFolderLimit));
+        for (int i = 0; i < n && list.Count < LiveFolderLimit; i++)
+            list.Add(new StorageLiveFolder(_liveNames[order[i]], bytes[order[i]], _liveFiles[order[i]]));
+        return new StorageLiveTotals(list, n, _liveRootBytes, _liveRootFiles);
+    }
+
     // ---- building (the scanner, demo data and tests) ---------------------------------------
 
     /// <summary>Build a tree by hand: demo data and tests. The scanner uses the same calls.</summary>
@@ -454,6 +555,7 @@ public sealed class StorageTree
         if (denied) { d.Flags |= FlagDenied; DeniedFolders++; }
         d.FirstFile = FileRecs.Count;
         d.FileCount = files.Count;
+        long liveBytes = 0;
         foreach (var f in files)
         {
             var fileName = names.Slice(f.NameStart, f.NameLength);
@@ -464,9 +566,10 @@ public sealed class StorageTree
                 Category = (byte)FileCategories.Of(fileName), Flags = f.OnlineOnly ? FlagOnlineOnly : (byte)0, LastWrite = f.LastWrite,
             });
             if (f.OnlineOnly) d.OnlineOnly += f.Size;
-            else { d.Size += f.Size; d.Allocated += f.Allocated; }
+            else { d.Size += f.Size; d.Allocated += f.Allocated; liveBytes += f.Size; }
             d.Files++;
         }
+        AddLive(dir, folders, liveBytes, files.Count);
         d.FirstChild = Dirs.Count;
         d.ChildCount = folders.Count;
         var ids = new int[folders.Count];
