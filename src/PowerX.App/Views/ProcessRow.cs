@@ -75,6 +75,9 @@ public sealed class ProcessRow : INotifyPropertyChanged
     private ulong _memRaw = ulong.MaxValue;
     private double _ioRaw = double.NaN;
     private ulong _totalRam;
+    private int _threadsRaw = -1;
+    private int _memberCount = -1;
+    private string? _monogramFor;
 
     public ProcessRowKind Kind { get => _kind; private set => Set(ref _kind, value); }
 
@@ -140,14 +143,22 @@ public sealed class ProcessRow : INotifyPropertyChanged
     /// inside an expanded group.</summary>
     public void ShowProcess(ProcessInfo p, string display, ImageSource? icon, ulong totalRam, bool child, bool grouped)
     {
+        // A slot usually shows the same process as on the last refresh: the texts made from its
+        // PID and names are only formatted again when those change, not for every row every tick.
+        bool sameProcess = (_kind is ProcessRowKind.Process or ProcessRowKind.Child) && _pid == p.Pid && _key.Length > 0;
+        bool sameNames = sameProcess && _name == p.Name && _displayName == display;
         Kind = child ? ProcessRowKind.Child : ProcessRowKind.Process;
-        Key = $"p:{p.Pid}";
+        if (!sameProcess)
+        {
+            Key = $"p:{p.Pid}";
+            PidText = p.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        if (!sameNames)
+            Tip = display == p.Name ? $"{p.Name}  ·  PID {p.Pid}" : $"{display}\n{p.Name}  ·  PID {p.Pid}";
         Pid = p.Pid;
         Name = p.Name;
         DisplayName = display;
         CountText = "";
-        PidText = p.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        Tip = display == p.Name ? $"{p.Name}  ·  PID {p.Pid}" : $"{display}\n{p.Name}  ·  PID {p.Pid}";
         NameWeight = FontWeights.Normal;
         // In the grouped view a single process lines up with the groups' names (past the chevron
         // column); a child is indented one step further, as under a Task Manager app.
@@ -161,14 +172,21 @@ public sealed class ProcessRow : INotifyPropertyChanged
     /// <summary>Show a group of processes with one name, folded or expanded.</summary>
     public void ShowGroup(ProcessGroup g, string display, ImageSource? icon, ulong totalRam, bool expanded)
     {
+        // As in ShowProcess: format the key, count and tip only when they would read differently.
+        bool sameGroup = _kind == ProcessRowKind.Group && _key.AsSpan(2).SequenceEqual(g.Key);
+        bool sameTexts = sameGroup && _memberCount == g.Members.Count && _name == g.Name && _displayName == display;
         Kind = ProcessRowKind.Group;
-        Key = $"g:{g.Key}";
+        if (!sameGroup) Key = $"g:{g.Key}";
+        if (!sameTexts)
+        {
+            _memberCount = g.Members.Count;
+            CountText = $"({g.Members.Count})";
+            Tip = $"{display}\n{g.Members.Count} processes of {g.Name}";
+        }
         Pid = g.Main.Pid;
         Name = g.Name;
         DisplayName = display;
-        CountText = $"({g.Members.Count})";
         PidText = "";
-        Tip = $"{display}\n{g.Members.Count} processes of {g.Name}";
         NameWeight = FontWeights.SemiBold;
         NameMargin = new Thickness(4, 0, 0, 0);
         ChevronVisibility = Visibility.Visible;
@@ -184,8 +202,9 @@ public sealed class ProcessRow : INotifyPropertyChanged
         Icon = icon;
         IconVisibility = icon is null ? Visibility.Collapsed : Visibility.Visible;
         MonogramVisibility = icon is null ? Visibility.Visible : Visibility.Collapsed;
-        if (icon is null)
+        if (icon is null && _monogramFor != display)
         {
+            _monogramFor = display;
             Monogram = ProcessVisuals.Monogram(display);
             MonogramBrush = ProcessVisuals.MonogramBrush(display);
         }
@@ -222,7 +241,11 @@ public sealed class ProcessRow : INotifyPropertyChanged
             IoHeat = Design.DiskHeat(io / (1024 * 1024) * 2);
         }
 
-        Threads = threads.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (threads != _threadsRaw)
+        {
+            _threadsRaw = threads;
+            Threads = threads.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
 
         // The left bar tracks the greater of CPU load and a scaled memory share, so a process
         // that's hogging either resource stands out while scrolling.
