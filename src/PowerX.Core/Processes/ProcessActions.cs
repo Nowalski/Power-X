@@ -115,15 +115,32 @@ public static class ProcessActions
         if (order.Count == 0)
             return ActionResult.Fail("This is PowerX itself. Close PowerX instead of ending its process tree.");
 
+        // Each one only if it is still the process the snapshot saw: while the user read the
+        // confirmation, a child could exit and its ID go to an unrelated program, which was then
+        // ended in its place.
+        var started = StartTimes(snapshot);
         var failures = 0;
         foreach (var p in order)
-            if (!Ended(EndTask(p))) failures++;
+        {
+            var r = started.TryGetValue(p, out long fileTime) ? EndTask(p, fileTime) : EndTask(p);
+            if (!Ended(r)) failures++;
+        }
         return failures == 0 ? ActionResult.Ok : ActionResult.Fail(failures == 1 ? "1 process could not be ended" : $"{failures} processes could not be ended");
     }
 
     /// <summary>The process is gone: ended now, or it had already exited by the time PowerX got to
     /// it (a helper that quit with its parent), which is not a failure to end it.</summary>
-    internal static bool Ended(ActionResult r) => r.Success || r.Message == AlreadyEnded;
+    internal static bool Ended(ActionResult r) => r.Success || r.Message is AlreadyEnded or Replaced;
+
+    /// <summary>Each process's start time in the snapshot, as the FILETIME
+    /// <see cref="EndTask(int, long?)"/> compares; processes with none are left out.</summary>
+    internal static Dictionary<int, long> StartTimes(ProcessSnapshot snapshot)
+    {
+        var map = new Dictionary<int, long>();
+        foreach (var p in snapshot.Processes)
+            if (p.StartTime is { } t) map.TryAdd(p.Pid, t.ToFileTime());
+        return map;
+    }
 
     public static ActionResult Suspend(int pid) => WithHandle(pid, ProcessNative.PROCESS_SUSPEND_RESUME, h =>
         ProcessNative.NtSuspendProcess(h) == 0 ? ActionResult.Ok : ActionResult.Fail("Suspend failed"));
@@ -219,7 +236,7 @@ public static class ProcessActions
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetProcessTimes(nint process, out long creation, out long exit, out long kernel, out long user);
 
-    private const string Replaced =
+    internal const string Replaced =
         "That process has already ended, and Windows has given its process ID to another program, so nothing was ended.";
 
     private static long? CreationTime(nint handle) =>
