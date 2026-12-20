@@ -172,7 +172,9 @@ folder). Rules:
 ### Test fixtures
 
 - A tiny hand-built valid `.mdmp` (header + `SystemInfoStream` + `ModuleListStream` +
- `ExceptionStream`, no memory) checked into `tests/fixtures/` as bytes.
+ `ExceptionStream`, no memory). As shipped, `MinidumpReaderTests` in
+ `tests/PowerX.Core.Tests/CrashDiagnosticsTests.cs` builds it in code and writes it to a temp
+ file, rather than checking a binary fixture in.
 - Truncated / bad-signature / RVA-past-EOF / count-overflow variants.
 - Real `Report.wer` samples (INI text) for the common `EventType`s, with paths scrubbed.
 - A captured Event 1000 / 1026 XML sample.
