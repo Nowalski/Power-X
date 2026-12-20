@@ -805,7 +805,10 @@ public sealed partial class StoragePage : Page
             await Dialogs.InfoAsync("Not sent to the Recycle Bin", error, XamlRoot);
             return;
         }
-        if (StorageSession.Tree is { } tree && (item ?? tree.Find(path)) is { } found) tree.MarkRemoved(found);
+        // Looked up by path in the tree as it is now: the item's index belongs to the tree the
+        // menu was built from, and a scan running in the background may have replaced it since
+        // (the old index would take an unrelated folder's figures out of the new tree).
+        if (StorageSession.Tree is { } tree && tree.Find(path) is { } found) tree.MarkRemoved(found);
         StorageSession.Forget(path);
         _contentKey = null;
         StorageSession.Raise();
