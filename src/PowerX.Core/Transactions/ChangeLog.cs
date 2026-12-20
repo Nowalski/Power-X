@@ -55,7 +55,12 @@ public sealed class ChangeLog
             {
                 if (!FolderIsSafe()) return;
                 // SafeFile refuses a link at the file name itself; FolderIsSafe covers the folders.
-                if (!Diagnostics.SafeFile.AppendAllText(_path, JsonSerializer.Serialize(record, Json) + Environment.NewLine))
+                // A crash or power cut in the middle of an earlier append can leave the file ending
+                // in half a line. Appending straight after it glued this record onto that fragment,
+                // and the reader then dropped both as one corrupt line, so start a fresh line.
+                string text = JsonSerializer.Serialize(record, Json) + Environment.NewLine;
+                if (EndsMidLine(_path)) text = Environment.NewLine + text;
+                if (!Diagnostics.SafeFile.AppendAllText(_path, text))
                     throw new IOException("The change history file is a link or has other names; it was not written.");
                 RotateIfLarge();
             });
@@ -97,18 +102,53 @@ public sealed class ChangeLog
                 foreach (var line in File.ReadLines(_path))
                 {
                     if (string.IsNullOrWhiteSpace(line)) continue;
-                    try
-                    {
-                        // "required" only checks that a property is present: an explicit null
-                        // still gets through, and a null TweakId made RevertableChanges throw on
-                        // its dictionary key, losing the whole history over one bad line.
-                        if (JsonSerializer.Deserialize<ChangeRecord>(line, Json) is { } r && IsComplete(r)) result.Add(r);
-                    }
-                    catch (JsonException) { /* skip corrupt line, keep history readable */ }
+                    // "required" only checks that a property is present: an explicit null
+                    // still gets through, and a null TweakId made RevertableChanges throw on
+                    // its dictionary key, losing the whole history over one bad line. A corrupt
+                    // line is skipped, keeping the rest of the history readable.
+                    if (ParseLine(line) is { } r) result.Add(r);
                 }
                 return (IReadOnlyList<ChangeRecord>)result;
             });
         }
+    }
+
+    /// <summary>True when the file exists, is not empty and its last byte is not a line feed.</summary>
+    internal static bool EndsMidLine(string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (fs.Length == 0) return false;
+            fs.Seek(-1, SeekOrigin.End);
+            return fs.ReadByte() != '\n';
+        }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
+    // Every record is written with TweakId as its first property.
+    private const string RecordStart = "{\"TweakId\":";
+
+    /// <summary>
+    /// One history line. A line that does not parse may be a whole record that an older build
+    /// appended right after a torn, half-written one; the record at the end is then still read.
+    /// </summary>
+    private static ChangeRecord? ParseLine(string line)
+    {
+        try
+        {
+            if (JsonSerializer.Deserialize<ChangeRecord>(line, Json) is { } r && IsComplete(r)) return r;
+        }
+        catch (JsonException) { /* try the tail below */ }
+
+        int start = line.LastIndexOf(RecordStart, StringComparison.Ordinal);
+        if (start <= 0) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<ChangeRecord>(line[start..], Json) is { } tail && IsComplete(tail) ? tail : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     private static bool IsComplete(ChangeRecord r) =>

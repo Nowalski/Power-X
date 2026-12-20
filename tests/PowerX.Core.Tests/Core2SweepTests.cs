@@ -79,3 +79,47 @@ public class Core2WerLocalizedTests
         finally { File.Delete(clr); File.Delete(hang); }
     }
 }
+
+public class Core2ChangeLogTornLineTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"px-torn-{Guid.NewGuid():N}");
+    private string LogPath => Path.Combine(_dir, "change-history.jsonl");
+
+    public Core2ChangeLogTornLineTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
+    private static PowerX.Core.Transactions.ChangeRecord Rec(string id) => new()
+    {
+        TweakId = id, TweakName = id, Action = PowerX.Core.Transactions.ChangeAction.Apply, Success = true,
+        PreviousState = "Default", ResultingState = "Applied",
+        Timestamp = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+    };
+
+    [Fact]
+    public void A_record_glued_onto_a_torn_line_is_still_read()
+    {
+        string first = System.Text.Json.JsonSerializer.Serialize(Rec("a.one"));
+        string torn = System.Text.Json.JsonSerializer.Serialize(Rec("b.torn"))[..40];
+        string glued = System.Text.Json.JsonSerializer.Serialize(Rec("c.after"));
+        File.WriteAllText(LogPath, first + "\n" + torn + glued + "\n");
+
+        new PowerX.Core.Transactions.ChangeLog(LogPath).ReadAll()
+            .Select(r => r.TweakId).Should().Equal("a.one", "c.after");
+    }
+
+    [Fact]
+    public void EndsMidLine_detects_a_file_cut_off_before_its_newline()
+    {
+        PowerX.Core.Transactions.ChangeLog.EndsMidLine(LogPath).Should().BeFalse("a missing file needs no newline");
+        File.WriteAllText(LogPath, "");
+        PowerX.Core.Transactions.ChangeLog.EndsMidLine(LogPath).Should().BeFalse();
+        File.WriteAllText(LogPath, "{\"TweakId\":\"x\"}\r\n");
+        PowerX.Core.Transactions.ChangeLog.EndsMidLine(LogPath).Should().BeFalse();
+        File.WriteAllText(LogPath, "{\"TweakId\":\"x\"}\n{\"TweakId\":\"y\",\"Twe");
+        PowerX.Core.Transactions.ChangeLog.EndsMidLine(LogPath).Should().BeTrue();
+    }
+}
