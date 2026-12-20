@@ -54,7 +54,8 @@ public static class CleanupInsights
     public static CleanupGroup GroupOf(string id) => id switch
     {
         "recycle-bin" or "user-temp" or "windows-temp" => CleanupGroup.Temporary,
-        "edge-cache" or "chrome-cache" or "inet-cache" => CleanupGroup.Browsers,
+        "edge-cache" or "chrome-cache" or "inet-cache" or "firefox-cache" or "brave-cache"
+            or "vivaldi-cache" or "opera-cache" or "opera-gx-cache" => CleanupGroup.Browsers,
         "crash-dumps" or "kernel-dumps" or "setup-logs" => CleanupGroup.DiagnosticData,
         _ => CleanupGroup.WindowsCaches,
     };

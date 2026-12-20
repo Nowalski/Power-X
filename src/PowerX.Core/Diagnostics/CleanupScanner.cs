@@ -59,7 +59,7 @@ public static partial class CleanupScanner
         // The Windows folder comes from GetWindowsDirectory, which no user setting can move.
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
 
-        return
+        List<CleanupTarget> targets =
         [
             new CleanupTarget
             {
@@ -152,17 +152,127 @@ public static partial class CleanupScanner
             {
                 Id = "edge-cache", Name = "Microsoft Edge cache", RecommendedDefault = false,
                 Description = "Edge's browser cache (not history, cookies or passwords). Close Edge first or locked files are skipped.",
-                Paths = User(@"Microsoft\Edge\User Data\Default\Cache", @"Microsoft\Edge\User Data\Default\Code Cache"),
+                Paths = ChromiumCache(@"Microsoft\Edge\User Data"),
                 PresetSkipReason = userSkip,
             },
             new CleanupTarget
             {
                 Id = "chrome-cache", Name = "Google Chrome cache", RecommendedDefault = false,
                 Description = "Chrome's browser cache (not history, cookies or passwords). Close Chrome first.",
-                Paths = User(@"Google\Chrome\User Data\Default\Cache", @"Google\Chrome\User Data\Default\Code Cache"),
+                Paths = ChromiumCache(@"Google\Chrome\User Data"),
                 PresetSkipReason = userSkip,
             },
         ];
+
+        // The other browsers are listed only when they are installed for this user, so the page
+        // does not offer four empty rows. Only their cache folders, never the profile itself:
+        // history, cookies, passwords and bookmarks live next to these and are not touched.
+        if (local is not null)
+        {
+            void Chromium(string id, string name, string userData, string close)
+            {
+                if (!Directory.Exists(Path.Combine(local, userData))) return;
+                targets.Add(new CleanupTarget
+                {
+                    Id = id, Name = name, RecommendedDefault = false,
+                    Description = $"{close}'s browser cache (not history, cookies or passwords). Close {close} first or locked files are skipped.",
+                    Paths = ChromiumCache(userData),
+                });
+            }
+            Chromium("brave-cache", "Brave cache", @"BraveSoftware\Brave-Browser\User Data", "Brave");
+            Chromium("vivaldi-cache", "Vivaldi cache", @"Vivaldi\User Data", "Vivaldi");
+
+            // Opera keeps its cache in a folder of its own under LocalAppData (the profile is in
+            // Roaming), directly or, in newer versions, under Default.
+            foreach (var (id, name, dir) in new[]
+            {
+                ("opera-cache", "Opera cache", @"Opera Software\Opera Stable"),
+                ("opera-gx-cache", "Opera GX cache", @"Opera Software\Opera GX Stable"),
+            })
+            {
+                string root = Path.Combine(local, dir);
+                if (!Directory.Exists(root)) continue;
+                targets.Add(new CleanupTarget
+                {
+                    Id = id, Name = name, RecommendedDefault = false,
+                    Description = $"{name[..^6]}'s browser cache (not history, cookies or passwords). Close {name[..^6]} first or locked files are skipped.",
+                    Paths = OperaCachePaths(root),
+                });
+            }
+
+            // Firefox: LocalAppData\Mozilla\Firefox\Profiles\<profile> holds only caches (the
+            // profile with history, cookies and logins is under Roaming). Only cache2 and
+            // startupCache are cleaned.
+            string ffProfiles = Path.Combine(local, @"Mozilla\Firefox\Profiles");
+            var ff = FirefoxCachePaths(ffProfiles, SubfolderNames(ffProfiles));
+            if (ff.Length > 0)
+                targets.Add(new CleanupTarget
+                {
+                    Id = "firefox-cache", Name = "Mozilla Firefox cache", RecommendedDefault = false,
+                    Description = "Firefox's browser cache (not history, cookies or passwords). Close Firefox first or locked files are skipped.",
+                    Paths = ff,
+                });
+        }
+        return targets;
+
+        string[] ChromiumCache(string userData)
+        {
+            if (local is null) return [];
+            string dir = Path.Combine(local, userData);
+            return ChromiumCachePaths(dir, SubfolderNames(dir));
+        }
+    }
+
+    /// <summary>The cache folders of a Chromium browser's profiles under <paramref name="userDataDir"/>:
+    /// Default (always, so a browser that has not run yet still has its usual path) and every
+    /// "Profile N" folder in <paramref name="subfolders"/>. Only Cache and Code Cache.</summary>
+    internal static string[] ChromiumCachePaths(string userDataDir, IEnumerable<string> subfolders)
+    {
+        var profiles = new List<string> { "Default" };
+        profiles.AddRange(subfolders
+            .Where(IsChromiumProfileFolder)
+            .OrderBy(n => n.Length).ThenBy(n => n, StringComparer.OrdinalIgnoreCase));
+        return profiles
+            .SelectMany(p => new[] { Path.Combine(userDataDir, p, "Cache"), Path.Combine(userDataDir, p, "Code Cache") })
+            .ToArray();
+    }
+
+    /// <summary>"Profile 1", "Profile 12": the extra profiles Chromium creates. Not "System Profile"
+    /// or "Guest Profile", and nothing with a path separator.</summary>
+    internal static bool IsChromiumProfileFolder(string name) =>
+        name.StartsWith("Profile ", StringComparison.OrdinalIgnoreCase)
+        && name.Length > 8 && name[8..].All(char.IsAsciiDigit);
+
+    /// <summary>Opera's cache folders under its LocalAppData folder.</summary>
+    internal static string[] OperaCachePaths(string root) =>
+    [
+        Path.Combine(root, "Cache"), Path.Combine(root, "Code Cache"),
+        Path.Combine(root, "Default", "Cache"), Path.Combine(root, "Default", "Code Cache"),
+    ];
+
+    /// <summary>The cache2 and startupCache folders of every Firefox profile folder in
+    /// <paramref name="subfolders"/> (names like "abcd1234.default-release").</summary>
+    internal static string[] FirefoxCachePaths(string profilesDir, IEnumerable<string> subfolders) =>
+        subfolders
+            .Where(n => n.Length > 0 && n is not "." and not ".." && n.IndexOfAny(['\\', '/']) < 0)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(n => new[] { Path.Combine(profilesDir, n, "cache2"), Path.Combine(profilesDir, n, "startupCache") })
+            .ToArray();
+
+    /// <summary>The names of the real folders (not links) directly under <paramref name="dir"/>;
+    /// empty when it does not exist or cannot be read.</summary>
+    private static List<string> SubfolderNames(string dir)
+    {
+        try
+        {
+            if (!Directory.Exists(dir)) return [];
+            return Directory.EnumerateDirectories(dir, "*", new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+            }).Select(Path.GetFileName).OfType<string>().ToList();
+        }
+        catch (Exception) { return []; }
     }
 
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
