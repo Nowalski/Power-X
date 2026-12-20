@@ -58,7 +58,8 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="DiagHost" AutomationProperties.Name="Host or IP address" Grid.Column="0" PlaceholderText="Host or IP (e.g. 1.1.1.1)" Text="1.1.1.1" />
+                        <TextBox x:Name="DiagHost" AutomationProperties.Name="Host or IP address" Grid.Column="0" PlaceholderText="Host or IP (e.g. 1.1.1.1)" Text="1.1.1.1"
+                                 KeyDown="DiagHost_KeyDown" />
                         <Button x:Name="PingButton" Grid.Column="1" Content="Ping" Click="Ping_Click" />
                         <Button x:Name="TraceButton" Grid.Column="2" Content="Trace" Click="Trace_Click" />
                         <Button x:Name="DnsButton" Grid.Column="3" Content="DNS" Click="Dns_Click" />

@@ -114,6 +114,14 @@ public sealed partial class NetworkPage : Page
 
     private CancellationTokenSource? _diagCts;
 
+    /// <summary>Enter in the host box pings it, the most common of the three.</summary>
+    private void DiagHost_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter || !PingButton.IsEnabled) return;
+        e.Handled = true;
+        Ping_Click(PingButton, new RoutedEventArgs());
+    }
+
     private async void Ping_Click(object s, RoutedEventArgs e) =>
         await RunDiag(ct => PowerX.Core.Diagnostics.NetTools.PingAsync(DiagHost.Text.Trim(), 6, DiagLine, ct));
 

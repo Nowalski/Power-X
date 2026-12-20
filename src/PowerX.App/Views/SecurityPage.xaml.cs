@@ -188,6 +188,14 @@ public sealed partial class SecurityPage : Page
         }
     }
 
+    /// <summary>Enter in the box runs the check, as it would in a search field.</summary>
+    private void PathBox_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter || !CheckButton.IsEnabled) return;
+        e.Handled = true;
+        Check_Click(CheckButton, new RoutedEventArgs());
+    }
+
     private async void Check_Click(object sender, RoutedEventArgs e)
     {
         string input = PathBox.Text.Trim().Trim('"');

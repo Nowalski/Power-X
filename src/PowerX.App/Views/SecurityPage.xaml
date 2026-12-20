@@ -66,8 +66,9 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="PathBox" AutomationProperties.Name="File path or SHA-256 hash" Grid.Column="0" PlaceholderText="Path to a file, or a SHA-256 hash" />
-                        <Button x:Name="BrowseButton" Grid.Column="1" Content="Browse" Click="Browse_Click" />
+                        <TextBox x:Name="PathBox" AutomationProperties.Name="File path or SHA-256 hash" Grid.Column="0" PlaceholderText="Path to a file, or a SHA-256 hash"
+                                 KeyDown="PathBox_KeyDown" />
+                        <Button x:Name="BrowseButton" Grid.Column="1" Content="Browse…" Click="Browse_Click" />
                         <Button x:Name="CheckButton" Grid.Column="2" Content="Check" Style="{StaticResource AccentButtonStyle}" Click="Check_Click" />
                     </Grid>
                     <TextBlock x:Name="HashText" Style="{StaticResource MonoStyle}" FontSize="12" IsTextSelectionEnabled="True" Visibility="Collapsed" />
