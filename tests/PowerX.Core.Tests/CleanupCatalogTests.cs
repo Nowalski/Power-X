@@ -281,7 +281,9 @@ public sealed class CleanupCatalogTests : IDisposable
     {
         var env = _m.Env() with { SystemDrive = "Q:" + Path.DirectorySeparatorChar };   // _m's drive is "another" drive
         string root = Path.GetPathRoot(_m.Base)!;
-        CleanupScanner.AcceptEnvRoot(Path.Combine(_m.Base, "cache"), env).Should().NotBeNull("an ordinary folder on another drive");
+        // On Windows the test folder lives under C:\Users\...\Temp, which is itself refused (another user's profile).
+        if (!OperatingSystem.IsWindows())
+            CleanupScanner.AcceptEnvRoot(Path.Combine(_m.Base, "cache"), env).Should().NotBeNull("an ordinary folder on another drive");
         foreach (var top in new[] { "Program Files", "WindowsApps", "ProgramData", "Users", "System Volume Information" })
             CleanupScanner.AcceptEnvRoot(Path.Combine(root, top, "x"), env).Should().BeNull(top);
         CleanupScanner.AcceptEnvRoot(Path.Combine(_m.Profile, "x"), env).Should().NotBeNull("the own profile is fine");
