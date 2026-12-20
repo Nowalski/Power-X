@@ -55,7 +55,7 @@ internal static class ProfileCommand
         AnsiConsole.Write(new Panel(Markup.Escape(p.Description)).Header($"[teal]{Markup.Escape(p.Name)}[/]").Border(BoxBorder.Rounded));
         if (p.Tone == ProfileTone.Restore)
         {
-            AnsiConsole.MarkupLine("[grey]Reverts every tweak PowerX has applied.[/]");
+            AnsiConsole.MarkupLine("[grey]Reverts every tweak PowerX has applied that is still on, as recorded in the change history.[/]");
             return 0;
         }
 
@@ -87,13 +87,15 @@ internal static class ProfileCommand
         var engine = BuildEngine();
         var action = restore ? ChangeAction.Revert : ChangeAction.Apply;
 
-        IReadOnlyList<string> ids = restore
-            ? engine.GetAllStatus(detected).Where(s => s.State == TweakState.Applied).Select(s => s.Definition.Id).ToList()
-            : p.TweakIds;
+        // Restore undoes only what PowerX applied (from the change history), not every tweak that
+        // happens to read as Applied: one Windows or a policy already set is not PowerX's to undo.
+        IReadOnlyList<string> ids = restore ? engine.RestoreTargets(detected) : p.TweakIds;
 
         if (ids.Count == 0)
         {
-            AnsiConsole.MarkupLine(restore ? "[grey]Nothing to restore.[/]" : "[grey]Profile has no tweaks.[/]");
+            AnsiConsole.MarkupLine(restore
+                ? "[grey]Nothing to restore: no tweak PowerX applied is still on.[/]"
+                : "[grey]Profile has no tweaks.[/]");
             return 0;
         }
 

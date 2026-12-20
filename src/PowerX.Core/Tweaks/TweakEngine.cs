@@ -193,6 +193,22 @@ public sealed class TweakEngine
     }
 
     public ChangeLog History => _changeLog;
+
+    /// <summary>
+    /// What "Restore Windows defaults" reverts: the tweaks whose latest successful change in the
+    /// history is a PowerX Apply that left them Applied, and that are still Applied now. A tweak
+    /// that reads as Applied only because Windows, a policy or another tool set it that way was
+    /// never PowerX's to undo, so it is left alone. In history order.
+    /// </summary>
+    public IReadOnlyList<string> RestoreTargets(TweakContext? context = null)
+    {
+        var ctx = context ?? TweakContext.Detect();
+        var ids = new List<string>();
+        foreach (var r in _changeLog.RevertableChanges())
+            if (_catalog.ContainsKey(r.TweakId) && GetStatus(r.TweakId, ctx).State == TweakState.Applied)
+                ids.Add(r.TweakId);
+        return ids;
+    }
 }
 
 public sealed record TweakStatus(TweakDefinition Definition, TweakState State, string? Note);

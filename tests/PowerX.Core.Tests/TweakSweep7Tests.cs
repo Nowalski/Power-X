@@ -206,3 +206,58 @@ public class DismSizeGroupingTests
         info.SharedWithWindowsBytes.Should().Be((long)(7.95 * 1024 * 1024 * 1024));
     }
 }
+
+public class RestoreTargetsTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"px-restore-{Guid.NewGuid():N}");
+
+    public RestoreTargetsTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
+    private sealed class FixedOperation(TweakState state) : ITweakOperation
+    {
+        public TweakState Detect(TweakContext c) => state;
+        public TweakOutcome Apply(TweakContext c) => TweakOutcome.Ok(TweakState.Applied);
+        public TweakOutcome Revert(TweakContext c) => TweakOutcome.Ok(TweakState.Default);
+        public bool Verify(TweakContext c) => true;
+    }
+
+    private static TweakDefinition Def(string id, TweakState state) => new()
+    {
+        Id = id, Name = id, Category = "Test", WhatItDoes = "a", WhyYouMightWant = "b", Downside = "c",
+        Risk = TweakRisk.Low, Operation = new FixedOperation(state),
+    };
+
+    private static PowerX.Core.Transactions.ChangeRecord Rec(string id, PowerX.Core.Transactions.ChangeAction a, string result) => new()
+    {
+        TweakId = id, TweakName = id, Action = a, Success = true, PreviousState = "Default", ResultingState = result,
+        Timestamp = DateTimeOffset.UnixEpoch,
+    };
+
+    [Fact]
+    public void Restore_reverts_only_what_powerx_applied_and_is_still_on()
+    {
+        string path = Path.Combine(_dir, "change-history.jsonl");
+        File.WriteAllLines(path, new[]
+        {
+            Rec("t.mine", PowerX.Core.Transactions.ChangeAction.Apply, "Applied"),
+            Rec("t.reverted", PowerX.Core.Transactions.ChangeAction.Apply, "Applied"),
+            Rec("t.reverted", PowerX.Core.Transactions.ChangeAction.Revert, "Default"),
+            Rec("t.undone-elsewhere", PowerX.Core.Transactions.ChangeAction.Apply, "Applied"),
+        }.Select(r => System.Text.Json.JsonSerializer.Serialize(r)));
+
+        var engine = new TweakEngine(
+        [
+            Def("t.mine", TweakState.Applied),
+            Def("t.reverted", TweakState.Applied),           // on again, but not by PowerX
+            Def("t.undone-elsewhere", TweakState.Default),
+            Def("t.windows-default", TweakState.Applied),    // never touched by PowerX
+        ], new PowerX.Core.Transactions.ChangeLog(path));
+
+        engine.RestoreTargets(new TweakContext(26100, IsElevated: true, DryRun: true)).Should().Equal("t.mine");
+    }
+}
