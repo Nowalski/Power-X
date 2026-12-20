@@ -113,11 +113,20 @@ public static class ProcessDetailsProvider
 
             int count = Math.Min((int)(needed / nint.Size), Math.Min(buffer.Length, max));
             var result = new List<string>(count);
-            Span<char> name = stackalloc char[512];
+            var name = new char[512];
             for (int i = 0; i < count; i++)
             {
                 uint len = ProcessNative.GetModuleFileNameExW(h, buffer[i], name, (uint)name.Length);
-                if (len > 0) result.Add(new string(name[..(int)len]));
+                // A name that fills the buffer was cut short (the call still succeeds): read it
+                // again with room for the longest path instead of listing a truncated one.
+                if (len >= name.Length - 1)
+                {
+                    var big = new char[MaxPathChars + 1];
+                    len = ProcessNative.GetModuleFileNameExW(h, buffer[i], big, (uint)big.Length);
+                    if (len > 0) result.Add(new string(big, 0, (int)Math.Min(len, (uint)big.Length)));
+                    continue;
+                }
+                if (len > 0) result.Add(new string(name, 0, (int)len));
             }
             return result;
         }
