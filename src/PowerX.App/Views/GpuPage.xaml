@@ -14,7 +14,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Spacing="2">
                     <TextBlock Text="GPU" Style="{StaticResource PageTitleStyle}" />
-                    <TextBlock x:Name="AdapterName" Style="{StaticResource SectionHeaderStyle}"
+                    <TextBlock x:Name="AdapterName" Style="{StaticResource SectionHeaderStyle}" Margin="0"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                 </StackPanel>
                 <ComboBox x:Name="AdapterPicker" AutomationProperties.Name="Graphics adapter" Grid.Column="1" VerticalAlignment="Bottom"

@@ -9,7 +9,7 @@
 
             <StackPanel Style="{StaticResource PageHeaderStyle}">
                 <TextBlock Text="Memory" Style="{StaticResource PageTitleStyle}" />
-                <TextBlock x:Name="HwSummary" Style="{StaticResource SectionHeaderStyle}"
+                <TextBlock x:Name="HwSummary" Style="{StaticResource SectionHeaderStyle}" Margin="0"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Reading hardware…"
                            TextWrapping="Wrap" />
             </StackPanel>

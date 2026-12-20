@@ -9,7 +9,7 @@
 
             <StackPanel Style="{StaticResource PageHeaderStyle}">
                 <TextBlock Text="CPU" Style="{StaticResource PageTitleStyle}" />
-                <TextBlock x:Name="CpuName" Style="{StaticResource SectionHeaderStyle}"
+                <TextBlock x:Name="CpuName" Style="{StaticResource SectionHeaderStyle}" Margin="0"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
 
