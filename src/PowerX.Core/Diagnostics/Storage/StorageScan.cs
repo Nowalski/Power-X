@@ -138,6 +138,12 @@ public static partial class StorageScan
             if (!s.Work.TryPop(out var item)) continue;
             try { w.List(item.Dir, item.Path); }
             catch (OperationCanceledException) { }
+            catch (Exception)
+            {
+                // Anything unexpected from one folder (a name the tree cannot store, an odd
+                // file-system error) must still count the folder as done below: a worker that
+                // died here would leave Pending above zero and the scan waiting forever.
+            }
             if (Interlocked.Decrement(ref s.Pending) == 0)
             {
                 s.Done = true;
