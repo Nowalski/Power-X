@@ -41,6 +41,10 @@ public static class ScheduledTasks
     public static bool? GetEnabled(string taskPath)
         => WithTask(taskPath, task => (bool?)(bool)task.Enabled, onError: () => null);
 
+    /// <summary>The task's registration XML, or null if it does not exist / cannot be read.</summary>
+    internal static string? GetXml(string taskPath)
+        => WithTask(taskPath, task => (string?)(string)task.Xml, onError: () => null);
+
     public static ActionResult SetEnabled(string taskPath, bool enabled)
         => WithTask(taskPath,
             task => { task.Enabled = enabled; return ActionResult.Ok; },

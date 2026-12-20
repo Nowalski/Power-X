@@ -30,8 +30,34 @@ public static class StartupDelay
 
     public static string TaskPathFor(StartupEntry e) => $@"\{TaskFolder}\{TaskNameFor(e)}";
 
-    public static bool IsDelayed(StartupEntry e)
-        => ScheduledTasks.GetEnabled(TaskPathFor(e)) is not null;
+    public static bool IsDelayed(StartupEntry e) => DelayTaskNames(e).Count > 0;
+
+    /// <summary>
+    /// The delay tasks in <c>\PowerX</c> that belong to this entry: the one under its own name,
+    /// and a task from an earlier version that named every entry's task after the entry alone
+    /// (see <see cref="LegacyTaskBelongsTo"/>).
+    /// </summary>
+    private static List<string> DelayTaskNames(StartupEntry e)
+    {
+        var names = new List<string>();
+        string current = TaskNameFor(e), legacy = LegacyTaskNameFor(e);
+        if (current != legacy && ScheduledTasks.GetEnabled($@"\{TaskFolder}\{current}") is not null)
+            names.Add(current);
+        if (ScheduledTasks.GetXml($@"\{TaskFolder}\{legacy}") is { } xml
+            && LegacyTaskBelongsTo(e, xml, UserRunHasValue(e.Name)))
+            names.Add(legacy);
+        return names;
+    }
+
+    private static bool UserRunHasValue(string name)
+    {
+        try
+        {
+            using var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
+            return run?.GetValue(name) is not null;
+        }
+        catch (Exception) { return false; }
+    }
 
     public static ActionResult Delay(StartupEntry entry, int seconds)
     {
@@ -75,8 +101,15 @@ public static class StartupDelay
 
             // The principal (current user, or the Users group) comes from the XML; userId stays
             // null so the scheduler does not swap in the account that is registering the task.
+            // A task an earlier version made for this entry under its old shared name would
+            // start the program a second time; the new one replaces it.
+            var earlier = DelayTaskNames(entry).Where(n => n != TaskNameFor(entry)).ToList();
+
             registered = folder.RegisterTask(TaskNameFor(entry), xml, TASK_CREATE_OR_UPDATE,
                 null, null, LogonTypeFor(allUsers));
+
+            foreach (var old in earlier)
+                try { folder.DeleteTask(old, 0); } catch (Exception) { /* left as it was */ }
 
             // Disable the original entry (reversible).
             var disabled = StartupProvider.SetEnabled(entry, false);
@@ -97,9 +130,38 @@ public static class StartupDelay
     /// <summary>An entry every user gets at sign-in (HKLM Run, either registry view).</summary>
     internal static bool IsAllUsers(StartupEntry e) => e.Source is StartupSource.RunMachine or StartupSource.RunMachine32;
 
-    /// <summary>The task's name inside <c>\PowerX</c>. Unchanged from earlier versions, so a delay
-    /// task they made is still found by <see cref="IsDelayed"/> and removed by <see cref="Undelay"/>.</summary>
-    internal static string TaskNameFor(StartupEntry e) => $"Delayed - {Sanitize(e.Name)}";
+    /// <summary>
+    /// The task's name inside <c>\PowerX</c>. A per-user entry keeps the name earlier versions
+    /// gave every task; an all-users entry gets its own, because an HKCU and an HKLM entry (or
+    /// the 64-bit and 32-bit HKLM views) with the same name shared one task: delaying the second
+    /// overwrote the first's task, and undoing either removed the delay of both.
+    /// </summary>
+    internal static string TaskNameFor(StartupEntry e) => e.Source switch
+    {
+        StartupSource.RunMachine => $"{LegacyTaskNameFor(e)} (all users)",
+        StartupSource.RunMachine32 => $"{LegacyTaskNameFor(e)} (all users, 32-bit)",
+        _ => LegacyTaskNameFor(e),
+    };
+
+    /// <summary>The name earlier versions gave the delay task of any entry.</summary>
+    internal static string LegacyTaskNameFor(StartupEntry e) => $"Delayed - {Sanitize(e.Name)}";
+
+    /// <summary>
+    /// Whether a task under the old shared name (<see cref="LegacyTaskNameFor"/>) delays this
+    /// entry, judged from the task itself. A task run for the Users group was only ever made for
+    /// an all-users entry. One run for a single user was made for a per-user entry, or (before
+    /// all-users tasks ran for the group) for an all-users entry; it is the per-user entry's
+    /// when the user has a Run entry by that name, so the two are never both claimed.
+    /// </summary>
+    internal static bool LegacyTaskBelongsTo(StartupEntry e, string taskXml, bool userRunHasName)
+    {
+        bool forGroup;
+        try { forGroup = XDocument.Parse(taskXml).Descendants().Any(x => x.Name.LocalName == "GroupId"); }
+        catch (System.Xml.XmlException) { forGroup = false; }
+
+        if (forGroup) return IsAllUsers(e);
+        return IsAllUsers(e) ? !userRunHasName : e.Source == StartupSource.RunUser;
+    }
 
     /// <summary>The logon type to register with: Group for an all-users task (it runs in the
     /// session of each member of BUILTIN\Users who signs in), the caller's interactive token
@@ -193,12 +255,18 @@ public static class StartupDelay
             svc = Activator.CreateInstance(type);
             svc!.Connect();
 
+            var names = DelayTaskNames(entry);
+            if (names.Count == 0) names.Add(TaskNameFor(entry));
             try
             {
                 folder = svc.GetFolder($"\\{TaskFolder}");
-                folder.DeleteTask(TaskNameFor(entry), 0);
+                foreach (var name in names)
+                {
+                    try { folder.DeleteTask(name, 0); }
+                    catch (Exception ex) when (IsNotFound(ex)) { /* task already gone */ }
+                }
             }
-            catch (Exception ex) when (IsNotFound(ex)) { /* task already gone */ }
+            catch (Exception ex) when (IsNotFound(ex)) { /* folder already gone */ }
             catch (Exception ex)
             {
                 // The task is still there. Switching the original entry back on now would start

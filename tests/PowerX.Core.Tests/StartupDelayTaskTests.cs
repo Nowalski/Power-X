@@ -102,11 +102,48 @@ public class StartupDelayTaskTests
     [Fact]
     public void The_task_name_is_the_one_earlier_versions_used_so_their_tasks_are_still_found()
     {
-        // Undelay deletes TaskNameFor, IsDelayed looks up TaskPathFor: both must keep the
-        // "\PowerX\Delayed - <name>" form older versions registered.
-        var e = new StartupEntry { Name = "Contoso Sync", Command = "x.exe", Source = StartupSource.RunMachine, Enabled = true };
+        // A per-user entry keeps the "\PowerX\Delayed - <name>" form older versions registered;
+        // an all-users one is found under that legacy name too (see LegacyTaskBelongsTo).
+        var e = new StartupEntry { Name = "Contoso Sync", Command = "x.exe", Source = StartupSource.RunUser, Enabled = true };
         StartupDelay.TaskNameFor(e).Should().Be("Delayed - Contoso Sync");
         StartupDelay.TaskPathFor(e).Should().Be(@"\PowerX\Delayed - Contoso Sync");
+        StartupDelay.LegacyTaskNameFor(e with { Source = StartupSource.RunMachine }).Should().Be("Delayed - Contoso Sync");
+    }
+
+    [Fact]
+    public void Entries_with_the_same_name_in_different_Run_keys_get_different_tasks()
+    {
+        var names = new[] { StartupSource.RunUser, StartupSource.RunMachine, StartupSource.RunMachine32 }
+            .Select(src => StartupDelay.TaskNameFor(new StartupEntry { Name = "Contoso Sync", Command = "x.exe", Source = src, Enabled = true }))
+            .ToList();
+        names.Should().OnlyHaveUniqueItems();
+        names.Should().AllSatisfy(n => n.Should().StartWith("Delayed - Contoso Sync"));
+    }
+
+    private static string LegacyXml(bool allUsers) => StartupDelay.BuildTaskXml(Spec(allUsers));
+
+    [Theory]
+    // A task for the Users group was only made for an all-users entry.
+    [InlineData(true, StartupSource.RunMachine, false, true)]
+    [InlineData(true, StartupSource.RunMachine32, true, true)]
+    [InlineData(true, StartupSource.RunUser, true, false)]
+    // A single-user task is the per-user entry's when there is one by that name...
+    [InlineData(false, StartupSource.RunUser, true, true)]
+    [InlineData(false, StartupSource.RunMachine, true, false)]
+    // ...otherwise an all-users entry delayed before all-users tasks ran for the group.
+    [InlineData(false, StartupSource.RunMachine, false, true)]
+    public void A_legacy_task_is_claimed_by_exactly_the_entry_it_was_made_for(bool groupTask, StartupSource source, bool userRunHasName, bool belongs)
+    {
+        var e = new StartupEntry { Name = "Contoso Sync", Command = "x.exe", Source = source, Enabled = true };
+        StartupDelay.LegacyTaskBelongsTo(e, LegacyXml(groupTask), userRunHasName).Should().Be(belongs);
+    }
+
+    [Fact]
+    public void Task_Scheduler_xml_with_a_UTF16_declaration_is_read()
+    {
+        string xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n" + LegacyXml(allUsers: true);
+        var e = new StartupEntry { Name = "x", Command = "x.exe", Source = StartupSource.RunMachine, Enabled = true };
+        StartupDelay.LegacyTaskBelongsTo(e, xml, userRunHasName: true).Should().BeTrue();
     }
 
     [Fact]
