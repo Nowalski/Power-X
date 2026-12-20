@@ -43,6 +43,7 @@ internal static class Help
         Row("powerx reboot", "Whether a restart is pending, and why  [--json]");
         Row("powerx reliability", "Restarts, crashes, failed updates and the stability index  [--days N]");
         Row("powerx battery", "Battery wear, cycle count and runtime");
+        Row("powerx sleep", "What keeps the PC awake, the wake timers and devices that can wake it, and what woke it recently  [--days N] [--json]");
         Row("powerx temps", "Every temperature reading Windows exposes (ACPI thermal zones, disk sensors)");
         Row("powerx storage [path]", "Size the folders under a path (default: your user folder), largest first  [--files for the 50 largest files]");
         Row("powerx startup", "Every autostart entry with its state and measured boot impact  [--broken]");

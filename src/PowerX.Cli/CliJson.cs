@@ -87,4 +87,53 @@ internal static class CliJson
         w.WriteEndArray();
         w.WriteEndObject();
     });
+
+    public static string Sleep(SleepWakeReport report) => Write(w =>
+    {
+        w.WriteStartObject();
+        w.WriteBoolean("requestsRead", report.RequestsRead);
+        w.WriteStartArray("requests");
+        foreach (var r in report.Requests)
+        {
+            w.WriteStartObject();
+            w.WriteString("category", r.Category);
+            w.WriteString("kind", r.Kind.ToString().ToLowerInvariant());
+            w.WriteString("requester", r.Requester);
+            w.WriteString("name", r.DisplayName);
+            if (r.Reason is null) w.WriteNull("reason"); else w.WriteString("reason", r.Reason);
+            w.WriteBoolean("blocksSleep", r.BlocksSleep);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteStartArray("wakeTimers");
+        foreach (var t in report.WakeTimers)
+        {
+            w.WriteStartObject();
+            w.WriteString("kind", t.Kind.ToString().ToLowerInvariant());
+            w.WriteString("requester", t.Requester);
+            if (t.Expires is null) w.WriteNull("expires"); else w.WriteString("expires", t.Expires);
+            if (t.Reason is null) w.WriteNull("reason"); else w.WriteString("reason", t.Reason);
+            if (t.TaskPath is null) w.WriteNull("task"); else w.WriteString("task", t.TaskPath);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteStartArray("wakeArmedDevices");
+        foreach (var d in report.WakeArmedDevices) w.WriteStringValue(d);
+        w.WriteEndArray();
+        w.WriteStartArray("recentWakes");
+        foreach (var e in report.RecentWakes)
+        {
+            w.WriteStartObject();
+            if (e.SleptAt is { } s) w.WriteString("sleptAt", s); else w.WriteNull("sleptAt");
+            w.WriteString("wokeAt", e.WokeAt);
+            if (e.Source is null) w.WriteNull("source"); else w.WriteString("source", e.Source);
+            if (e.TaskPath is null) w.WriteNull("task"); else w.WriteString("task", e.TaskPath);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteStartArray("notes");
+        foreach (var n in report.Notes) w.WriteStringValue(n);
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
 }

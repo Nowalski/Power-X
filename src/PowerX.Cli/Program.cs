@@ -55,6 +55,7 @@ try
         "reboot" or "pending-reboot" => RebootCommand.Run(rest),
         "reliability" or "stability" => ReliabilityCommand.Run(rest),
         "battery" => BatteryCommand.Run(rest),
+        "sleep" or "wake" => SleepCommand.Run(rest),
         "temps" => TempsCommand.Run(rest),
         "storage" or "du" => StorageCommand.Run(rest),
         "startup" or "autoruns" => StartupCommand.Run(rest),
