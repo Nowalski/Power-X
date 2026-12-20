@@ -139,7 +139,7 @@ public sealed partial class ProgramsPage : Page
             {
                 Title = "Could not start the uninstaller",
                 Content = result.Message ?? "Unknown error.",
-                CloseButtonText = "Close", XamlRoot = XamlRoot,
+                CloseButtonText = "OK", XamlRoot = XamlRoot,
             });
     }
 }

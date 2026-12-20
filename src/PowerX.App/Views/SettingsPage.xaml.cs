@@ -436,8 +436,9 @@ public sealed partial class SettingsPage : Page
             {
                 Title = "Import setup",
                 Content = new ScrollViewer { Content = body, MaxHeight = 380 },
-                PrimaryButtonText = normal > 0 ? $"Apply {normal} tweak{Fmt.S(normal)}" : risky > 0 ? "Continue" : "Close",
-                CloseButtonText = "Cancel",
+                // Nothing to apply: one Close button, not a Close beside a Cancel that do the same.
+                PrimaryButtonText = normal > 0 ? $"Apply {normal} tweak{Fmt.S(normal)}" : risky > 0 ? "Continue" : "",
+                CloseButtonText = normal + risky > 0 ? "Cancel" : "Close",
                 DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
             };
             if (await Services.Dialogs.ShowAsync(dlg) != ContentDialogResult.Primary || normal + risky == 0) return;

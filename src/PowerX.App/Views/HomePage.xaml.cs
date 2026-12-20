@@ -244,7 +244,7 @@ public sealed partial class HomePage : Page
                     await Dialogs.ShowAsync(new ContentDialog
                     {
                         Title = $"{label} failed", Content = result.Message ?? "Unknown error.",
-                        CloseButtonText = "Close", XamlRoot = XamlRoot,
+                        CloseButtonText = "OK", XamlRoot = XamlRoot,
                     });
             }
             finally { btn.IsEnabled = true; }
