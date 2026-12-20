@@ -246,7 +246,9 @@ public static class SystemSnapshot
     /// snapshot time at all. A time more than a day ahead is a name an older PowerX wrote in a
     /// non-Gregorian calendar (2569 for 2026 in Thai Buddhist): such a snapshot looked newer
     /// than every real one forever, so no new snapshot was taken and pruning deleted the real
-    /// ones. For those <paramref name="useFileTime"/> is set: the file's own time is used.
+    /// ones. A year before 2000 is the same mistake the other way round (1448 in Um Al-Qura, an
+    /// era year in the Japanese calendar): it looked older than every real snapshot and was the
+    /// first one pruned. For those <paramref name="useFileTime"/> is set: the file's own time is used.
     /// </summary>
     internal static bool TryWhenFromName(string name, DateTimeOffset now, out DateTimeOffset when, out bool useFileTime)
     {
@@ -254,7 +256,7 @@ public static class SystemSnapshot
         if (!DateTimeOffset.TryParseExact(name, NameFormat, System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.AssumeLocal, out when))
             return false;
-        if (when > now.AddDays(1)) useFileTime = true;
+        if (when > now.AddDays(1) || when.Year < 2000) useFileTime = true;
         return true;
     }
 

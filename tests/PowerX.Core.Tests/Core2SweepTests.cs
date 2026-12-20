@@ -168,6 +168,10 @@ public class Core2SnapshotNameTests
             .Should().BeTrue();
         fileTime.Should().BeTrue("a Thai Buddhist year must not look like the newest snapshot forever");
 
+        PowerX.Core.Diagnostics.SystemSnapshot.TryWhenFromName("14480629-080000", now, out _, out fileTime)
+            .Should().BeTrue();
+        fileTime.Should().BeTrue("an Um Al-Qura year must not look like the oldest snapshot and be pruned first");
+
         PowerX.Core.Diagnostics.SystemSnapshot.TryWhenFromName("not-a-time", now, out _, out _).Should().BeFalse();
     }
 }
