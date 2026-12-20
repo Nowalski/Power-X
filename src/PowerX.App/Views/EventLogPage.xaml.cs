@@ -153,7 +153,7 @@ public sealed partial class EventLogPage : Page
             Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
         });
 
-        return new Border { Style = (Style)AppResources.Get("CardStyle"), Margin = new Thickness(0, 3, 0, 3), Child = text };
+        return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = text };
     }
 
     // Exceptions (a file held open by Excel, a folder that cannot be written) are reported

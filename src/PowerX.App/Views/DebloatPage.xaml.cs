@@ -181,7 +181,7 @@ public sealed partial class DebloatPage : Page
         grid.Children.Add(text);
         grid.Children.Add(remove);
 
-        return new Border { Style = (Style)AppResources.Get("CardStyle"), Margin = new Thickness(0, 3, 0, 3), Child = grid };
+        return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = grid };
     }
 
     private async Task RemoveOne(AppVm vm)

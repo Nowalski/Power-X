@@ -280,7 +280,7 @@ public sealed partial class StartupPage : Page
         Grid.SetColumn(text, 0); Grid.SetColumn(toggle, 1); Grid.SetColumn(menuBtn, 2);
         grid.Children.Add(text); grid.Children.Add(toggle); grid.Children.Add(menuBtn);
 
-        return new Border { Style = (Style)Application.Current.Resources["CardStyle"], Margin = new Thickness(0, 3, 0, 3), Child = grid };
+        return new Border { Style = (Style)Application.Current.Resources["CardStyle"], Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = grid };
     }
 
     private async void Toggle_Toggled(object sender, RoutedEventArgs e)

@@ -43,9 +43,9 @@
             <StackPanel x:Name="Sections" Spacing="6" Padding="0,0,0,12" />
         </ScrollViewer>
 
-        <!-- 18 px sides, as the app cards above have, so "Remove selected" lines up with their
+        <!-- 14 px sides, as the app cards above have, so "Remove selected" lines up with their
              Remove buttons and the text with their checkboxes. -->
-        <Border Grid.Row="4" Style="{StaticResource CardStyle}" Padding="18,10">
+        <Border Grid.Row="4" Style="{StaticResource CardStyle}" Padding="14,10">
             <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

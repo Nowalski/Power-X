@@ -90,7 +90,7 @@ public sealed partial class TasksPage : Page
             foreach (var t in items) List.Children.Add(BuildRow(t));
         }
         if (List.Children.Count == 0)
-            List.Children.Add(new TextBlock { Text = Fmt.NoMatch("tasks", _filter, _all.Count, "No scheduled tasks were found. Press Refresh to read them again.", _reviewedOnly ? "turn off Reviewed only" : null), TextWrapping = TextWrapping.Wrap, Style = (Style)AppResources.Get("MutedStyle") });
+            List.Children.Add(new TextBlock { Text = Fmt.NoMatch("tasks", _filter, _all.Count, "No scheduled tasks were found. Press Rescan to read them again.", _reviewedOnly ? "turn off Reviewed only" : null), TextWrapping = TextWrapping.Wrap, Style = (Style)AppResources.Get("MutedStyle") });
     }
 
     private Border BuildRow(ScheduledTaskInfo t)
@@ -161,7 +161,7 @@ public sealed partial class TasksPage : Page
         Grid.SetColumn(text, 0); Grid.SetColumn(toggle, 1);
         grid.Children.Add(text); grid.Children.Add(toggle);
 
-        return new Border { Style = (Style)AppResources.Get("CardStyle"), Margin = new Thickness(0, 3, 0, 3), Child = grid };
+        return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = grid };
     }
 
     private async void Toggle_Toggled(object sender, RoutedEventArgs e)
