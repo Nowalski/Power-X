@@ -102,12 +102,15 @@ public sealed partial class CrashPage : Page
 
     private Border BuildCard(CrashInsight i)
     {
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        // A WrapPanel, as on Startup: a horizontal StackPanel measured a long subject (a full
+        // module path, a stop code with its driver) at infinite width, so it was cut off at the
+        // card edge and took the chips and the time with it. Now they move to a second line.
+        var header = new Controls.WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 4, VerticalAlignment = VerticalAlignment.Center };
         header.Children.Add(new TextBlock
         {
             Text = i.Subject,
             Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
         });
         header.Children.Add(Chip(KindWord(i.Kind), KindBrush(i.Kind)));
         header.Children.Add(Chip(ConfWord(i.Confidence), ConfBrush(i.Confidence)));
