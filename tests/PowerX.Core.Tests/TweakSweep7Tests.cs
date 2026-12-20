@@ -80,3 +80,56 @@ public class TelemetryDefaultTests
         RegistryTweakOperation.RevertValue(spec, 1).Should().Be(0);
     }
 }
+
+public class GpuAggregationTests
+{
+    private const string Luid = "luid_0x00000000_0x0001E92C";
+
+    [Fact]
+    public void Same_type_engines_use_the_busiest_not_the_sum()
+    {
+        var samples = new List<(string, double)>
+        {
+            ($"pid_1_{Luid}_phys_0_eng_2_engtype_Copy", 70),
+            ($"pid_2_{Luid}_phys_0_eng_3_engtype_Copy", 60),
+        };
+        var result = PowerX.Core.Telemetry.GpuMetricsProvider.GroupEngineLoads(samples, []);
+        result.Values.Single()["Copy"].Should().Be(70);
+    }
+
+    [Fact]
+    public void Processes_on_one_engine_add_up()
+    {
+        var samples = new List<(string, double)>
+        {
+            ($"pid_1_{Luid}_phys_0_eng_0_engtype_3D", 20),
+            ($"pid_2_{Luid}_phys_0_eng_0_engtype_3D", 25),
+            ($"pid_2_{Luid}_phys_0_eng_1_engtype_3D", 5),
+        };
+        var result = PowerX.Core.Telemetry.GpuMetricsProvider.GroupEngineLoads(samples, []);
+        result.Values.Single()["3D"].Should().Be(45);
+    }
+
+    [Fact]
+    public void Engine_index_parses_only_digits()
+    {
+        PowerX.Core.Telemetry.GpuMetricsProvider.ParseIndex("pid_1_phys_0_eng_12_engtype_3D", "_eng_").Should().Be(12);
+        PowerX.Core.Telemetry.GpuMetricsProvider.ParseIndex("pid_1_phys_3_eng_12_engtype_3D", "_phys_").Should().Be(3);
+        PowerX.Core.Telemetry.GpuMetricsProvider.ParseIndex("luid_0x0_0x1_phys_0", "_eng_").Should().Be(-1);
+    }
+
+    [Fact]
+    public void Two_identical_gpus_both_stay_and_a_virtual_copy_goes()
+    {
+        var list = new List<PowerX.Core.Interop.DxgiAdapter>
+        {
+            new("RTX 4090", 1, 24UL << 30, 0, 0, false),
+            new("RTX 4090", 2, 24UL << 30, 0, 0, false),
+            new("RTX 4090", 3, 0, 0, 0, false),           // indirect-display duplicate
+            new("Microsoft Basic Render Driver", 4, 0, 0, 0, true),
+        };
+        var kept = PowerX.Core.Telemetry.GpuMetricsProvider.SelectRealAdapters(list);
+        kept.Select(k => k.Adapter.Luid).Should().Equal(1, 2);
+        kept.Select(k => k.Name).Should().Equal("RTX 4090", "RTX 4090 (2)");
+    }
+}

@@ -24,6 +24,10 @@ public sealed class GpuMetricsProvider : IDisposable
     private bool _broken;
     private long _lastOpenAttemptMs;
 
+    // Reused every tick: one entry per physical engine, and the known-LUID set.
+    private readonly Dictionary<EngineKey, EngineSum> _perEngine = [];
+    private readonly HashSet<long> _knownLuids = [];
+
     /// <summary>How long to wait before trying the counters again after they failed to open,
     /// and the least time between two rebuilds of the adapter list.</summary>
     internal static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(30);
@@ -79,18 +83,10 @@ public sealed class GpuMetricsProvider : IDisposable
             if (Pdh.PdhCollectQueryData(_query) != 0)
                 return ProviderResult<GpuMetrics>.NotAvailable("No GPU counter data");
 
-            // Group engine utilisation by (adapter LUID, engine type) — the LUID is embedded in
-            // every instance name (…luid_0xHHHHHHHH_0xLLLLLLLL…) and is the only way to tell two
-            // GPUs' numbers apart; summing across everything the way an earlier version did makes
-            // a second GPU's usage silently blend into the first one's.
-            var byAdapterAndType = new Dictionary<long, Dictionary<string, double>>();
-            foreach (var (name, value) in Pdh.ReadArray(_engineCounter))
-            {
-                long luid = ParseLuid(name);
-                string type = ParseEngineType(name);
-                var byType = byAdapterAndType.TryGetValue(luid, out var d) ? d : byAdapterAndType[luid] = new(StringComparer.OrdinalIgnoreCase);
-                byType[type] = byType.GetValueOrDefault(type) + value;
-            }
+            // Group engine utilisation by adapter LUID — embedded in every instance name
+            // (…luid_0xHHHHHHHH_0xLLLLLLLL…) and the only way to tell two GPUs' numbers apart —
+            // then by engine type. See GroupEngineLoads for how the numbers combine.
+            var byAdapterAndType = GroupEngineLoads(Pdh.ReadArray(_engineCounter), _perEngine);
 
             var dedicatedByAdapter = SumByLuid(Pdh.ReadArray(_dedicatedCounter));
             var sharedByAdapter = SumByLuid(Pdh.ReadArray(_sharedCounter));
@@ -100,20 +96,18 @@ public sealed class GpuMetricsProvider : IDisposable
             // and every adapter showed 0%. Counters for a LUID the list does not know mean the
             // list is out of date: read it again (at most every RetryInterval).
             var adapters = QueryAdapters();
-            var known = adapters.Select(a => a.Luid).ToHashSet();
-            if (Refresh.ShouldRefresh(byAdapterAndType.Keys, known, NowMs))
+            FillLuids(_knownLuids, adapters);
+            if (Refresh.ShouldRefresh(byAdapterAndType.Keys, _knownLuids, NowMs))
             {
                 adapters = RefreshAdapters();
-                Refresh.Refreshed(byAdapterAndType.Keys, adapters.Select(a => a.Luid).ToHashSet(), NowMs);
+                FillLuids(_knownLuids, adapters);
+                Refresh.Refreshed(byAdapterAndType.Keys, _knownLuids, NowMs);
             }
-            var perAdapter = new List<GpuAdapterUsage>();
-            foreach (var a in adapters.Where(a => a.Luid != 0))
+            var perAdapter = new List<GpuAdapterUsage>(adapters.Count);
+            foreach (var a in adapters)
             {
-                var byType = byAdapterAndType.GetValueOrDefault(a.Luid) ?? new Dictionary<string, double>();
-                var engines = byType
-                    .Select(kv => new GpuEngineLoad(kv.Key, Math.Clamp(kv.Value, 0, 100)))
-                    .OrderByDescending(e => e.Percent)
-                    .ToList();
+                if (a.Luid == 0) continue;
+                var engines = ToEngineLoads(byAdapterAndType.GetValueOrDefault(a.Luid));
                 perAdapter.Add(new GpuAdapterUsage
                 {
                     Luid = a.Luid,
@@ -126,23 +120,25 @@ public sealed class GpuMetricsProvider : IDisposable
                 });
             }
 
-            // Blended totals across every adapter — what the Home tile and the GPU page's hero
-            // gauge show, matching this method's behaviour before per-adapter data existed.
+            // Combined view across every adapter — what the Home tile and the GPU page's hero
+            // gauge show. The busiest adapter's engine of each type, not a sum: two GPUs each
+            // 60% busy are not one GPU at 100%.
             var blendedByType = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             foreach (var byType in byAdapterAndType.Values)
                 foreach (var (type, value) in byType)
-                    blendedByType[type] = blendedByType.GetValueOrDefault(type) + value;
-            var blendedEngines = blendedByType
-                .Select(kv => new GpuEngineLoad(kv.Key, Math.Clamp(kv.Value, 0, 100)))
-                .OrderByDescending(e => e.Percent)
-                .ToList();
+                    blendedByType[type] = Math.Max(blendedByType.GetValueOrDefault(type), value);
+            var blendedEngines = ToEngineLoads(blendedByType);
+
+            ulong dedicatedTotal = 0, sharedTotal = 0;
+            foreach (ulong v in dedicatedByAdapter.Values) dedicatedTotal += v;
+            foreach (ulong v in sharedByAdapter.Values) sharedTotal += v;
 
             var metrics = new GpuMetrics
             {
                 UtilizationPercent = blendedEngines.Count > 0 ? blendedEngines[0].Percent : 0,
                 Engines = blendedEngines,
-                DedicatedMemoryUsed = dedicatedByAdapter.Values.Aggregate(0UL, (a, b) => a + b),
-                SharedMemoryUsed = sharedByAdapter.Values.Aggregate(0UL, (a, b) => a + b),
+                DedicatedMemoryUsed = dedicatedTotal,
+                SharedMemoryUsed = sharedTotal,
                 Timestamp = DateTimeOffset.UtcNow,
                 Adapters = perAdapter,
             };
@@ -155,6 +151,72 @@ public sealed class GpuMetricsProvider : IDisposable
             _log.LogWarning(ex, "GPU sample failed");
             return ProviderResult<GpuMetrics>.NotAvailable(ex.Message);
         }
+    }
+
+    internal readonly record struct EngineKey(long Luid, int Phys, int Engine);
+    internal record struct EngineSum(string Type, double Percent);
+
+    /// <summary>
+    /// Per adapter LUID, the load of each engine type. Like Task Manager: the per-process
+    /// instances of one physical engine (same LUID, phys_ and eng_) add up to that engine's load,
+    /// and an engine type's load is its busiest engine's — not the sum over every engine of that
+    /// type, which made a GPU with two Copy or Video engines read up to twice its real use.
+    /// <paramref name="perEngine"/> is scratch space, cleared here, so a tick allocates nothing
+    /// per counter instance.
+    /// </summary>
+    internal static Dictionary<long, Dictionary<string, double>> GroupEngineLoads(
+        IReadOnlyList<(string Name, double Value)> samples, Dictionary<EngineKey, EngineSum> perEngine)
+    {
+        perEngine.Clear();
+        for (int i = 0; i < samples.Count; i++)
+        {
+            var (name, value) = samples[i];
+            var key = new EngineKey(ParseLuid(name), ParseIndex(name, "_phys_"), ParseIndex(name, "_eng_"));
+            ref var sum = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(perEngine, key, out bool existed);
+            if (!existed) sum.Type = ParseEngineType(name);
+            sum.Percent += value;
+        }
+
+        var result = new Dictionary<long, Dictionary<string, double>>();
+        foreach (var (key, sum) in perEngine)
+        {
+            if (!result.TryGetValue(key.Luid, out var byType))
+                result[key.Luid] = byType = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            byType[sum.Type] = Math.Max(byType.GetValueOrDefault(sum.Type), sum.Percent);
+        }
+        return result;
+    }
+
+    /// <summary>The number after <paramref name="marker"/> (e.g. <c>_eng_</c>) in an instance
+    /// name, or -1 when there is none, so such instances still group together.</summary>
+    internal static int ParseIndex(string instance, string marker)
+    {
+        int i = instance.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (i < 0) return -1;
+        var rest = instance.AsSpan(i + marker.Length);
+        int len = 0;
+        while (len < rest.Length && char.IsAsciiDigit(rest[len])) len++;
+        return len > 0 && int.TryParse(rest[..len], out int n) ? n : -1;
+    }
+
+    private static List<GpuEngineLoad> ToEngineLoads(Dictionary<string, double>? byType)
+    {
+        var engines = new List<GpuEngineLoad>(byType?.Count ?? 0);
+        if (byType is null) return engines;
+        foreach (var (type, value) in byType)
+            engines.Add(new GpuEngineLoad(type, Math.Clamp(value, 0, 100)));
+        engines.Sort(static (a, b) =>
+        {
+            int byLoad = b.Percent.CompareTo(a.Percent);
+            return byLoad != 0 ? byLoad : string.CompareOrdinal(a.Engine, b.Engine);
+        });
+        return engines;
+    }
+
+    private static void FillLuids(HashSet<long> set, IReadOnlyList<GpuAdapter> adapters)
+    {
+        set.Clear();
+        foreach (var a in adapters) set.Add(a.Luid);
     }
 
     private static Dictionary<long, ulong> SumByLuid(IEnumerable<(string Name, double Value)> items)
@@ -239,20 +301,12 @@ public sealed class GpuMetricsProvider : IDisposable
 
     private static IReadOnlyList<GpuAdapter> BuildAdapterList()
     {
-        var dxgi = Dxgi.EnumerateAdapters().Where(a => !a.IsSoftwareOrRemote).ToList();
-        // A virtual/indirect-display driver (VR compositor, remote-desktop GPU passthrough) can
-        // enumerate the same physical card again under a second LUID with Flags=0 — collapse
-        // exact-name duplicates to the one DXGI reports the most VRAM for, which is consistently
-        // the real entry in testing.
-        var deduped = dxgi
-            .GroupBy(a => a.Description, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.OrderByDescending(a => a.DedicatedVideoMemory).First())
-            .ToList();
+        var deduped = SelectRealAdapters(Dxgi.EnumerateAdapters());
 
         var wmi = QueryWmiAdapters();
 
         var list = new List<GpuAdapter>();
-        foreach (var d in deduped)
+        foreach (var (d, displayName) in deduped)
         {
             var match = wmi.FirstOrDefault(w =>
                 string.Equals(w.Name, d.Description, StringComparison.OrdinalIgnoreCase)
@@ -260,7 +314,7 @@ public sealed class GpuMetricsProvider : IDisposable
                 || d.Description.Contains(w.Name, StringComparison.OrdinalIgnoreCase));
             list.Add(new GpuAdapter
             {
-                Name = d.Description,
+                Name = displayName,
                 Luid = d.Luid,
                 DedicatedMemoryTotal = d.DedicatedVideoMemory,
                 DriverVersion = match?.DriverVersion ?? "",
@@ -281,6 +335,34 @@ public sealed class GpuMetricsProvider : IDisposable
             }));
 
         return list;
+    }
+
+    /// <summary>
+    /// The hardware adapters to list, each with the name to show. A virtual/indirect-display
+    /// driver (VR compositor, remote-desktop GPU passthrough) can enumerate the same card again
+    /// under a second LUID with less (often no) VRAM, so of the adapters sharing a name only those
+    /// with that name's most VRAM are kept. Two identical GPUs both have it and both stay — they
+    /// used to collapse into one — and the second and later are named "Name (2)", "Name (3)" so a
+    /// picker can tell them apart. Adapters are keyed by LUID; DXGI order is kept.
+    /// </summary>
+    internal static List<(DxgiAdapter Adapter, string Name)> SelectRealAdapters(IReadOnlyList<DxgiAdapter> dxgi)
+    {
+        var maxVram = new Dictionary<string, ulong>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in dxgi)
+            if (!a.IsSoftwareOrRemote)
+                maxVram[a.Description] = Math.Max(maxVram.GetValueOrDefault(a.Description), a.DedicatedVideoMemory);
+
+        var seenLuids = new HashSet<long>();
+        var countByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<(DxgiAdapter, string)>();
+        foreach (var a in dxgi)
+        {
+            if (a.IsSoftwareOrRemote || a.DedicatedVideoMemory < maxVram[a.Description] || !seenLuids.Add(a.Luid))
+                continue;
+            int n = countByName[a.Description] = countByName.GetValueOrDefault(a.Description) + 1;
+            result.Add((a, n == 1 ? a.Description : $"{a.Description} ({n})"));
+        }
+        return result;
     }
 
     private static IReadOnlyList<GpuAdapter> QueryWmiAdapters()
