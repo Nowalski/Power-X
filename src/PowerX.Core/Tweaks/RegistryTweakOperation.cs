@@ -19,6 +19,14 @@ public sealed record RegistryValueSpec(
     object? DefaultValue)
 {
     public bool DeleteKeyTreeOnRevert { get; init; }
+
+    /// <summary>
+    /// Other live values that are also what Windows ships, besides <see cref="DefaultValue"/>
+    /// (or an absent value). Some PCs come with the value set and others without it, and both
+    /// must read as Default. For such a spec, Apply remembers which of these was there and
+    /// Revert puts that one back, instead of always writing <see cref="DefaultValue"/>.
+    /// </summary>
+    public IReadOnlyList<object> OtherDefaults { get; init; } = [];
 }
 
 /// <summary>
@@ -49,7 +57,7 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
             }
 
             if (ValueEquals(live, liveKind, v.AppliedValue, v.Kind)) applied++;
-            else if (ValueEquals(live, liveKind, v.DefaultValue, v.Kind)) def++;
+            else if (DefaultChoice(live, liveKind, exists: true, v) is not null) def++;
         }
         if (applied == _values.Length) return TweakState.Applied;
         if (def == _values.Length) return TweakState.Default;
@@ -79,14 +87,22 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
             foreach (var v in _values)
             {
                 var snapshot = Capture(v);
-                var expected = ExpectedAfterWrite(v, revert);
+                object? revertValue = revert ? RevertValue(v, ReadPriorDefault(v)) : null;
+                var expected = ExpectedAfterWrite(v, revert, revertValue);
                 snapshots.Add(new WriteSnapshot(snapshot, expected, Attempted: true));
-                WriteValue(v, revert);
+                WriteValue(v, revert, revertValue);
             }
 
             var result = Detect(context);
             if (result != target)
                 throw new InvalidOperationException($"Post-write state was {result}, expected {target}.");
+            foreach (var snap in snapshots)
+            {
+                var original = snap.Original;
+                if (original.Spec.OtherDefaults.Count == 0) continue;
+                StorePriorDefault(original.Spec, revert ? null
+                    : DefaultChoice(original.Value, original.Kind ?? RegistryValueKind.Unknown, original.ValueExisted, original.Spec));
+            }
             return TweakOutcome.Ok(result);
         }
         catch (Exception ex)
@@ -112,7 +128,7 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
         }
     }
 
-    private static void WriteValue(RegistryValueSpec v, bool revert)
+    private static void WriteValue(RegistryValueSpec v, bool revert, object? revertValue)
     {
         using var root = OpenRoot(v.Hive);
         if (revert && v.DeleteKeyTreeOnRevert)
@@ -121,7 +137,7 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
             return;
         }
 
-        object? value = revert ? v.DefaultValue : v.AppliedValue;
+        object? value = revert ? revertValue : v.AppliedValue;
         if (value is null)
         {
             using var key = root.OpenSubKey(v.SubKey, writable: true);
@@ -147,10 +163,10 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
         return new CapturedValue(v, KeyExisted: true, ValueExisted: true, value, kind);
     }
 
-    private static ExpectedValue ExpectedAfterWrite(RegistryValueSpec v, bool revert)
+    private static ExpectedValue ExpectedAfterWrite(RegistryValueSpec v, bool revert, object? revertValue)
     {
         bool keyAbsent = revert && v.DeleteKeyTreeOnRevert;
-        object? value = revert ? v.DefaultValue : v.AppliedValue;
+        object? value = revert ? revertValue : v.AppliedValue;
         return new ExpectedValue(
             KeyAbsent: keyAbsent,
             ValueExists: !keyAbsent && value is not null,
@@ -224,6 +240,76 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
             writable.SetValue(original.Spec.Name, original.Value!, original.Kind!.Value);
         else
             writable.DeleteValue(original.Spec.Name, throwOnMissingValue: false);
+    }
+
+    /// <summary>Marks "the value was absent" in <see cref="DefaultChoice"/> and the store.</summary>
+    internal const int AbsentChoice = -1;
+
+    /// <summary>
+    /// Which of a spec's default values a live value is: <see cref="AbsentChoice"/> when absent,
+    /// 0 for <see cref="RegistryValueSpec.DefaultValue"/>, n for <c>OtherDefaults[n - 1]</c>, or
+    /// null when it is none of them (Applied or Custom).
+    /// </summary>
+    internal static int? DefaultChoice(object? live, RegistryValueKind liveKind, bool exists, RegistryValueSpec v)
+    {
+        if (!exists || live is null) return AbsentChoice;
+        if (ValueEquals(live, liveKind, v.DefaultValue, v.Kind)) return 0;
+        for (int i = 0; i < v.OtherDefaults.Count; i++)
+            if (ValueEquals(live, liveKind, v.OtherDefaults[i], v.Kind)) return i + 1;
+        return null;
+    }
+
+    /// <summary>
+    /// The value Revert writes (null = delete) for a remembered <see cref="DefaultChoice"/>.
+    /// Nothing remembered, or a choice this spec does not have, falls back to DefaultValue; so a
+    /// tampered store can only pick among the spec's own defaults.
+    /// </summary>
+    internal static object? RevertValue(RegistryValueSpec v, int? choice) => choice switch
+    {
+        AbsentChoice => null,
+        int n when n >= 1 && n <= v.OtherDefaults.Count => v.OtherDefaults[n - 1],
+        _ => v.DefaultValue,
+    };
+
+    // Where Apply notes which default a value had, beside the hive it belongs to. HKLM's copy
+    // is writable only by administrators, the same rights the HKLM tweaks themselves need.
+    private static (RegistryKey Root, string SubKey)? PriorDefaultStore(RegistryHive2 hive) => hive switch
+    {
+        RegistryHive2.LocalMachine => (Registry.LocalMachine, @"SOFTWARE\PowerX\TweakDefaults"),
+        RegistryHive2.CurrentUser => (Registry.CurrentUser, @"Software\PowerX\TweakDefaults"),
+        _ => null,
+    };
+
+    internal static string PriorDefaultName(RegistryValueSpec v) => v.SubKey + "\\" + v.Name;
+
+    private static int? ReadPriorDefault(RegistryValueSpec v)
+    {
+        if (v.OtherDefaults.Count == 0 || PriorDefaultStore(v.Hive) is not { } store) return null;
+        try
+        {
+            using var key = store.Root.OpenSubKey(store.SubKey);
+            return key?.GetValue(PriorDefaultName(v)) is int choice ? choice : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>Remembers (or, with null, forgets) a spec's prior default. Best effort: the
+    /// tweak itself already succeeded, and without the note Revert writes DefaultValue.</summary>
+    private static void StorePriorDefault(RegistryValueSpec v, int? choice)
+    {
+        if (PriorDefaultStore(v.Hive) is not { } store) return;
+        try
+        {
+            if (choice is null)
+            {
+                using var existing = store.Root.OpenSubKey(store.SubKey, writable: true);
+                existing?.DeleteValue(PriorDefaultName(v), throwOnMissingValue: false);
+                return;
+            }
+            using var key = store.Root.CreateSubKey(store.SubKey, writable: true);
+            key.SetValue(PriorDefaultName(v), choice.Value, RegistryValueKind.DWord);
+        }
+        catch (Exception) { /* see summary */ }
     }
 
     private static bool ExactValueEquals(object? left, object? right) => (left, right) switch

@@ -624,7 +624,9 @@ public static class TweakCatalog
             Sources = [new Evidence("Policy DataCollection\\AllowTelemetry (0 Security, 1 Required)", "https://learn.microsoft.com/windows/privacy/configure-windows-diagnostic-data-in-your-organization")],
             Operation = new RegistryTweakOperation(
                 new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", RegistryValueKind.DWord, 1, null),
-                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "MaxTelemetryAllowed", RegistryValueKind.DWord, 1, null)),
+                // Stock Windows often already has MaxTelemetryAllowed = 3 (no cap) here, and some
+                // installs have no value at all: both are Default, and revert puts back whichever was there.
+                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "MaxTelemetryAllowed", RegistryValueKind.DWord, 1, null) { OtherDefaults = [3] }),
         },
 
         // ---------------------------------------------------------------- Taskbar, Start, Explorer (added 0.1.27)
