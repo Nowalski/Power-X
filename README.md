@@ -49,7 +49,7 @@ Requirements: 64-bit Windows 10 build 19041 or Windows 11. PowerX runs as admini
 
 | Area | |
 |---|---|
-| **Health check** | Scans everything below and lists what's worth doing, most impactful first: pending restart, no active antivirus, firewall holes, disk space and health, broken startup entries, boot slowdown, driver age, battery wear, event-log criticals, recent crashes, System Protection turned off (no restore points to fall back on), unapplied recommended tweaks, and on genuinely weak hardware (a 4 GB, two-thread or hard-drive-only PC) a suggestion to try Potato mode. Every item just points at the page that fixes it; nothing here changes anything by itself. |
+| **Health check** | Scans everything below and lists what's worth doing, most impactful first: pending restart, no active antivirus, firewall holes, a hosts file that hijacks a well-known site or blocks security tools and Windows Update, disk space and health, broken startup entries, boot slowdown, driver age, battery wear, event-log criticals, recent crashes, System Protection turned off (no restore points to fall back on), unapplied recommended tweaks, and on genuinely weak hardware (a 4 GB, two-thread or hard-drive-only PC) a suggestion to try Potato mode. Every item just points at the page that fixes it; nothing here changes anything by itself. |
 | **Monitor** | Real-time CPU (total, per-core, kernel time), memory (physical, commit, pools, cache), GPU (engine and VRAM via PDH, with a real per-adapter breakdown on a multi-GPU machine instead of one blended number), temperatures (ACPI thermal zones plus per-disk sensors; Windows exposes no CPU or GPU sensor without a vendor SDK, so those are left out rather than faked), network throughput and connections, the session minimum, average and peak and the last hour of history for CPU, memory, GPU and network, processes (single-syscall enumeration, per-process CPU, I/O, memory, handles, threads, a real tree, and a plain-language "what is this" note), disks (SMART, temperature, endurance). |
 | **Configure** | A **declarative, evidence-backed tweak engine** (57 tweaks, including Windows AI (Copilot, Recall, Click to Do), Microsoft Edge and Windows Update controls). Every tweak states what it does, why you might want it, the downside, restart needs, whether it is reversible, and whether it is recommended. Curated **profiles** (Recommended, Privacy, Potato mode, Gaming, Restore defaults) apply a visible set in one click with a preview diff. No folklore gamer tweaks ([why](docs/research/TWEAK_RESEARCH.md)). |
 | **Debloat** | About 150 curated entries, Store, consumer and PC-maker apps only, no shell components, nothing pre-selected. Each entry states its removal class and how hard it is to reinstall. |
@@ -91,6 +91,7 @@ dotnet run --project src/PowerX.Cli -- startup --broken
 dotnet run --project src/PowerX.Cli -- tasks --telemetry
 dotnet run --project src/PowerX.Cli -- drivers --old
 dotnet run --project src/PowerX.Cli -- firewall
+dotnet run --project src/PowerX.Cli -- hosts
 dotnet run --project src/PowerX.Cli -- ports --exposed
 dotnet run --project src/PowerX.Cli -- events --24h
 dotnet run --project src/PowerX.Cli -- config export my-setup.json

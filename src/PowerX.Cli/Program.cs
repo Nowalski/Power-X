@@ -62,6 +62,7 @@ try
         "drivers" => DriversCommand.Run(rest),
         "tasks" => TasksCommand.Run(rest),
         "firewall" => FirewallCommand.Run(rest),
+        "hosts" => HostsCommand.Run(rest),
         "events" => EventsCommand.Run(rest),
         "config" => ConfigCommand.Run(rest),
         "doctor" or "health" => DoctorCommand.Run(rest),

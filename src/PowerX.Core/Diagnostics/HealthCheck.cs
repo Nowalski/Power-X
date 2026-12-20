@@ -38,7 +38,7 @@ public sealed record HealthReport
 /// <summary>
 /// Runs the checks PowerX already knows how to make (pending restart, driver age, battery wear,
 /// boot slowdowns, firewall, event-log errors, disk space and health, crashes, broken startup
-/// entries, unapplied recommended tweaks, antivirus status, System Protection, low-spec hardware)
+/// entries, unapplied recommended tweaks, antivirus status, System Protection, the hosts file, low-spec hardware)
 /// and turns them into one prioritised
 /// list. Every item just points at the existing page that handles it — this page never changes
 /// anything by itself. Each check is independent and best-effort: one failing does not blank the
@@ -65,6 +65,7 @@ public static class HealthCheck
         [
             CheckRestart, CheckSecurity, CheckRestoreProtection, CheckFirewall, CheckStorage, CheckStartup,
             CheckScheduledTasks, CheckDrivers, () => CheckBattery(ct), CheckEventLog, CheckCrashes, CheckTweaks,
+            () => HostsItems(HostsFile.Read()),
         ];
 
         var results = await Task.WhenAll(checks.Select(check => Task.Run(() => Safe(check), ct)));
@@ -143,6 +144,36 @@ public static class HealthCheck
                 "Without it Windows keeps no restore points, so there is nothing to roll back to if a driver, an update or a change goes wrong, and \"create a restore point first\" before a profile cannot work. Creating a restore point from Tools turns it on for the system drive.",
                 RecommendationImpact.Medium, "tools", "Open Tools")
             : null;
+
+    /// <summary>The hosts-file items: a hijacked well-known site or a blocked security vendor
+    /// (High), blocked Windows Update / Defender / activation (Medium). A plain ad- or
+    /// telemetry-block list reports nothing. Internal for tests.</summary>
+    internal static List<Recommendation> HostsItems(HostsReport hosts)
+    {
+        var list = new List<Recommendation>();
+        void Add(HostsFindingKind kind, string one, string many, string why, RecommendationImpact impact)
+        {
+            var found = hosts.Findings.Where(f => f.Kind == kind).ToList();
+            if (found.Count == 0) return;
+            string title = found.Count == 1 ? one : string.Format(System.Globalization.CultureInfo.InvariantCulture, many, found.Count);
+            string examples = string.Join(" ", found.Take(3).Select(HostsFile.Describe));
+            if (found.Count > 3) examples += $" And {found.Count - 3} more.";
+            list.Add(R("Security", title, why + " " + examples, impact, "tools", "Open Tools"));
+        }
+        Add(HostsFindingKind.Redirect, "The hosts file sends a well-known site elsewhere",
+            "The hosts file sends {0} well-known sites elsewhere",
+            "Malware and phishing kits do this to fake a login page. If you did not add these lines yourself, remove them (Tools > Hosts file) and run a Defender scan.",
+            RecommendationImpact.High);
+        Add(HostsFindingKind.SecurityBlocked, "The hosts file blocks a security service",
+            "The hosts file blocks {0} security services",
+            "Malware blocks antivirus and scanner sites so they cannot update or be downloaded. If you did not add these lines yourself, remove them and run a Defender scan.",
+            RecommendationImpact.High);
+        Add(HostsFindingKind.UpdatesBlocked, "The hosts file blocks Windows Update",
+            "The hosts file blocks {0} Windows Update or activation addresses",
+            "Updates, Defender definitions or activation can fail while these lines are there. Some privacy tools add them; remove them if updates are failing.",
+            RecommendationImpact.Medium);
+        return list;
+    }
 
     private static List<Recommendation> CheckFirewall()
     {

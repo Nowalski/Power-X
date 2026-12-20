@@ -50,6 +50,7 @@ internal static class Help
         Row("powerx drivers", "Driver inventory with an age flag  [--old]");
         Row("powerx tasks", "Scheduled tasks with a curated stance  [--telemetry | --reviewed]");
         Row("powerx firewall", "Firewall status and broad inbound rules  [--all]");
+        Row("powerx hosts", "Hosts-file entries that redirect well-known sites or block security tools and Windows Update  [--all]");
         Row("powerx ports", "Listening ports, the program behind each, and which are reachable from the network  [--exposed] [--tcp | --udp] [--json]");
         Row("powerx events", "Recent event-log errors, grouped and explained  [--24h | --7d | --30d] [--warnings]");
         Row("powerx config export|import", "Save or apply a shareable tweak setup  (import --apply [--include-security-tradeoffs])");
