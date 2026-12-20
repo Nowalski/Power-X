@@ -14,7 +14,11 @@ public sealed class ProcessProvider
 {
     private readonly ILogger _log;
     private readonly int _logicalCount;
-    private Dictionary<int, (long Cpu100Ns, long IoBytes, DateTimeOffset At)> _prev = new();
+    private Dictionary<int, Sample> _prev = new();
+
+    /// <summary>What one pass saw of a process, for the next pass's rates. The creation time tells
+    /// a reused PID apart from the process that had it before.</summary>
+    internal readonly record struct Sample(long Cpu100Ns, long IoBytes, long CreateTime, DateTimeOffset At);
 
     public ProcessProvider(ILogger<ProcessProvider>? log = null)
     {
@@ -61,7 +65,7 @@ public sealed class ProcessProvider
             }
 
             var list = new List<ProcessInfo>(400);
-            var next = new Dictionary<int, (long, long, DateTimeOffset)>(400);
+            var next = new Dictionary<int, Sample>(400);
             byte* p = (byte*)buffer;
             int totalThreads = 0;
 
@@ -82,19 +86,9 @@ public sealed class ProcessProvider
                 long cpu100Ns = e.KernelTime + e.UserTime;
                 long ioBytes = e.ReadTransferCount + e.WriteTransferCount + e.OtherTransferCount;
 
-                double cpuPercent = 0;
-                double ioRate = 0;
-                if (_prev.TryGetValue(pid, out var prev))
-                {
-                    double secs = (now - prev.At).TotalSeconds;
-                    if (secs > 0)
-                    {
-                        double cpuSecs = (cpu100Ns - prev.Cpu100Ns) / 1e7;
-                        cpuPercent = Math.Clamp(100.0 * cpuSecs / (secs * _logicalCount), 0, 100);
-                        ioRate = Math.Max(0, (ioBytes - prev.IoBytes) / secs);
-                    }
-                }
-                next[pid] = (cpu100Ns, ioBytes, now);
+                var sample = new Sample(cpu100Ns, ioBytes, e.CreateTime, now);
+                var (cpuPercent, ioRate) = Rates(_prev.TryGetValue(pid, out var prev) ? prev : null, sample, _logicalCount);
+                next[pid] = sample;
 
                 string name = e.ImageNameLength > 0 && e.ImageNameBuffer != 0
                     ? new string((char*)e.ImageNameBuffer, 0, e.ImageNameLength / 2)
@@ -135,6 +129,23 @@ public sealed class ProcessProvider
             if (_buffer != 0) { Marshal.FreeHGlobal(_buffer); _buffer = 0; _bufferSize = 0; }
             throw;
         }
+    }
+
+    /// <summary>
+    /// CPU % and I/O bytes/s of a process between two passes. None when there is no earlier pass,
+    /// or when the earlier pass saw a different process under the same PID: Windows reuses PIDs,
+    /// and subtracting the old owner's lifetime totals from the new one's showed a just-started
+    /// process at up to 100 % CPU (or a burst of I/O) for one refresh.
+    /// </summary>
+    internal static (double CpuPercent, double IoBytesPerSec) Rates(Sample? prev, Sample now, int logicalCount)
+    {
+        if (prev is not { } p || p.CreateTime != now.CreateTime) return (0, 0);
+        double secs = (now.At - p.At).TotalSeconds;
+        if (secs <= 0) return (0, 0);
+        double cpuSecs = (now.Cpu100Ns - p.Cpu100Ns) / 1e7;
+        double cpu = Math.Clamp(100.0 * cpuSecs / (secs * Math.Max(1, logicalCount)), 0, 100);
+        double io = Math.Max(0, (now.IoBytes - p.IoBytes) / secs);
+        return (cpu, io);
     }
 
     /// <summary>Build a parent→children map for tree views. Roots are entries whose parent is absent.</summary>

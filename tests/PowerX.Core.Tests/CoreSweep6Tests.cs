@@ -1,0 +1,46 @@
+using FluentAssertions;
+using PowerX.Core.Processes;
+using Xunit;
+
+namespace PowerX.Core.Tests;
+
+/// <summary>Regression tests for the processes / startup / services / programs sweep.</summary>
+public class CoreSweep6Tests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void A_reused_pid_shows_no_cpu_or_io_spike_on_its_first_refresh()
+    {
+        // Two different processes under one PID (different creation times): their lifetime
+        // totals have nothing to do with each other, so no delta between them means anything.
+        var old = new ProcessProvider.Sample(Cpu100Ns: 10_000_000, IoBytes: 1_000, CreateTime: 100, At: T0);
+        var reused = new ProcessProvider.Sample(Cpu100Ns: 300_000_000, IoBytes: 900_000_000, CreateTime: 200, At: T0.AddSeconds(1));
+
+        var (cpu, io) = ProcessProvider.Rates(old, reused, logicalCount: 4);
+
+        cpu.Should().Be(0);
+        io.Should().Be(0);
+    }
+
+    [Fact]
+    public void The_same_process_still_gets_its_rates()
+    {
+        var a = new ProcessProvider.Sample(Cpu100Ns: 0, IoBytes: 0, CreateTime: 100, At: T0);
+        var b = new ProcessProvider.Sample(Cpu100Ns: 10_000_000, IoBytes: 4096, CreateTime: 100, At: T0.AddSeconds(2));
+
+        var (cpu, io) = ProcessProvider.Rates(a, b, logicalCount: 2);
+
+        cpu.Should().BeApproximately(25, 1e-9);   // 1 CPU-second over 2 s on 2 processors
+        io.Should().BeApproximately(2048, 1e-9);
+    }
+
+    [Fact]
+    public void No_earlier_pass_or_no_processor_count_does_not_divide_by_zero()
+    {
+        var b = new ProcessProvider.Sample(10_000_000, 0, 1, T0.AddSeconds(1));
+        ProcessProvider.Rates(null, b, 4).Should().Be((0d, 0d));
+        var (cpu, _) = ProcessProvider.Rates(new ProcessProvider.Sample(0, 0, 1, T0), b, 0);
+        double.IsFinite(cpu).Should().BeTrue();
+    }
+}
