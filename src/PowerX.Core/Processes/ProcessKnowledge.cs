@@ -68,7 +68,7 @@ public static class ProcessKnowledge
             company.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) &&
             IsUnderSystemDirectory(imagePath))
             return new ProcessExplanation(
-                "Signed by Microsoft and running from the Windows system folder. Almost certainly a normal Windows component.",
+                "Its file names Microsoft as the publisher and it runs from the Windows folder. Almost certainly a normal Windows component.",
                 true, "heuristic");
 
         if (!string.IsNullOrEmpty(company))
@@ -86,12 +86,20 @@ public static class ProcessKnowledge
 
     private static bool IsUnderSystemDirectory(string? imagePath)
     {
-        if (string.IsNullOrEmpty(imagePath)) return false;
-        try
-        {
-            string windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-            return imagePath.StartsWith(windir, StringComparison.OrdinalIgnoreCase);
-        }
+        try { return IsUnder(imagePath, Environment.GetFolderPath(Environment.SpecialFolder.Windows)); }
         catch { return false; }
+    }
+
+    /// <summary>
+    /// <paramref name="path"/> is inside <paramref name="folder"/>. A bare prefix test took
+    /// "C:\Windows.old\..." or "C:\WindowsTools\evil.exe" for the Windows folder, so a file there
+    /// that merely claimed Microsoft as its company was called "almost certainly a normal Windows
+    /// component"; and an unknown (empty) folder matched every path.
+    /// </summary>
+    internal static bool IsUnder(string? path, string? folder)
+    {
+        if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(folder)) return false;
+        string prefix = folder.TrimEnd('\\', '/') + "\\";
+        return prefix.Length > 1 && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
 }

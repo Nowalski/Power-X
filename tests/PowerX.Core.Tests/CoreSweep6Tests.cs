@@ -112,4 +112,14 @@ public class CoreSweep6Tests
     public void Starting_a_paused_starting_or_stopping_service_does_not_call_StartService_blindly(
         System.ServiceProcess.ServiceControllerStatus status, string expected)
         => ServiceProvider.StartPlan(status).ToString().Should().Be(expected);
+
+    [Theory]
+    [InlineData(@"C:\Windows\System32\svchost.exe", @"C:\Windows", true)]
+    [InlineData(@"c:\windows\explorer.exe", @"C:\Windows\", true)]
+    [InlineData(@"C:\Windows.old\System32\x.exe", @"C:\Windows", false)]
+    [InlineData(@"C:\WindowsTools\evil.exe", @"C:\Windows", false)]
+    [InlineData(@"C:\Windows\x.exe", "", false)]
+    [InlineData(null, @"C:\Windows", false)]
+    public void Only_a_file_really_inside_the_Windows_folder_counts_as_in_it(string? path, string folder, bool expected)
+        => ProcessKnowledge.IsUnder(path, folder).Should().Be(expected);
 }
