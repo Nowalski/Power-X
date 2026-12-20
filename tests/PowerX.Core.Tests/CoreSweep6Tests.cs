@@ -1,5 +1,6 @@
 using FluentAssertions;
 using PowerX.Core.Processes;
+using PowerX.Core.Services;
 using Xunit;
 
 namespace PowerX.Core.Tests;
@@ -57,5 +58,23 @@ public class CoreSweep6Tests
         ProcessActions.Ended(ActionResult.Fail(ProcessActions.OpenFailure(87))).Should().BeTrue();
         ProcessActions.Ended(ActionResult.Ok).Should().BeTrue();
         ProcessActions.Ended(ActionResult.Fail(ProcessActions.OpenFailure(5))).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_service_description_stored_as_a_resource_reference_is_resolved()
+    {
+        string raw = $"@%SystemRoot%\\system32\\test{Guid.NewGuid():N}.dll,-106";
+        ServiceProvider.ResolveIndirect(raw, _ => "Enables the detection of updates.")
+            .Should().Be("Enables the detection of updates.");
+    }
+
+    [Fact]
+    public void An_unresolvable_reference_falls_back_to_its_inline_text_or_nothing()
+    {
+        ServiceProvider.ResolveIndirect($"@oem{Guid.NewGuid():N}.inf,%Desc%;Realtek audio service", _ => null)
+            .Should().Be("Realtek audio service");
+        ServiceProvider.ResolveIndirect($"@x{Guid.NewGuid():N}.dll,-1", _ => throw new DllNotFoundException())
+            .Should().BeEmpty("a raw DLL reference must never reach the screen");
+        ServiceProvider.ResolveIndirect("Plain text", _ => "never asked").Should().Be("Plain text");
     }
 }

@@ -312,9 +312,42 @@ public static class ServiceProvider
         string account = key.GetValue("ObjectName")?.ToString() ?? "";
         string image = key.GetValue("ImagePath")?.ToString() ?? "";
         string description = key.GetValue("Description")?.ToString() ?? "";
-        if (description.StartsWith('@')) description = ""; // unresolved indirect string
+        if (description.StartsWith('@')) description = ResolveIndirect(description);
         return (mode, account, image, description);
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> IndirectCache = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The text behind a service description stored as a resource reference
+    /// ("@%SystemRoot%\system32\wuaueng.dll,-106"), which is how nearly every Windows service
+    /// stores it. Those used to be blanked, so the Services page showed no description (and its
+    /// filter found nothing by description) for almost every built-in service. Resolved the way
+    /// services.msc does, through SHLoadIndirectString; when that fails, the fallback text an INF
+    /// reference carries after ';' ("@oem3.inf,%Desc%;Realtek audio service"), else empty.
+    /// </summary>
+    internal static string ResolveIndirect(string raw, Func<string, string?>? load = null)
+    {
+        if (!raw.StartsWith('@')) return raw;
+        return IndirectCache.GetOrAdd(raw, r =>
+        {
+            string? loaded = null;
+            try { loaded = (load ?? LoadIndirect)(r); }
+            catch (Exception) { /* not Windows, or a missing resource DLL */ }
+            if (!string.IsNullOrWhiteSpace(loaded) && !loaded.StartsWith('@')) return loaded.Trim();
+            int semi = r.IndexOf(';');
+            return semi >= 0 ? r[(semi + 1)..].Trim() : "";
+        });
+    }
+
+    private static string? LoadIndirect(string raw)
+    {
+        var sb = new System.Text.StringBuilder(1024);
+        return SHLoadIndirectString(raw, sb, sb.Capacity, 0) == 0 ? sb.ToString() : null;
+    }
+
+    [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHLoadIndirectString(string source, System.Text.StringBuilder outBuf, int cchOutBuf, nint reserved);
 
     private static ServiceControllerStatus SafeStatus(ServiceController sc)
     {
