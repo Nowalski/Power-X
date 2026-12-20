@@ -16,8 +16,53 @@
                     <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                Text="Temporary files, app and update caches and leftovers you can safely remove, grouped by kind and labelled by how safe they are. Big items PowerX does not delete itself are explained, with the right Windows tool one click away." />
                 </StackPanel>
-                <Button x:Name="RescanButton" Grid.Column="1" VerticalAlignment="Bottom" Content="Rescan" Click="Rescan_Click" />
+                <Button x:Name="RescanButton" Grid.Column="1" VerticalAlignment="Bottom" Content="Rescan" Click="Rescan_Click"
+                        ToolTipService.ToolTip="Measure every location again" />
             </Grid>
+
+            <!-- The system drive: used and free, and the part of the used space the selection would free. -->
+            <Border x:Name="DriveCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                <StackPanel Spacing="8">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Name="DriveTitle" Text="System drive" Style="{StaticResource SectionHeaderStyle}" />
+                            <TextBlock x:Name="DriveText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <HyperlinkButton x:Name="StorageLink" Grid.Column="1" VerticalAlignment="Top" Padding="6,4,6,4"
+                                         Content="Find big files yourself →" Click="StorageLink_Click"
+                                         ToolTipService.ToolTip="Open Storage explorer: every folder by size, the largest files, old files and duplicates"
+                                         AutomationProperties.Name="Find big files yourself in Storage explorer" />
+                    </Grid>
+                    <Grid x:Name="DriveBar" Height="10" CornerRadius="5" Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                          AutomationProperties.Name="System drive usage">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="DriveUsedColumn" Width="0*" />
+                            <ColumnDefinition x:Name="DriveSelectedColumn" Width="0*" />
+                            <ColumnDefinition x:Name="DriveFreeColumn" Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Background="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <Border x:Name="DriveSelectedFill" Grid.Column="1" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Width="10" Height="10" CornerRadius="2" VerticalAlignment="Center" Background="{ThemeResource AccentFillColorDefaultBrush}" />
+                            <TextBlock Text="Used" Style="{StaticResource MutedStyle}" />
+                        </StackPanel>
+                        <StackPanel x:Name="DriveSelectedKey" Orientation="Horizontal" Spacing="6">
+                            <Border x:Name="DriveSelectedSwatch" Width="10" Height="10" CornerRadius="2" VerticalAlignment="Center" />
+                            <TextBlock Text="Freed by the selection" Style="{StaticResource MutedStyle}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Width="10" Height="10" CornerRadius="2" VerticalAlignment="Center" Background="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                            <TextBlock Text="Free" Style="{StaticResource MutedStyle}" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
             <!-- Summary: the stacked bar of everything reclaimable, the selection total, and the run. -->
             <Border Style="{StaticResource CardStyle}">
@@ -35,6 +80,7 @@
                         <Button x:Name="RecommendedButton" Grid.Column="1" Content="Select recommended" VerticalAlignment="Center"
                                 IsEnabled="False" Click="Recommended_Click"
                                 ToolTipService.ToolTip="Tick only what is safe for anyone: temporary files, update caches and installer leftovers"
+                                AutomationProperties.HelpText="Ticks the locations nobody needs back"
                                 AutomationProperties.Name="Select the recommended locations" />
                         <Button x:Name="CleanButton" Grid.Column="2" Content="Clean selected" MinWidth="128"
                                 Style="{StaticResource AccentButtonStyle}" IsEnabled="False" Click="Clean_Click"
@@ -49,7 +95,52 @@
                         <ProgressBar x:Name="RunProgress" Minimum="0" Maximum="100" ShowPaused="False" />
                         <TextBlock x:Name="RunText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <InfoBar x:Name="ResultBar" IsClosable="True" Severity="Success" Title="Cleanup finished" />
+                </StackPanel>
+            </Border>
+
+            <!-- After a run: what it freed, the free space before and after, the biggest wins and,
+                 behind Details, every file left alone and why. -->
+            <Border x:Name="ResultCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon x:Name="ResultIcon" Glyph="&#xE73E;" FontSize="20" VerticalAlignment="Center"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock x:Name="ResultTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="ResultWhen" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button x:Name="ResultCloseButton" Grid.Column="2" VerticalAlignment="Top" Padding="8,6,8,6"
+                                Click="ResultClose_Click" ToolTipService.ToolTip="Dismiss" AutomationProperties.Name="Dismiss the cleanup result">
+                            <FontIcon Glyph="&#xE711;" FontSize="12" />
+                        </Button>
+                    </Grid>
+                    <Border Style="{StaticResource CardDividerStyle}" />
+                    <StackPanel x:Name="ResultDrivePanel" Spacing="4">
+                        <TextBlock x:Name="ResultDriveText" TextWrapping="Wrap" />
+                        <Grid Height="8" CornerRadius="4" Background="{ThemeResource ControlStrokeColorDefaultBrush}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="ResultUsedColumn" Width="0*" />
+                                <ColumnDefinition x:Name="ResultGainColumn" Width="0*" />
+                                <ColumnDefinition x:Name="ResultFreeColumn" Width="1*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Background="{ThemeResource AccentFillColorDefaultBrush}" />
+                            <Border x:Name="ResultGainFill" Grid.Column="1" />
+                        </Grid>
+                    </StackPanel>
+                    <TextBlock x:Name="ResultSummary" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
+                    <StackPanel x:Name="ResultWinsPanel" Spacing="2">
+                        <TextBlock Text="Freed the most" Style="{StaticResource SectionHeaderStyle}" />
+                        <StackPanel x:Name="ResultWins" Spacing="0" />
+                    </StackPanel>
+                    <Expander x:Name="ResultDetails" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              Header="Details: what was left alone and why" AutomationProperties.Name="Details: what was left alone and why">
+                        <StackPanel x:Name="ResultDetailsList" Spacing="4" />
+                    </Expander>
                 </StackPanel>
             </Border>
 
@@ -88,8 +179,11 @@
                                         Body="The estimate is the size of the files when the folders were scanned. What a cleanup actually frees is usually a little less: files a program still has open are skipped, and caches refill while you use the PC. A folder that turns out to be a link to somewhere else is never followed or emptied." />
                     </StackPanel>
                     <Border Style="{StaticResource CardDividerStyle}" />
-                    <TextBlock x:Name="HistoryEmpty" Style="{StaticResource MutedStyle}" Text="No cleanups recorded yet." />
+                    <TextBlock x:Name="HistoryTotal" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <TextBlock x:Name="HistoryEmpty" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                               Text="No cleanups recorded yet. Each run is listed here with what it freed against the estimate." />
                     <StackPanel x:Name="HistoryList" Spacing="0" />
+                    <HyperlinkButton x:Name="HistoryMoreButton" Padding="0,4,0,0" Visibility="Collapsed" Click="HistoryMore_Click" />
                 </StackPanel>
             </Border>
         </StackPanel>
