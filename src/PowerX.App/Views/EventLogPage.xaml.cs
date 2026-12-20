@@ -112,12 +112,19 @@ public sealed partial class EventLogPage : Page
         };
 
         var text = new StackPanel { Spacing = 2 };
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        head.Children.Add(new TextBlock
+        // ShrinkRow, as on Tasks: in a horizontal StackPanel a long provider name never trimmed
+        // and pushed the id, level and count chips off the card. Now the name gives way.
+        var head = new Controls.ShrinkRow { Spacing = 8 };
+        var provider = new TextBlock
         {
             Text = g.Provider, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
-        });
+            TextWrapping = TextWrapping.NoWrap,
+        };
+        Controls.ShrinkRow.SetShrinkOrder(provider, 1);
+        Controls.ShrinkRow.SetShrinkMin(provider, 80);
+        ToolTipService.SetToolTip(provider, g.Provider);
+        head.Children.Add(provider);
         head.Children.Add(Chip($"id {g.EventId}", (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
         head.Children.Add(Chip(levelText, brush));
         head.Children.Add(Chip($"x{g.Count}", (Brush)AppResources.Get("TextFillColorSecondaryBrush")));

@@ -112,12 +112,18 @@ public sealed partial class SecurityPage : Page
         foreach (var t in threats)
         {
             var row = new StackPanel { Spacing = 2 };
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            head.Children.Add(new TextBlock
+            // ShrinkRow: a long threat name trims and the severity and state chips stay on the card.
+            var head = new Controls.ShrinkRow { Spacing = 8 };
+            var name = new TextBlock
             {
                 Text = t.Name, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            });
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap,
+            };
+            Controls.ShrinkRow.SetShrinkOrder(name, 1);
+            Controls.ShrinkRow.SetShrinkMin(name, 80);
+            ToolTipService.SetToolTip(name, t.Name);
+            head.Children.Add(name);
             head.Children.Add(Chip(t.Severity, t.Severity is "Severe" or "High"
                 ? (Brush)AppResources.Get("SystemFillColorCriticalBrush")
                 : t.Severity == "Moderate" ? (Brush)AppResources.Get("SystemFillColorCautionBrush")
