@@ -181,3 +181,28 @@ public class ReliabilityLanguageTests
     public void HexCode_normalizes_codes(string raw, string? expected) =>
         PowerX.Core.Diagnostics.ReliabilityHistory.HexCode(raw).Should().Be(expected);
 }
+
+public class DismSizeGroupingTests
+{
+    [Theory]
+    [InlineData("1,000", 1000)]
+    [InlineData("1.000", 1000)]
+    [InlineData("1.234.567", 1234567)]
+    [InlineData("1 234,56", 1234.56)]
+    [InlineData("1\u00A0234,56", 1234.56)]
+    [InlineData("1'234.5", 1234.5)]
+    [InlineData("7,9", 7.9)]
+    public void Lone_separators_are_read_by_their_digit_count(string raw, double expected)
+    {
+        PowerX.Core.Diagnostics.ComponentStore.TryParseSize(raw, out var v).Should().BeTrue();
+        v.Should().BeApproximately(expected, 0.0001);
+    }
+
+    [Fact]
+    public void A_space_grouped_size_is_read_whole()
+    {
+        var info = PowerX.Core.Diagnostics.ComponentStore.Parse("Actual Size of Component Store : 1 234,50 MB\r\nShared with Windows : 7.95 GB");
+        info.ActualSizeBytes.Should().Be((long)(1234.5 * 1024 * 1024));
+        info.SharedWithWindowsBytes.Should().Be((long)(7.95 * 1024 * 1024 * 1024));
+    }
+}

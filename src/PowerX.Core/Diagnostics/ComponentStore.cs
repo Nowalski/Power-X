@@ -127,7 +127,8 @@ public static class ComponentStore
     {
         long Size(string label)
         {
-            var m = Regex.Match(text, Regex.Escape(label) + @"\s*:\s*([\d.,]+)\s*(KB|MB|GB|TB|B)",
+            // Digit groups may be split by a space, no-break space or apostrophe ("1 234,5", "1'234.5").
+            var m = Regex.Match(text, Regex.Escape(label) + @"\s*:\s*(\d(?:[\d.,'\u00A0\u202F ]*\d)?)\s*(KB|MB|GB|TB|B)\b",
                 RegexOptions.IgnoreCase);
             if (!m.Success) return 0;
             if (!TryParseSize(m.Groups[1].Value, out var n)) return 0;
@@ -174,15 +175,29 @@ public static class ComponentStore
     /// <summary>
     /// A DISM size such as "7.95", "7,95" or "1,234.5". /English makes the labels English but
     /// the numbers can still follow the regional format, where the comma is the decimal mark.
+    /// <para>
+    /// With both marks, the last one is the decimal mark. With one mark used once, DISM's two
+    /// decimals tell them apart: one or two digits after it is a decimal ("7,95"), exactly three
+    /// is digit grouping ("1,000" is a thousand, not 1.0). A mark used more than once is grouping.
+    /// </para>
     /// </summary>
     internal static bool TryParseSize(string raw, out double value)
     {
-        string s = raw.Trim().TrimEnd('.', ',');
+        var sb = new System.Text.StringBuilder(raw.Length);
+        foreach (char c in raw.Trim())
+            if (c is not (' ' or '\u00A0' or '\u202F' or '\'')) sb.Append(c);
+        string s = sb.ToString().TrimEnd('.', ',');
         int dot = s.LastIndexOf('.'), comma = s.LastIndexOf(',');
         if (dot >= 0 && comma >= 0)
             s = dot > comma ? s.Replace(",", "") : s.Replace(".", "").Replace(',', '.');   // 1,234.5 | 1.234,5
-        else if (comma >= 0)
-            s = s.IndexOf(',') == comma ? s.Replace(',', '.') : s.Replace(",", "");   // 7,95 | 1,234,567
+        else if (dot >= 0 || comma >= 0)
+        {
+            char mark = dot >= 0 ? '.' : ',';
+            int at = Math.Max(dot, comma);
+            bool once = s.IndexOf(mark) == at;
+            bool grouping = !once || s.Length - at - 1 == 3;                                   // 1,234,567 | 1,000
+            s = grouping ? s.Replace(mark.ToString(), "") : s.Replace(mark, '.');              // 7,95 | 7.95
+        }
         return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
