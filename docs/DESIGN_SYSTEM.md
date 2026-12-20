@@ -29,7 +29,7 @@ Every separator is the same 1 px `stroke.divider` line the navigation pane draws
 - `PageHeaderStyle` / `PageHeaderGridStyle`: every page's title block, with 14 px under the subtitle and a rule beneath it.
 - `CardDividerStyle`: under a card's header row, edge to edge across the card (cards with the default 18 px padding only).
 - `RowDividerStyle`: between rows or groups inside a card (Settings rows, Tools shortcut groups), inset to the content.
-- The navigation pane has the same separator between its groups (Monitor, Software, Optimize & fix).
+- The navigation pane has the same separator between its groups (Monitor, Diagnose, Optimize, Configure, Clean & repair).
 
 Spacing: 16 px between the blocks of a page (header, cards), 12 px between the rows of a list page's grid, 18 px card padding, 10 to 12 px between items inside a card.
 
