@@ -35,7 +35,7 @@ public static class SystemReport
 
         sb.AppendLine("# PowerX system report");
         sb.AppendLine();
-        sb.AppendLine($"Generated {DateTimeOffset.Now:yyyy-MM-dd HH:mm} by PowerX "
+        sb.AppendLine($"Generated {Day(DateTimeOffset.Now)} {DateTimeOffset.Now.ToString("HH:mm", Inv)} by PowerX "
                     + $"{typeof(SystemReport).Assembly.GetName().Version?.ToString(3)}.");
         if (opt.Redact)
             sb.AppendLine("User name, machine name and MAC addresses are redacted.");
@@ -90,7 +90,7 @@ public static class SystemReport
         var sb = new StringBuilder();
         sb.AppendLine($"- Edition: {i.WindowsEdition}");
         sb.AppendLine($"- Version: {i.DisplayVersion}, build {i.BuildString}, {i.Architecture}");
-        if (i.InstallDate is { } d) sb.AppendLine($"- Installed: {d:yyyy-MM-dd}");
+        if (i.InstallDate is { } d) sb.AppendLine($"- Installed: {Day(d)}");
         sb.AppendLine($"- Running elevated: {(i.IsElevated ? "yes" : "no")}");
         try
         {
@@ -167,15 +167,26 @@ public static class SystemReport
         foreach (var s in applied)
         {
             sb.Append($"- `{s.Definition.Id}`  {s.Definition.Name}");
-            if (lastApply.TryGetValue(s.Definition.Id, out var when)) sb.Append($"  (applied {when:yyyy-MM-dd})");
+            if (lastApply.TryGetValue(s.Definition.Id, out var when)) sb.Append($"  (applied {Day(when.ToLocalTime())})");
             sb.AppendLine();
         }
         return sb.ToString();
     }
 
-    private static string RecentChanges(int count)
+    private static string RecentChanges(int count) => RecentChanges(new ChangeLog().ReadAll(), count);
+
+    // Dates in the report are always Gregorian and ISO-ordered: the current culture's calendar
+    // (Thai Buddhist, Um Al-Qura...) wrote "2569-12-20" into a report meant to be shared.
+    private static readonly global::System.Globalization.CultureInfo Inv = global::System.Globalization.CultureInfo.InvariantCulture;
+    private static string Day(DateTimeOffset d) => d.ToString("yyyy-MM-dd", Inv);
+    private static string Minute(DateTimeOffset d) => d.ToString("yyyy-MM-dd HH:mm", Inv);
+
+    /// <summary>
+    /// The latest <paramref name="count"/> change-history entries, in local time like every other
+    /// time in the report (the history stores UTC, and was printed as UTC with no marker).
+    /// </summary>
+    internal static string RecentChanges(IReadOnlyList<ChangeRecord> log, int count)
     {
-        var log = new ChangeLog().ReadAll();
         if (log.Count == 0) return "The change history is empty.";
         var sb = new StringBuilder();
         foreach (var r in log.OrderByDescending(r => r.Timestamp).Take(count))
@@ -184,7 +195,7 @@ public static class SystemReport
             string outcome = !r.Success ? "FAILED"
                 : r.PreviousState == r.ResultingState ? "no change"
                 : $"{r.PreviousState} to {r.ResultingState}";
-            sb.AppendLine($"- {r.Timestamp:yyyy-MM-dd HH:mm}  {verb} `{r.TweakId}`  {outcome}");
+            sb.AppendLine($"- {Minute(r.Timestamp.ToLocalTime())}  {verb} `{r.TweakId}`  {outcome}");
         }
         return sb.ToString();
     }
@@ -225,7 +236,7 @@ public static class SystemReport
         {
             sb.AppendLine($"Top error sources in the last {window.TotalDays:0} days:");
             foreach (var kv in counts.OrderByDescending(k => k.Value.n).Take(12))
-                sb.AppendLine($"- {kv.Value.n,4}x  {kv.Key}  (last {kv.Value.last.LocalDateTime:yyyy-MM-dd HH:mm})");
+                sb.AppendLine($"- {kv.Value.n,4}x  {kv.Key}  (last {Minute(kv.Value.last.ToLocalTime())})");
         }
         foreach (var p in problems) sb.AppendLine($"- _{p}_");
         return sb.ToString();
@@ -272,7 +283,7 @@ public static class SystemReport
         if (insights.Count == 0) return $"No crashes, hangs or stop errors recorded in the last {window.TotalDays:0} days.";
         var sb = new StringBuilder();
         foreach (var i in insights.OrderByDescending(i => i.When))
-            sb.AppendLine($"- {i.When.LocalDateTime:yyyy-MM-dd HH:mm}  {i.Kind}  {i.Subject}  ({i.Confidence} confidence)");
+            sb.AppendLine($"- {Minute(i.When.ToLocalTime())}  {i.Kind}  {i.Subject}  ({i.Confidence} confidence)");
         return sb.ToString();
     }
 

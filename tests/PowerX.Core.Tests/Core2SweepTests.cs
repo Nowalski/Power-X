@@ -171,3 +171,30 @@ public class Core2SnapshotNameTests
         PowerX.Core.Diagnostics.SystemSnapshot.TryWhenFromName("not-a-time", now, out _, out _).Should().BeFalse();
     }
 }
+
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+public class Core2ReportDateTests
+{
+    [Fact]
+    public void Recent_changes_print_gregorian_local_times()
+    {
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            var thai = new System.Globalization.CultureInfo("th-TH");
+            thai.DateTimeFormat.Calendar = new System.Globalization.ThaiBuddhistCalendar();
+            System.Globalization.CultureInfo.CurrentCulture = thai;
+            var at = new DateTimeOffset(2026, 12, 20, 9, 30, 0, TimeSpan.Zero);
+            var rec = new PowerX.Core.Transactions.ChangeRecord
+            {
+                TweakId = "x.y", TweakName = "X", Action = PowerX.Core.Transactions.ChangeAction.Apply,
+                PreviousState = "Default", ResultingState = "Applied", Success = true, Timestamp = at,
+            };
+            string md = PowerX.Core.Diagnostics.SystemReport.RecentChanges([rec], 5);
+            string local = at.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            md.Should().Contain($"- {local}  apply `x.y`  Default to Applied");
+            md.Should().NotContain("2569");
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
+    }
+}
