@@ -30,7 +30,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ComboBox x:Name="RootBox" Grid.Column="0" MinWidth="120" SelectionChanged="Root_Changed" />
+            <ComboBox x:Name="RootBox" AutomationProperties.Name="Drive or folder" Grid.Column="0" MinWidth="120" SelectionChanged="Root_Changed" />
             <Button x:Name="UpButton" Grid.Column="1" Content="Up" Click="Up_Click" IsEnabled="False" />
             <TextBlock x:Name="PathText" Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        ToolTipService.ToolTip="{x:Bind PathText.Text, Mode=OneWay}"

@@ -30,8 +30,8 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Search services…" TextChanged="Filter_Changed" />
-            <ComboBox x:Name="ShowBox" Grid.Column="1" MinWidth="150" SelectedIndex="0" SelectionChanged="Show_Changed">
+            <TextBox x:Name="Filter" AutomationProperties.Name="Search services" Grid.Column="0" PlaceholderText="Search services…" TextChanged="Filter_Changed" />
+            <ComboBox x:Name="ShowBox" AutomationProperties.Name="Show" Grid.Column="1" MinWidth="150" SelectedIndex="0" SelectionChanged="Show_Changed">
                 <ComboBoxItem Content="All" />
                 <ComboBoxItem Content="Running" />
                 <ComboBoxItem Content="Stopped" />

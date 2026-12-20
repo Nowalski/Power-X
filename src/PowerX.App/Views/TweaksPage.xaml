@@ -33,7 +33,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Search tweaks…" TextChanged="Filter_Changed" />
+                <TextBox x:Name="Filter" AutomationProperties.Name="Search tweaks" Grid.Column="0" PlaceholderText="Search tweaks…" TextChanged="Filter_Changed" />
                 <ToggleButton x:Name="RecOnly" Grid.Column="1" Content="Recommended only" Click="RecOnly_Click" />
             </Grid>
 

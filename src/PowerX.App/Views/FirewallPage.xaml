@@ -37,8 +37,8 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Search rules, programs…" TextChanged="Filter_Changed" />
-            <ComboBox x:Name="DirBox" Grid.Column="1" SelectedIndex="0" SelectionChanged="Filter_Toggled">
+            <TextBox x:Name="Filter" AutomationProperties.Name="Search firewall rules" Grid.Column="0" PlaceholderText="Search rules, programs…" TextChanged="Filter_Changed" />
+            <ComboBox x:Name="DirBox" AutomationProperties.Name="Direction" Grid.Column="1" SelectedIndex="0" SelectionChanged="Filter_Toggled">
                 <ComboBoxItem Content="All" />
                 <ComboBoxItem Content="Inbound" />
                 <ComboBoxItem Content="Outbound" />

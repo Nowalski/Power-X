@@ -65,7 +65,7 @@
                         <Button x:Name="WinSxsCleanButton" Content="Run component cleanup" Click="WinSxsClean_Click" IsEnabled="False" />
                         <Button x:Name="WinSxsStopButton" Content="Stop" Click="WinSxsStop_Click" IsEnabled="False" />
                     </StackPanel>
-                    <TextBox x:Name="WinSxsOut" IsReadOnly="True" TextWrapping="NoWrap" FontFamily="Consolas, Cascadia Mono, monospace"
+                    <TextBox x:Name="WinSxsOut" AutomationProperties.Name="Component store analysis output" IsReadOnly="True" TextWrapping="NoWrap" FontFamily="Consolas, Cascadia Mono, monospace"
                              MaxHeight="160" Visibility="Collapsed"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
                 </StackPanel>

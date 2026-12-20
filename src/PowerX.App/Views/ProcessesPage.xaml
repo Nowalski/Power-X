@@ -198,7 +198,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="Filter" Grid.Column="0" Margin="0,0,6,0" PlaceholderText="Filter by name or PID…" TextChanged="Filter_TextChanged" />
+            <TextBox x:Name="Filter" AutomationProperties.Name="Filter processes" Grid.Column="0" Margin="0,0,6,0" PlaceholderText="Filter by name or PID…" TextChanged="Filter_TextChanged" />
             <Button x:Name="EndButton" Grid.Column="1" Style="{StaticResource BarButton}" IsEnabled="False" Click="EndSelected_Click" AutomationProperties.Name="End task"
                     ToolTipService.ToolTip="End the selected process (Delete)">
                 <StackPanel Orientation="Horizontal" Spacing="6">

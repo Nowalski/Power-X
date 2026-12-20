@@ -58,13 +58,13 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="DiagHost" Grid.Column="0" PlaceholderText="host or IP (e.g. 1.1.1.1)" Text="1.1.1.1" />
+                        <TextBox x:Name="DiagHost" AutomationProperties.Name="Host or IP address" Grid.Column="0" PlaceholderText="Host or IP (e.g. 1.1.1.1)" Text="1.1.1.1" />
                         <Button x:Name="PingButton" Grid.Column="1" Content="Ping" Click="Ping_Click" />
                         <Button x:Name="TraceButton" Grid.Column="2" Content="Trace" Click="Trace_Click" />
                         <Button x:Name="DnsButton" Grid.Column="3" Content="DNS" Click="Dns_Click" />
                         <Button x:Name="DiagStop" Grid.Column="4" Content="Stop" IsEnabled="False" Click="DiagStop_Click" />
                     </Grid>
-                    <TextBox x:Name="DiagOut" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="148"
+                    <TextBox x:Name="DiagOut" AutomationProperties.Name="Diagnostic output" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="148"
                              FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
                 </StackPanel>
@@ -181,7 +181,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="Active connections" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center" />
-                        <TextBox x:Name="ConnFilter" Grid.Column="1" MinWidth="170" PlaceholderText="Filter"
+                        <TextBox x:Name="ConnFilter" AutomationProperties.Name="Filter connections" Grid.Column="1" MinWidth="170" PlaceholderText="Filter"
                                  TextChanged="ConnFilter_Changed" />
                         <ToggleButton x:Name="ResolveToggle" Grid.Column="2" Content="Resolve names" Checked="Resolve_Toggled" Unchecked="Resolve_Toggled" />
                         <Button x:Name="CopyConnButton" Grid.Column="3" Content="Copy" Click="CopyConn_Click" />

@@ -19,7 +19,7 @@
                     <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                Text="Restarts, crashes, failed updates and Windows' own stability score for the last 30 days." />
                 </StackPanel>
-                <ComboBox x:Name="DaysBox" Grid.Column="1" VerticalAlignment="Bottom" MinWidth="120"
+                <ComboBox x:Name="DaysBox" AutomationProperties.Name="Time range" Grid.Column="1" VerticalAlignment="Bottom" MinWidth="120"
                           SelectionChanged="Days_Changed">
                     <ComboBoxItem Content="Last 7 days" Tag="7" />
                     <ComboBoxItem Content="Last 30 days" Tag="30" IsSelected="True" />
@@ -129,7 +129,7 @@
                                 <ctl:InfoButton Title="Reliability Monitor"
                                                 Body="The records Windows keeps for its Reliability Monitor (perfmon /rel): programs that crashed or stopped responding, Windows failures, and every app, driver and update install, successful or not. Open the full monitor for the technical details of a record." />
                             </StackPanel>
-                            <ComboBox x:Name="KindBox" Grid.Column="1" MinWidth="140" SelectionChanged="Kind_Changed">
+                            <ComboBox x:Name="KindBox" AutomationProperties.Name="Event kind" Grid.Column="1" MinWidth="140" SelectionChanged="Kind_Changed">
                                 <ComboBoxItem Content="Problems" Tag="problems" IsSelected="True" />
                                 <ComboBoxItem Content="Updates" Tag="updates" />
                                 <ComboBoxItem Content="Installs and drivers" Tag="installs" />

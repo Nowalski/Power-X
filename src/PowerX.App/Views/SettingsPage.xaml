@@ -26,7 +26,7 @@
                             <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                        Text="The page you see at launch. Last page used picks up where you left off." />
                         </StackPanel>
-                        <ComboBox x:Name="StartPageBox" Grid.Column="1" Width="180" VerticalAlignment="Center"
+                        <ComboBox x:Name="StartPageBox" AutomationProperties.Name="Open PowerX on" Grid.Column="1" Width="180" VerticalAlignment="Center"
                                   SelectionChanged="StartPage_Changed">
                             <ComboBoxItem Content="Overview" Tag="home" />
                             <ComboBoxItem Content="Last page used" Tag="last" />
@@ -52,7 +52,7 @@
                             <TextBlock Text="Theme" />
                             <TextBlock Style="{StaticResource MutedStyle}" Text="Match Windows, or force a theme." />
                         </StackPanel>
-                        <ComboBox x:Name="ThemeBox" Grid.Column="1" Width="180" VerticalAlignment="Center"
+                        <ComboBox x:Name="ThemeBox" AutomationProperties.Name="Theme" Grid.Column="1" Width="180" VerticalAlignment="Center"
                                   SelectionChanged="Theme_Changed">
                             <ComboBoxItem Content="System" />
                             <ComboBoxItem Content="Light" />
@@ -71,7 +71,7 @@
                             <TextBlock Style="{StaticResource MutedStyle}"
                                        Text="Mica tints the desktop wallpaper behind the app. Acrylic is a stronger blur. None is a solid background and the cheapest to render." />
                         </StackPanel>
-                        <ComboBox x:Name="BackdropBox" Grid.Column="1" Width="180" VerticalAlignment="Center"
+                        <ComboBox x:Name="BackdropBox" AutomationProperties.Name="Window material" Grid.Column="1" Width="180" VerticalAlignment="Center"
                                   SelectionChanged="Backdrop_Changed">
                             <ComboBoxItem Content="Mica" Tag="Mica" />
                             <ComboBoxItem Content="Acrylic" Tag="Acrylic" />
@@ -104,7 +104,7 @@
                             <TextBlock Style="{StaticResource MutedStyle}"
                                        Text="How often PowerX queries Windows. Charts animate smoothly regardless." />
                         </StackPanel>
-                        <ComboBox x:Name="IntervalBox" Grid.Column="1" Width="180" VerticalAlignment="Center"
+                        <ComboBox x:Name="IntervalBox" AutomationProperties.Name="Sampling interval" Grid.Column="1" Width="180" VerticalAlignment="Center"
                                   SelectionChanged="Interval_Changed">
                             <ComboBoxItem Content="0.5 s" Tag="500" />
                             <ComboBoxItem Content="1 s" Tag="1000" />

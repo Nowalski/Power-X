@@ -17,7 +17,7 @@
                     <TextBlock x:Name="AdapterName" Style="{StaticResource SectionHeaderStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                 </StackPanel>
-                <ComboBox x:Name="AdapterPicker" Grid.Column="1" VerticalAlignment="Bottom"
+                <ComboBox x:Name="AdapterPicker" AutomationProperties.Name="Graphics adapter" Grid.Column="1" VerticalAlignment="Bottom"
                           Visibility="Collapsed" MinWidth="200"
                           SelectionChanged="AdapterPicker_SelectionChanged" />
             </Grid>

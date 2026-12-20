@@ -39,7 +39,7 @@
                         <Button x:Name="FullScanButton" Content="Full scan" Click="FullScan_Click" />
                         <Button x:Name="StopScanButton" Content="Stop" IsEnabled="False" Click="StopScan_Click" />
                     </StackPanel>
-                    <TextBox x:Name="ScanOut" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                    <TextBox x:Name="ScanOut" AutomationProperties.Name="Scan output" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
                              Height="180" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
                              Visibility="Collapsed"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
@@ -66,7 +66,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="PathBox" Grid.Column="0" PlaceholderText="Path to a file, or a SHA-256 hash" />
+                        <TextBox x:Name="PathBox" AutomationProperties.Name="File path or SHA-256 hash" Grid.Column="0" PlaceholderText="Path to a file, or a SHA-256 hash" />
                         <Button x:Name="BrowseButton" Grid.Column="1" Content="Browse" Click="Browse_Click" />
                         <Button x:Name="CheckButton" Grid.Column="2" Content="Check" Style="{StaticResource AccentButtonStyle}" Click="Check_Click" />
                     </Grid>

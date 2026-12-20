@@ -34,8 +34,8 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Search apps…" TextChanged="Filter_Changed" />
-            <ComboBox x:Name="CategoryBox" Grid.Column="1" MinWidth="150" SelectionChanged="Category_Changed" />
+            <TextBox x:Name="Filter" AutomationProperties.Name="Search apps" Grid.Column="0" PlaceholderText="Search apps…" TextChanged="Filter_Changed" />
+            <ComboBox x:Name="CategoryBox" AutomationProperties.Name="Category" Grid.Column="1" MinWidth="150" SelectionChanged="Category_Changed" />
             <Button x:Name="RefreshButton" Grid.Column="2" Content="Rescan" Click="Refresh_Click" />
         </Grid>
 

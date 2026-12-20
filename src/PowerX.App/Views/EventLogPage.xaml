@@ -28,8 +28,8 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Search source, message…" TextChanged="Filter_Changed" />
-            <ComboBox x:Name="WindowBox" Grid.Column="1" SelectedIndex="1" SelectionChanged="Reload">
+            <TextBox x:Name="Filter" AutomationProperties.Name="Search events" Grid.Column="0" PlaceholderText="Search source, message…" TextChanged="Filter_Changed" />
+            <ComboBox x:Name="WindowBox" AutomationProperties.Name="Time range" Grid.Column="1" SelectedIndex="1" SelectionChanged="Reload">
                 <ComboBoxItem Content="Last 24 hours" />
                 <ComboBoxItem Content="Last 7 days" />
                 <ComboBoxItem Content="Last 30 days" />

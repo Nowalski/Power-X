@@ -29,8 +29,8 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="Filter" Grid.Column="0" PlaceholderText="Search programs…" TextChanged="Filter_Changed" />
-            <ComboBox x:Name="SortBox" Grid.Column="1" MinWidth="150" SelectedIndex="0" SelectionChanged="Sort_Changed">
+            <TextBox x:Name="Filter" AutomationProperties.Name="Search programs" Grid.Column="0" PlaceholderText="Search programs…" TextChanged="Filter_Changed" />
+            <ComboBox x:Name="SortBox" AutomationProperties.Name="Sort order" Grid.Column="1" MinWidth="150" SelectedIndex="0" SelectionChanged="Sort_Changed">
                 <ComboBoxItem Content="Sort: Name" />
                 <ComboBoxItem Content="Sort: Size" />
                 <ComboBoxItem Content="Sort: Installed" />

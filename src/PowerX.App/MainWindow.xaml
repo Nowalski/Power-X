@@ -43,7 +43,7 @@
             </muxc:NavigationView.PaneHeader>
 
             <muxc:NavigationView.AutoSuggestBox>
-                <AutoSuggestBox x:Name="PaletteEntry" PlaceholderText="Search   Ctrl+K" QueryIcon="Find"
+                <AutoSuggestBox x:Name="PaletteEntry" AutomationProperties.Name="Search pages and commands" PlaceholderText="Search   Ctrl+K" QueryIcon="Find"
                                 GotFocus="PaletteEntry_GotFocus" />
             </muxc:NavigationView.AutoSuggestBox>
             <muxc:NavigationView.MenuItems>
@@ -191,7 +191,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBox x:Name="PaletteBox" Grid.Row="0" Margin="10" PlaceholderText="Type a command or page…"
+                    <TextBox x:Name="PaletteBox" AutomationProperties.Name="Command palette search" Grid.Row="0" Margin="10" PlaceholderText="Type a command or page…"
                              TextChanged="PaletteBox_TextChanged" KeyDown="PaletteBox_KeyDown" />
                     <ListView x:Name="PaletteList" Grid.Row="1" Margin="4,0,4,8" SelectionMode="Single"
                               IsItemClickEnabled="True" ItemClick="PaletteList_ItemClick" MaxHeight="360">
