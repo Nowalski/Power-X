@@ -333,6 +333,17 @@ public sealed class CleanupCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Delivery_optimization_also_takes_the_network_service_cache_folder_only()
+    {
+        var t = Find("delivery-opt")!;
+        t.Paths.Should().Equal(
+            FakeMachine.P(_m.Windows, @"SoftwareDistribution\DeliveryOptimization"),
+            FakeMachine.P(_m.Windows, @"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache"));
+        t.Paths.Should().OnlyContain(p => CleanupScanner.IsInsideFolder(p, _m.Windows));
+        t.NeedsAdmin.Should().BeTrue();
+    }
+
+    [Fact]
     public void Shader_caches_include_the_LocalLow_driver_folders()
     {
         var t = Find("dx-shader")!;
@@ -493,6 +504,103 @@ public sealed class CleanupEngineTests : IDisposable
             Items = [new CleanupRunItem { Id = "x", Name = "x", EstimatedBytes = t.SizeBytes, FreedBytes = r.Freed, Deleted = r.Deleted, Failed = r.Failed, InUse = r.InUse, KeptRecent = 3 }],
         };
         run.Summary().Should().Contain("2 files in use were skipped").And.Contain("3 recent temp files kept").And.NotContain("protected");
+
+        r.Problems.Should().HaveCount(2);
+        r.Problems.Should().OnlyContain(p => p.Kind == CleanupProblemKind.InUse && p.Reason.Contains("In use"));
+        r.Problems.Select(p => Path.GetFileName(p.Path)).Should().BeEquivalentTo(["locked.bin", "locked2.bin"]);
+        CleanupRunItem.From(t, 60, r).Problems.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Undeletable_files_are_listed_up_to_the_cap_and_counted_in_full()
+    {
+        var fs = new PortableCleanupFs();
+        int n = CleanupScanner.MaxProblemsPerTarget + 5;
+        for (int i = 0; i < n; i++)
+        {
+            File1($"cap/f{i}.bin", 1);
+            fs.Locked.Add($"f{i}.bin");
+        }
+        var t = T("x", Path.Combine(_root, "cap"));
+        var r = CleanupScanner.Clean(t, fs, null, CancellationToken.None);
+        r.Failed.Should().Be(n);
+        r.Problems.Should().HaveCount(CleanupScanner.MaxProblemsPerTarget);
+
+        var ok = CleanupScanner.Clean(T("y", Path.Combine(_root, "nothing-here")), fs, null, CancellationToken.None);
+        CleanupRunItem.From(T("y"), 0, ok).Problems.Should().BeNull("a clean run stores no empty list");
+    }
+
+    [Fact]
+    public void History_keeps_problems_and_free_space_and_totals_add_up()
+    {
+        string path = Path.Combine(_root, "history.jsonl");
+        var older = new CleanupRun
+        {
+            When = DateTimeOffset.Now.AddDays(-3),
+            Items = [new CleanupRunItem { Id = "a", Name = "A", EstimatedBytes = 100, FreedBytes = 90 }],
+        };
+        var newer = new CleanupRun
+        {
+            When = DateTimeOffset.Now, FreeBefore = 1_000, FreeAfter = 1_400,
+            Items =
+            [
+                new CleanupRunItem
+                {
+                    Id = "b", Name = "B", EstimatedBytes = 500, FreedBytes = 400, Failed = 1, InUse = 1,
+                    Problems = [new CleanupProblem(@"C:\x\locked.db", CleanupProblemKind.InUse)],
+                },
+            ],
+        };
+        CleanupInsights.Record(older, path);
+        CleanupInsights.Record(newer, path);
+
+        var runs = CleanupInsights.History(path);
+        runs.Should().HaveCount(2);
+        runs[0].FreeBefore.Should().Be(1_000);
+        runs[0].FreeAfter.Should().Be(1_400);
+        runs[0].Items[0].Problems.Should().ContainSingle().Which.Should().Be(new CleanupProblem(@"C:\x\locked.db", CleanupProblemKind.InUse));
+        runs[1].Items[0].Problems.Should().BeNull();
+        runs[1].FreeBefore.Should().BeNull();
+
+        var totals = CleanupInsights.Totals(runs);
+        totals.Runs.Should().Be(2);
+        totals.FreedBytes.Should().Be(490);
+        totals.Since.Should().Be(older.When);
+        CleanupInsights.Totals([]).Should().Be(new CleanupHistoryTotals(0, 0, null));
+    }
+
+    [Fact]
+    public void Old_history_lines_without_the_new_fields_still_read()
+    {
+        string path = Path.Combine(_root, "old.jsonl");
+        File.WriteAllText(path, "{\"When\":\"2026-11-01T10:00:00+01:00\",\"Cancelled\":false,\"Items\":[{\"Id\":\"user-temp\",\"Name\":\"Temp\",\"EstimatedBytes\":10,\"FreedBytes\":8}]}\n");
+        var run = CleanupInsights.History(path).Should().ContainSingle().Subject;
+        run.FreedBytes.Should().Be(8);
+        run.FreeBefore.Should().BeNull();
+        run.Items[0].Problems.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\me\AppData\Local\Temp", @"C:\", true)]
+    [InlineData(@"c:\Windows\Temp", @"C:\", true)]
+    [InlineData(@"C:", @"C:\", true)]
+    [InlineData(@"D:\SteamLibrary\steamapps\shadercache", @"C:\", false)]
+    [InlineData(@"CC:\x", @"C:\", false)]
+    [InlineData(@"C:\x", "", false)]
+    [InlineData("/home/me/.cache", "/", true)]
+    public void Paths_are_placed_on_a_drive_by_their_text(string path, string root, bool expected) =>
+        CleanupInsights.IsOnDrive(path, root).Should().Be(expected);
+
+    [Fact]
+    public void Bytes_on_the_system_drive_leave_out_other_drives_and_report_only_items()
+    {
+        var c = T("c", @"C:\Temp") with { SizeBytes = 100 };
+        var d = T("d", @"D:\Steam\steamapps\shadercache") with { SizeBytes = 1_000 };
+        var mixed = T("m", @"C:\a", @"D:\b") with { SizeBytes = 10 };
+        var bin = new CleanupTarget { Id = "recycle-bin", Name = "Bin", Description = "", Paths = [], IsRecycleBin = true, SizeBytes = 7 };
+        var report = T("windows-old", @"C:\Windows.old") with { ReportOnly = true, SizeBytes = 50_000 };
+        CleanupInsights.BytesOnDrive([c, d, mixed, bin, report], @"C:\").Should().Be(107);
+        CleanupInsights.BytesOnDrive([c, d, mixed, bin, report], @"D:\").Should().Be(1_007);
     }
 
     [Fact]

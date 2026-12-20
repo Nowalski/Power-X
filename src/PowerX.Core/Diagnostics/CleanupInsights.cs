@@ -39,7 +39,27 @@ public sealed record CleanupRunItem
     /// <summary>Files left alone because they were changed too recently (temp folders).</summary>
     public int KeptRecent { get; init; }
     public string? SkipReason { get; init; }
+    /// <summary>The first few files that could not be deleted, with the reason (older history lines have none).</summary>
+    public IReadOnlyList<CleanupProblem>? Problems { get; init; }
+
+    /// <summary>The history entry for one cleaned target: <paramref name="estimate"/> is its size
+    /// when it was measured (taken before the clean, which re-measures nothing).</summary>
+    public static CleanupRunItem From(CleanupTarget t, long estimate, CleanupOutcome r) => new()
+    {
+        Id = t.Id, Name = t.Name, EstimatedBytes = estimate, FreedBytes = r.Freed, Deleted = r.Deleted,
+        Failed = r.Failed, InUse = r.InUse, KeptRecent = r.KeptRecent, SkipReason = t.SkipReason,
+        Problems = r.Problems.Count > 0 ? r.Problems : null,
+    };
 }
+
+/// <summary>A drive's size and free space, in bytes.</summary>
+public sealed record DriveSpace(string Root, long TotalBytes, long FreeBytes)
+{
+    public long UsedBytes => Math.Max(0, TotalBytes - FreeBytes);
+}
+
+/// <summary>All recorded cleanups together: how many, what they freed, and since when.</summary>
+public sealed record CleanupHistoryTotals(int Runs, long FreedBytes, DateTimeOffset? Since);
 
 /// <summary>One cleanup run, as kept in the cleanup history.</summary>
 public sealed record CleanupRun
@@ -47,6 +67,9 @@ public sealed record CleanupRun
     public required DateTimeOffset When { get; init; }
     public bool Cancelled { get; init; }
     public IReadOnlyList<CleanupRunItem> Items { get; init; } = [];
+    /// <summary>Free space on the system drive just before and just after the run (null when unknown).</summary>
+    public long? FreeBefore { get; init; }
+    public long? FreeAfter { get; init; }
 
     public long EstimatedBytes => Items.Sum(i => i.EstimatedBytes);
     public long FreedBytes => Items.Sum(i => i.FreedBytes);
@@ -265,10 +288,61 @@ public static class CleanupInsights
         else if (top.TryPeek(out _, out long smallest) && item.SizeBytes > smallest) top.EnqueueDequeue(item, item.SizeBytes);
     }
 
+    // ---------------------------------------------------------------- drive
+
+    /// <summary>The system drive's size and free space, or null when it cannot be read.</summary>
+    public static DriveSpace? SystemDriveSpace()
+    {
+        try
+        {
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string root = Path.GetPathRoot(win) is { Length: > 0 } r ? r : Path.GetPathRoot(Environment.SystemDirectory) ?? "/";
+            var d = new DriveInfo(root);
+            return d.IsReady ? new DriveSpace(d.RootDirectory.FullName, d.TotalSize, d.AvailableFreeSpace) : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>True when <paramref name="path"/> is on the drive whose root is <paramref name="driveRoot"/>
+    /// ("C:\"), by its text: no I/O, so it also works for folders that do not exist.</summary>
+    public static bool IsOnDrive(string path, string driveRoot)
+    {
+        if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(driveRoot)) return false;
+        string root = driveRoot.TrimEnd('\\', '/');
+        if (root.Length == 0) return path[0] is '/' or '\\';   // a Unix root
+        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return false;
+        return path.Length == root.Length || path[root.Length] is '\\' or '/';
+    }
+
+    /// <summary>
+    /// How much of the selected targets' size is on <paramref name="driveRoot"/>: a target counts
+    /// in full when all its folders are there, or when it has none of its own (Recycle Bin,
+    /// restore points), which is mostly the system drive. A target on another drive (a Steam
+    /// library on D:) does not add to C:'s free space.
+    /// </summary>
+    public static long BytesOnDrive(IEnumerable<CleanupTarget> targets, string driveRoot) =>
+        targets.Where(t => !t.ReportOnly && (t.Paths.Count == 0 || t.Paths.All(p => IsOnDrive(p, driveRoot)))).Sum(t => t.SizeBytes);
+
     // ---------------------------------------------------------------- history
 
+    /// <summary>All the runs together. "Since" is the oldest run's date.</summary>
+    public static CleanupHistoryTotals Totals(IEnumerable<CleanupRun> runs)
+    {
+        int n = 0;
+        long freed = 0;
+        DateTimeOffset? since = null;
+        foreach (var r in runs)
+        {
+            n++;
+            freed += r.FreedBytes;
+            if (since is null || r.When < since) since = r.When;
+        }
+        return new CleanupHistoryTotals(n, freed, since);
+    }
+
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
-    private const int MaxHistory = 200;
+    /// <summary>How many runs the history file keeps.</summary>
+    public const int MaxHistory = 200;
 
     /// <summary>Default history file, in the checked PowerX data folder (null when it cannot be trusted).</summary>
     public static string? DefaultHistoryPath(bool forWrite) => forWrite

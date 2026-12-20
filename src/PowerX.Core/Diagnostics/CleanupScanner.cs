@@ -95,7 +95,22 @@ public sealed record CleanupOutcome(long Freed, int Deleted, int Failed)
 
     /// <summary>Files left alone because they were younger than the target's <see cref="CleanupTarget.MinAge"/>. Not failures.</summary>
     public int KeptRecent { get; init; }
+
+    /// <summary>The first <see cref="CleanupScanner.MaxProblemsPerTarget"/> files that could not be
+    /// deleted, with the reason, for the page's "details" list. <see cref="Failed"/> has the full count.</summary>
+    public IReadOnlyList<CleanupProblem> Problems { get; init; } = [];
 }
+
+/// <summary>One file a cleanup could not delete, and why.</summary>
+public sealed record CleanupProblem(string Path, CleanupProblemKind Kind)
+{
+    /// <summary>The reason in plain words.</summary>
+    public string Reason => Kind == CleanupProblemKind.InUse
+        ? "In use by another program"
+        : "Access denied, protected or already gone";
+}
+
+public enum CleanupProblemKind { InUse, Denied }
 
 /// <summary>Result of one containment-checked delete.</summary>
 internal enum DeleteStatus { Deleted, InUse, Failed }
@@ -367,6 +382,9 @@ public static partial class CleanupScanner
     /// <paramref name="progress"/> receives the running freed-bytes total as it goes. A
     /// report-only target is never deleted.
     /// </summary>
+    /// <summary>How many undeletable files a target's outcome (and the history) lists by name.</summary>
+    public const int MaxProblemsPerTarget = 25;
+
     public static CleanupOutcome Clean(CleanupTarget target, IProgress<long>? progress = null, CancellationToken ct = default) =>
         Clean(target, Native, progress, ct);
 
@@ -387,6 +405,7 @@ public static partial class CleanupScanner
         long freed = 0;
         int deleted = 0, failed = 0, inUse = 0, recent = 0;
         long sinceReport = 0;
+        var problems = new List<CleanupProblem>();
         DateTime cutoff = target.MinAge > TimeSpan.Zero ? DateTime.UtcNow - target.MinAge : DateTime.MaxValue;
         target.SkipReason = target.PresetSkipReason;
         foreach (var root in target.Paths)
@@ -409,7 +428,7 @@ public static partial class CleanupScanner
             if (File.Exists(root))
             {
                 // A single well-known file (e.g. MEMORY.DMP): rootFinal is its checked parent.
-                Count(fs.Delete(root, isDirectory: false, rootFinal, out long one), one);
+                Count(root, fs.Delete(root, isDirectory: false, rootFinal, out long one), one);
                 continue;
             }
 
@@ -417,7 +436,7 @@ public static partial class CleanupScanner
             {
                 if (ct.IsCancellationRequested) break;
                 if (f.NewestUtc > cutoff) { recent++; continue; }
-                Count(fs.Delete(f.Path, isDirectory: false, rootFinal, out long len), len);
+                Count(f.Path, fs.Delete(f.Path, isDirectory: false, rootFinal, out long len), len);
                 if (progress is not null && sinceReport > 8 * 1024 * 1024)
                 {
                     progress.Report(freed);
@@ -432,16 +451,18 @@ public static partial class CleanupScanner
                 fs.Delete(dir, isDirectory: true, rootFinal, out _);
         }
         progress?.Report(freed);
-        return new CleanupOutcome(freed, deleted, failed) { InUse = inUse, KeptRecent = recent };
+        return new CleanupOutcome(freed, deleted, failed) { InUse = inUse, KeptRecent = recent, Problems = problems };
 
-        void Count(DeleteStatus s, long len)
+        void Count(string path, DeleteStatus s, long len)
         {
             switch (s)
             {
-                case DeleteStatus.Deleted: freed += len; deleted++; sinceReport += len; break;
+                case DeleteStatus.Deleted: freed += len; deleted++; sinceReport += len; return;
                 case DeleteStatus.InUse: failed++; inUse++; break;
                 default: failed++; break;
             }
+            if (problems.Count < MaxProblemsPerTarget)
+                problems.Add(new CleanupProblem(path, s == DeleteStatus.InUse ? CleanupProblemKind.InUse : CleanupProblemKind.Denied));
         }
     }
 

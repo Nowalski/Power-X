@@ -165,20 +165,21 @@ internal static class CleanCommand
         }
 
         var items = new List<CleanupRunItem>();
+        long? freeBefore = CleanupInsights.SystemDriveSpace()?.FreeBytes;
         foreach (var t in picked)
         {
             if (ct.IsCancellationRequested) break;
             long estimate = t.SizeBytes;
             var r = CleanupScanner.Clean(t, null, ct);
-            items.Add(new CleanupRunItem
-            {
-                Id = t.Id, Name = t.Name, EstimatedBytes = estimate, FreedBytes = r.Freed, Deleted = r.Deleted,
-                Failed = r.Failed, InUse = r.InUse, KeptRecent = r.KeptRecent, SkipReason = t.SkipReason,
-            });
+            items.Add(CleanupRunItem.From(t, estimate, r));
             if (!json)
                 AnsiConsole.MarkupLineInterpolated($"  [green]✓[/] {t.Name}: freed {Format.Bytes((ulong)r.Freed)}{(r.Failed > 0 ? $", {r.Failed} kept" : "")}");
         }
-        var run = new CleanupRun { When = DateTimeOffset.Now, Cancelled = ct.IsCancellationRequested, Items = items };
+        var run = new CleanupRun
+        {
+            When = DateTimeOffset.Now, Cancelled = ct.IsCancellationRequested, Items = items,
+            FreeBefore = freeBefore, FreeAfter = CleanupInsights.SystemDriveSpace()?.FreeBytes,
+        };
         CleanupInsights.Record(run);
         if (json) Cli.Json(RunJson(run, picked, dryRun: false));
         else AnsiConsole.MarkupLineInterpolated($"[bold]{(run.Cancelled ? "Stopped." : "Done.")}[/] {run.Summary()}");
