@@ -69,6 +69,10 @@ public static partial class StorageSafety
     public static string? WhyNotRemovable(string path, ProtectedFolders folders)
     {
         if (string.IsNullOrWhiteSpace(path)) return "No path.";
+        // The fast scan's "<NTFS metadata>" pseudo-folder ($MFT, the change journal): no real path
+        // has angle brackets on Windows, and these are the file system's own structures.
+        if (path.Contains(MftIndex.MetadataFolderName, StringComparison.Ordinal))
+            return "This is the file system's own data (NTFS metadata); Windows manages it.";
         string p;
         try { p = Path.GetFullPath(path); }
         catch (Exception) { return "Not a valid path."; }

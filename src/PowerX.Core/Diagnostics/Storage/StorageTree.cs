@@ -50,7 +50,7 @@ public enum StorageSort { Size, Name, Files, Modified }
 /// </summary>
 public sealed class StorageTree
 {
-    internal const byte FlagDenied = 1, FlagRemoved = 2, FlagOnlineOnly = 4;
+    internal const byte FlagDenied = 1, FlagRemoved = 2, FlagOnlineOnly = 4, FlagSystem = 8;
 
     internal readonly ChunkedList<DirRec> Dirs = new();
     internal readonly ChunkedList<FileRec> FileRecs = new();
@@ -85,6 +85,19 @@ public sealed class StorageTree
 
     /// <summary>The cluster size used for the size-on-disk estimate.</summary>
     public int ClusterSize { get; internal set; } = 4096;
+
+    /// <summary>How the scan was made: folder by folder (<see cref="StorageScanMethod.Walk"/>) or
+    /// from the drive's NTFS master file table (<see cref="StorageScanMethod.Mft"/>, the fast scan).</summary>
+    public StorageScanMethod Method { get; internal set; } = StorageScanMethod.Walk;
+
+    /// <summary>Why the fast (MFT) scan was not used, when it was not; null when it was, or when
+    /// the folder-by-folder scan was asked for.</summary>
+    public string? FallbackReason { get; internal set; }
+
+    /// <summary>The pseudo-folder holding the NTFS system files ($MFT, $LogFile, the change
+    /// journal, folder indexes) in a fast scan of a whole drive, or -1. It is not a real folder:
+    /// it cannot be opened or removed.</summary>
+    public int MetadataFolder { get; internal set; } = -1;
 
     /// <summary>Approximate managed memory the tree holds, for the record.</summary>
     public long ApproximateBytes =>
@@ -231,7 +244,7 @@ public sealed class StorageTree
     public IReadOnlyList<StorageItem> OldFiles(int dir, int days, long minBytes = 0, int count = 200, DateTime? nowUtc = null)
     {
         int cutoff = ToMinutes((nowUtc ?? DateTime.UtcNow).AddDays(-Math.Max(0, days)));
-        return TopFiles(dir, count, (in FileRec f) => f.LastWrite > 0 && f.LastWrite <= cutoff && f.Size >= minBytes);
+        return TopFiles(dir, count, (in FileRec f) => f.LastWrite > 0 && f.LastWrite <= cutoff && f.Size >= minBytes && (f.Flags & FlagSystem) == 0);
     }
 
     /// <summary>Total bytes and files per category below <paramref name="dir"/>, largest first.
@@ -265,7 +278,7 @@ public sealed class StorageTree
         var bySize = new Dictionary<long, List<int>>();
         ForEachFileIndex(dir, (int i, in FileRec f) =>
         {
-            if (f.Size < minBytes || (f.Flags & FlagOnlineOnly) != 0) return;
+            if (f.Size < minBytes || (f.Flags & (FlagOnlineOnly | FlagSystem)) != 0) return;
             if (!bySize.TryGetValue(f.Size, out var l)) bySize[f.Size] = l = [];
             l.Add(i);
         });
@@ -308,6 +321,10 @@ public sealed class StorageTree
     }
 
     // ---- internals ------------------------------------------------------------------------
+
+    /// <summary>Mark every file below <paramref name="dir"/> as the file system's own (NTFS
+    /// metadata): never offered as old or duplicate, since they cannot be opened or removed.</summary>
+    internal void MarkSystem(int dir) => ForEachFileIndex(dir, (int i, in FileRec _) => FileRecs[i].Flags |= FlagSystem);
 
     internal delegate bool FilePredicate(in FileRec f);
     internal delegate void FileVisitor(in FileRec f);
@@ -418,6 +435,7 @@ public sealed class StorageTree
 
     /// <summary>Store one folder's listing: its files (contiguous) and its sub-folders (contiguous).
     /// The caller holds the scan's lock.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     internal int[] Commit(int dir, IReadOnlyList<(string Name, int LastWrite)> folders, IReadOnlyList<RawFile> files,
                           ReadOnlySpan<char> names, bool denied)
     {
@@ -528,4 +546,9 @@ internal sealed class NamePool
 
     public string Get(int id, ushort length) =>
         Encoding.UTF8.GetString(_blocks[id >> Shift], id & (BlockSize - 1), length);
+
+    /// <summary>Decode a name into <paramref name="dest"/> (at least <paramref name="length"/>
+    /// chars long); returns the chars written.</summary>
+    public int CopyChars(int id, ushort length, Span<char> dest) =>
+        Encoding.UTF8.GetChars(_blocks[id >> Shift].AsSpan(id & (BlockSize - 1), length), dest);
 }
