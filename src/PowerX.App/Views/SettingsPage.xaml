@@ -28,7 +28,7 @@
                         </StackPanel>
                         <ComboBox x:Name="StartPageBox" AutomationProperties.Name="Open PowerX on" Grid.Column="1" Width="180" VerticalAlignment="Center"
                                   SelectionChanged="StartPage_Changed">
-                            <ComboBoxItem Content="Overview" Tag="home" />
+                            <ComboBoxItem Content="Home" Tag="home" />
                             <ComboBoxItem Content="Last page used" Tag="last" />
                             <ComboBoxItem Content="Health check" Tag="health" />
                             <ComboBoxItem Content="Processes" Tag="processes" />
