@@ -113,7 +113,8 @@ public sealed class CleanupCatalogTests : IDisposable
         var ids = CleanupScanner.BuildTargets(_m.Env()).Select(t => t.Id).ToList();
         ids.Should().NotContain(["teams-cache", "discord-cache", "slack-cache", "spotify-cache", "zoom-cache", "vscode-cache",
             "steam-cache", "epic-cache", "gpu-installers", "npm-cache", "yarn-cache", "pip-cache", "nuget-cache", "gradle-cache",
-            "cargo-cache", "go-cache", "pnpm-store", "upgrade-leftovers", "windows-old", "hibernation", "pagefile", "old-downloads"]);
+            "cargo-cache", "go-cache", "pnpm-store", "upgrade-leftovers", "windows-old", "old-downloads"]);
+        // hibernation and pagefile come from the real system drive, not the fake profile, so they are not checked here.
         ids.Should().Contain(["user-temp", "windows-temp", "recycle-bin", "system-restore", "winsxs"]);
     }
 
@@ -430,7 +431,12 @@ public sealed class CleanupEngineTests : IDisposable
         string p = Path.Combine(_root, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(p)!);
         File.WriteAllBytes(p, new byte[bytes]);
-        if (age is { } a) File.SetLastWriteTimeUtc(p, DateTime.UtcNow - a);
+        if (age is { } a)
+        {
+            File.SetLastWriteTimeUtc(p, DateTime.UtcNow - a);
+            // The age filter uses the newer of created and modified; Windows records a real creation time.
+            if (OperatingSystem.IsWindows()) File.SetCreationTimeUtc(p, DateTime.UtcNow - a);
+        }
         return p;
     }
 

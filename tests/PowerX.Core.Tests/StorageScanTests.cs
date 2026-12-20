@@ -181,7 +181,11 @@ public sealed class StorageScanTests : IDisposable
 
         var tree = await Scan();
         tree.Folder(StorageTree.Root).Size.Should().Be(107_000);
-        tree.Children(StorageTree.Root).Select(c => c.Name).Should().Equal("real");
+        var names = tree.Children(StorageTree.Root).Select(c => c.Name).ToList();
+        names.Should().NotContain(["loop", "link-to-real"]);
+        // Windows lists a file symlink as a 0-byte file (kept, as a hydrated OneDrive file is also a reparse point).
+        if (OperatingSystem.IsWindows()) names.Should().BeEquivalentTo(["real", "file-link.bin"]);
+        else names.Should().Equal("real");
         tree.SkippedLinks.Should().BeGreaterThanOrEqualTo(2);
     }
 
