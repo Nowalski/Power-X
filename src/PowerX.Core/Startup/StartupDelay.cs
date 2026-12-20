@@ -46,7 +46,7 @@ public static class StartupDelay
             return ActionResult.Fail("This entry is switched off, so it does not start at sign-in. Switch it on first if you want it to start later.");
 
         string exe = entry.ExecutablePath!;
-        string args = ArgumentsFrom(entry.Command, exe);
+        string args = ArgumentsFrom(entry.Command);
 
         bool allUsers = IsAllUsers(entry);
         string xml = BuildTaskXml(new DelayTaskSpec(
@@ -234,7 +234,7 @@ public static class StartupDelay
             ? IsNotFound(inner)
             : unchecked((uint)ex.HResult) is 0x80070002 or 0x80070003;
 
-    private static string ArgumentsFrom(string command, string exe)
+    internal static string ArgumentsFrom(string command)
     {
         command = command.Trim();
         // Strip the leading (possibly quoted) executable, return the rest.
@@ -243,9 +243,11 @@ public static class StartupDelay
             int end = command.IndexOf('"', 1);
             return end > 0 ? command[(end + 1)..].Trim() : "";
         }
-        string name = Path.GetFileName(exe);
-        int i = command.IndexOf(name, StringComparison.OrdinalIgnoreCase);
-        return i >= 0 ? command[(i + name.Length)..].Trim() : "";
+        // Unquoted: split where the program path ends, the same way the entry's program was
+        // found (see StartupProvider.ResolveExe). Searching for the program's file name took the
+        // first place it appeared, so "C:\Tools\webapp.exe\app.exe --min" gave the task
+        // "\app.exe --min" as its arguments.
+        return Programs.InstalledPrograms.SplitCommand(command).Args;
     }
 
     private static string Sanitize(string name)
