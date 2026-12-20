@@ -4,6 +4,24 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-048 - Cleanup: app, developer and upgrade caches, report-only space hogs, parallel scan that fills in row by row
+**Date** 2026-12-20
+**Decision** Owner request: make Cleanup an organised, fast "free up space" tool. Researched against Disk Cleanup, Storage Sense and BleachBit; every new location keeps the D-041/D-045 guards (no link at or above a root, containment-checked delete by handle).
+
+- **New locations, listed only when present.** Apps: Microsoft Teams classic and new (web caches only, not the whole folder Microsoft's article deletes, so sign-in and support logs stay), Discord, Slack (also the Store build), Spotify (Data and Storage; offline songs re-download, so not Recommended), Zoom (data\Cache, GPUCache, logs), VS Code (Cache, CachedData, CachedExtensionVSIXs, Code Cache, GPUCache; never User or workspaceStorage), Steam (appcache\httpcache, depotcache, steamapps\shadercache, htmlcache; the folder must hold steam.exe), the Epic launcher's webcache folders, and the NVIDIA/AMD driver installers' extraction folders (C:\NVIDIA\DisplayDriver, C:\AMD\ folders with known installer names). Shader caches gained NVIDIA GLCache, AMD DxcCache/GLCache/VkCache, Intel and the LocalLow PerDriverVersion caches; crash reports gained the system WER queues. Windows: $Windows.~BT, $Windows.~WS, $GetCurrent, $WINDOWS.~Q, $SysReset ("Read first": not while an update is staged).
+- **Developer group, never Recommended:** npm (_cacache, _npx, _logs), Yarn (Cache\vN, Berry cache), pip (http, http-v2, wheels), NuGet http-cache and plugins-cache (*.dat only; not global packages), Gradle caches, Cargo registry cache and src (not bin), Go build cache (recognised by trim.txt). Their variables (npm_config_cache, YARN_CACHE_FOLDER, PIP_CACHE_DIR, NUGET_HTTP_CACHE_PATH, NUGET_PLUGINS_CACHE_PATH, GRADLE_USER_HOME, CARGO_HOME, GOCACHE) live in HKCU\Environment, which any user process can rewrite while PowerX runs elevated, so a value is accepted only as a full path that is not a drive root, the Windows folder or below it, the profile or an AppData folder itself, and, on the system drive, only inside the profile. A refused value disables the target rather than falling back. Only named sub-folders are cleaned.
+- **pnpm is report-only.** Its store is content-addressed and hard-linked into projects: deleting it frees little and breaks the links. The row shows the size and copies `pnpm store prune`.
+- **Report-only items (Large items to review):** Windows.old (opens Disk Cleanup by full path, which removes it through its "Previous Windows installation(s)" handler; taking ownership and deleting is what we avoid), hiberfil.sys (copies `powercfg /hibernate off`), pagefile/swapfile (Virtual memory settings), System Restore usage from `Win32_ShadowStorage` (System Protection), the component store (jumps to the WinSxS card), Downloads older than 90 days (opens the folder, never deletes). Recycle Bin shows its size per drive.
+- **Not added:** Prefetch, registry cleaning, C:\Windows\Installer, anything in Documents, Defender history, the font and icon caches (rebuilding needs services or Explorer stopped), and the Office file cache (OfficeFileCache can hold changes not yet uploaded to OneDrive/SharePoint).
+- **Temp files younger than 24 hours are kept** (the newest of created and modified, since an extracted archive keeps old write times), in Measure, Preview and Clean alike, and counted as "kept on purpose", not failures.
+- **Files in use are counted separately.** A sharing or lock violation is reported as "N files in use were skipped"; other failures as protected. Runs and history record both.
+- **Speed.** Sizes come from the directory listing (FileSystemEnumerable) instead of a FileInfo per file, and targets are measured a few at a time (2 to 6 by core count) with each row reported as it finishes; cancelling stops the walks. On the Linux test tree (12 x 1,500 files, warm cache, 4 cores) the scan went from 41 ms to 29-32 ms; on Windows the saved per-file call matters more.
+- **Page.** One card per group with totals and the selected part, expandable rows (description, folders, largest files, the tool), safety and Admin chips, "Select recommended", a results line with what freed the most. CLI: `powerx clean [--group G] [--list] [--json]` and `--run recommended|ids [--dry-run] [--yes]`.
+
+**Status** Done. Tests cover path resolution for every new target with injected folders and variables, the variable guards, link and outside-root refusals, the age filter, in-use accounting, report-only safety and the parallel scan.
+
+---
+
 ## D-047 - Storage explorer: one scan, browsed from memory
 **Date** 2026-12-20
 **Decision** Owner request: make the Storage explorer a fast, organized "where did my space go" tool. It used to size the children of one folder by enumerating each subtree, and rescanned on every drill-down and every Up.
