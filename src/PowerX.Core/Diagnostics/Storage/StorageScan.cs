@@ -31,7 +31,8 @@ public sealed record StorageScanProgress(long Files, long Folders, long Bytes, s
 /// </para>
 /// <para>
 /// <b>Safe.</b> Read-only. Junctions and symbolic links to folders are never followed (counted in
-/// <see cref="StorageTree.SkippedLinks"/>), so nothing is measured twice or forever. Cloud files
+/// <see cref="StorageTree.SkippedLinks"/>), so nothing is measured twice or forever; a OneDrive
+/// folder is a reparse point as well, and is recognised by its tag and followed. Cloud files
 /// whose content is not on this PC (OneDrive "online-only": the Offline, RecallOnOpen or
 /// RecallOnDataAccess attribute) are never opened, which would download them; their size is kept
 /// apart as <see cref="StorageItem.OnlineOnly"/> and they count as nothing on disk.
@@ -212,7 +213,14 @@ public static partial class StorageScan
             bool link = (attrs & FileAttributes.ReparsePoint) != 0;
             if (e.IsDirectory)
             {
-                if (link) { Interlocked.Increment(ref s.Links); return false; }
+                // A OneDrive folder is a reparse point too (a cloud tag), and is followed; a junction
+                // or a symbolic link is not. Telling them apart takes the tag, which the listing
+                // does not carry, so it is asked for these few folders only.
+                if (link && !(_windows && IsCloudFolder(System.IO.Path.Join(_path, e.FileName))))
+                {
+                    Interlocked.Increment(ref s.Links);
+                    return false;
+                }
                 _dirs.Add((e.FileName.ToString(), StorageTree.ToMinutes(e.LastWriteTimeUtc.UtcDateTime)));
                 return false;
             }
@@ -263,6 +271,37 @@ public static partial class StorageScan
         }
         catch { return fallback; }
     }
+
+    /// <summary>Whether a folder's reparse point is a cloud-files one (OneDrive and other sync
+    /// providers: IO_REPARSE_TAG_CLOUD and its 16 variants). Opens the folder itself, not what it
+    /// points to, and reads only its attributes, so nothing is downloaded.</summary>
+    private static bool IsCloudFolder(string path)
+    {
+        try
+        {
+            using var h = CreateFileW(path, 0x80 /* FILE_READ_ATTRIBUTES */, 7 /* share all */, 0, 3 /* OPEN_EXISTING */,
+                0x02000000 | 0x00200000 /* BACKUP_SEMANTICS | OPEN_REPARSE_POINT */, 0);
+            if (h.IsInvalid) return false;
+            if (!GetFileInformationByHandleEx(h, 9 /* FileAttributeTagInfo */, out FILE_ATTRIBUTE_TAG_INFO info, (uint)Marshal.SizeOf<FILE_ATTRIBUTE_TAG_INFO>()))
+                return false;
+            return (info.ReparseTag & 0xFFFF0FFF) == 0x9000001A;
+        }
+        catch { return false; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_ATTRIBUTE_TAG_INFO
+    {
+        public uint FileAttributes;
+        public uint ReparseTag;
+    }
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    private static partial Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetFileInformationByHandleEx(Microsoft.Win32.SafeHandles.SafeFileHandle handle, int infoClass, out FILE_ATTRIBUTE_TAG_INFO info, uint size);
 
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
