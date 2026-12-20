@@ -353,7 +353,7 @@ public static class StartupProvider
     /// leftover worth flagging) as opposed to a bare command name PowerX did not try to search
     /// PATH for, and <c>Unavailable</c> that the path is on a drive or share that is not
     /// reachable now, so it could not be checked either way.</summary>
-    /// <param name="wow32">The entry comes from a WOW6432Node key.</param>
+    /// <param name="wow32">The entry comes from a WOW6432Node key (see <see cref="Wow32Candidates"/>).</param>
     internal static (string? Exe, bool Broken, bool Unavailable) ResolveExe(string command, bool wow32 = false)
         => ResolveExe(command, wow32, File.Exists, RootAvailable, Environment.GetEnvironmentVariable);
 
@@ -373,6 +373,11 @@ public static class StartupProvider
         {
             string path = Expand(raw, env);
             if (fileExists(path)) return (FullPath(path), false, false);
+
+            // A 32-bit installer may have meant its path the way a 32-bit process sees it.
+            if (wow32)
+                foreach (var alt in Wow32Candidates(raw, env))
+                    if (fileExists(alt)) return (FullPath(alt), false, false);
 
             bool looksLikeASpecificPath = path.Length > 2 && (path[1] == ':' || path.StartsWith(@"\\", StringComparison.Ordinal));
             if (!looksLikeASpecificPath) return (null, false, false);
@@ -408,6 +413,42 @@ public static class StartupProvider
             else { sb.Append('%').Append(name); i = close; }   // the closing % may open the next name
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The other ways a path from a WOW6432Node Run key can be meant. Explorer, which starts Run
+    /// entries, is a 64-bit process, so it runs the path as written with the 64-bit environment
+    /// (checked first, in <see cref="ResolveExe(string, bool)"/>). But a 32-bit installer that
+    /// wrote <c>%ProgramFiles%</c> or <c>%windir%\System32</c> saw them as
+    /// <c>Program Files (x86)</c> and <c>SysWOW64</c>, and <c>Sysnative</c> as the real
+    /// System32; where the program is only found that way the entry is not a leftover, so it
+    /// must not be flagged Broken and offered for removal.
+    /// </summary>
+    internal static IEnumerable<string> Wow32Candidates(string rawPath, Func<string, string?> env)
+    {
+        string? Env32(string name) => name.ToUpperInvariant() switch
+        {
+            "PROGRAMFILES" => env("ProgramFiles(x86)") ?? env(name),
+            "COMMONPROGRAMFILES" => env("CommonProgramFiles(x86)") ?? env(name),
+            _ => env(name),
+        };
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Expand(rawPath, env) };
+        string as32 = Expand(rawPath, Env32);
+        if (seen.Add(as32)) yield return as32;
+
+        string? windir = env("SystemRoot") ?? env("windir");
+        if (string.IsNullOrEmpty(windir)) yield break;
+        windir = windir.TrimEnd('\\');
+        foreach (var (from, to) in new[] { ("System32", "SysWOW64"), ("Sysnative", "System32") })
+        {
+            string prefix = $@"{windir}\{from}\";
+            if (as32.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                string swapped = $@"{windir}\{to}\" + as32[prefix.Length..];
+                if (seen.Add(swapped)) yield return swapped;
+            }
+        }
     }
 
     /// <summary>The drive (<c>E:\</c>) or share (<c>\\server\share\</c>) a path lives on, or null

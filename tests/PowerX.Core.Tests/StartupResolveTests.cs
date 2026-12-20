@@ -6,7 +6,8 @@ namespace PowerX.Core.Tests;
 
 /// <summary>
 /// How a Run entry's program is checked: an entry on a drive or share that is not connected is
-/// "can't check", not Broken (Broken entries are offered for removal).
+/// "can't check", not Broken (Broken entries are offered for removal), and a 32-bit entry is
+/// also looked for where a 32-bit installer meant it.
 /// </summary>
 public class StartupResolveTests
 {
@@ -69,6 +70,50 @@ public class StartupResolveTests
     [InlineData(@"app.exe", null)]
     public void PathRoot_names_the_drive_or_share(string path, string? root)
         => StartupProvider.PathRoot(path).Should().Be(root);
+
+    [Fact]
+    public void A_32_bit_entry_using_ProgramFiles_is_found_in_Program_Files_x86()
+    {
+        const string real = @"C:\Program Files (x86)\Contoso\agent.exe";
+        var r = Resolve(@"""%ProgramFiles%\Contoso\agent.exe"" /min", wow32: true, exists: p => p == real);
+        r.Broken.Should().BeFalse();
+        r.Exe.Should().EndWith(real);
+
+        Resolve(@"""%ProgramFiles%\Contoso\agent.exe"" /min", wow32: false, exists: p => p == real)
+            .Broken.Should().BeTrue("a 64-bit entry means the 64-bit Program Files");
+    }
+
+    [Fact]
+    public void A_32_bit_entry_in_System32_is_found_in_SysWOW64()
+    {
+        const string real = @"C:\Windows\SysWOW64\helper32.exe";
+        var r = Resolve(@"C:\Windows\System32\helper32.exe -s", wow32: true, exists: p => p == real);
+        r.Broken.Should().BeFalse();
+        r.Exe.Should().EndWith(real);
+
+        r = Resolve(@"%windir%\system32\helper32.exe -s", wow32: true, exists: p => p == real);
+        r.Exe.Should().EndWith(real);
+    }
+
+    [Fact]
+    public void A_32_bit_entry_in_Sysnative_is_found_in_System32()
+    {
+        const string real = @"C:\Windows\System32\native.exe";
+        var r = Resolve(@"%SystemRoot%\Sysnative\native.exe", wow32: true, exists: p => p == real);
+        r.Broken.Should().BeFalse();
+        r.Exe.Should().EndWith(real);
+    }
+
+    [Fact]
+    public void The_path_Explorer_runs_as_written_wins_when_both_exist()
+    {
+        var r = Resolve(@"%ProgramFiles%\Both\both.exe", wow32: true, exists: _ => true);
+        r.Exe.Should().EndWith(@"C:\Program Files\Both\both.exe");
+    }
+
+    [Fact]
+    public void ProgramW6432_stays_64_bit_in_a_32_bit_entry()
+        => StartupProvider.Wow32Candidates(@"%ProgramW6432%\App\a.exe", GetEnv).Should().BeEmpty();
 
     [Theory]
     [InlineData(@"%ProgramFiles%\A\a.exe", @"C:\Program Files\A\a.exe")]
