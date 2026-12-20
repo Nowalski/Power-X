@@ -115,6 +115,15 @@ public static class WerReportReader
             return null;
         }
 
+        // The Sig[n].Name labels are translated on non-English Windows ("Anwendungsname",
+        // "Nom du module par défaut"...), so a lookup by the English label finds nothing there.
+        // The position of each field is fixed per event type, so fall back to it.
+        string? At(int index) =>
+            sigValues.TryGetValue(index, out var v) && v.Length > 0 && v != "unknown" ? v : null;
+        bool appCrash = eventType.Equals("APPCRASH", StringComparison.OrdinalIgnoreCase);
+        bool hang = eventType.StartsWith("AppHang", StringComparison.OrdinalIgnoreCase);
+        bool positional = appCrash || hang || clr;
+
         var when = ParseWhen(kv) ?? new DateTimeOffset(fallbackTime);
 
         string? dump = Directory.EnumerateFiles(folder, "*.*")
@@ -126,14 +135,14 @@ public static class WerReportReader
             EventType = eventType,
             When = when,
             FriendlyName = kv.GetValueOrDefault("FriendlyEventName"),
-            AppName = Get("Application Name", "Problem Signature 01") ?? kv.GetValueOrDefault("AppName"),
-            AppVersion = Get("Application Version", "Problem Signature 02"),
+            AppName = Get("Application Name", "Problem Signature 01") ?? (positional ? At(0) : null) ?? kv.GetValueOrDefault("AppName"),
+            AppVersion = Get("Application Version", "Problem Signature 02") ?? (positional ? At(1) : null),
             AppPath = kv.GetValueOrDefault("AppPath"),
-            FaultModule = clr ? Get("Problem Signature 04") : Get("Fault Module Name"),
-            FaultModuleVersion = clr ? Get("Problem Signature 05") : Get("Fault Module Version"),
-            ExceptionCode = Get("Exception Code"),
-            HangType = Get("Hang Type"),
-            ManagedExceptionType = clr ? Get("Problem Signature 09") : null,
+            FaultModule = clr ? Get("Problem Signature 04") ?? At(3) : Get("Fault Module Name") ?? (appCrash ? At(3) : null),
+            FaultModuleVersion = clr ? Get("Problem Signature 05") ?? At(4) : Get("Fault Module Version") ?? (appCrash ? At(4) : null),
+            ExceptionCode = Get("Exception Code") ?? (appCrash ? At(6) : null),
+            HangType = Get("Hang Type") ?? (hang ? At(4) : null),
+            ManagedExceptionType = clr ? Get("Problem Signature 09") ?? At(8) : null,
             ReportFolder = folder,
             MinidumpPath = dump,
             Signatures = sig,
