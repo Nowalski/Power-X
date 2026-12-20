@@ -513,13 +513,20 @@ public sealed partial class NetworkPage : Page
         {
             var rows = new StackPanel { Spacing = 3 };
 
-            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            header.Children.Add(new TextBlock
+            // ShrinkRow: a long adapter name ("vEthernet (WSL (Hyper-V firewall))") trims and the
+            // state and type chips stay on the card.
+            var header = new Controls.ShrinkRow { Spacing = 10 };
+            var ifName = new TextBlock
             {
                 Text = i.Name,
                 Style = (Style)AppResources.Get("SectionHeaderStyle"),
                 VerticalAlignment = VerticalAlignment.Center,
-            });
+                TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap,
+            };
+            Controls.ShrinkRow.SetShrinkOrder(ifName, 1);
+            Controls.ShrinkRow.SetShrinkMin(ifName, 80);
+            ToolTipService.SetToolTip(ifName, i.Name);
+            header.Children.Add(ifName);
             header.Children.Add(Chip(i.IsUp ? "Connected" : "Down",
                 i.IsUp ? (Brush)AppResources.Get("SystemFillColorSuccessBrush")
                        : (Brush)AppResources.Get("TextFillColorTertiaryBrush")));

@@ -533,8 +533,17 @@ public sealed partial class ToolsPage : Page
 
         foreach (var d in disks)
         {
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            head.Children.Add(new TextBlock { Text = d.Name, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            // ShrinkRow: a long model name trims and the media, bus and health chips stay visible.
+            var head = new Controls.ShrinkRow { Spacing = 10 };
+            var diskName = new TextBlock
+            {
+                Text = d.Name, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            Controls.ShrinkRow.SetShrinkOrder(diskName, 1);
+            Controls.ShrinkRow.SetShrinkMin(diskName, 80);
+            ToolTipService.SetToolTip(diskName, d.Name);
+            head.Children.Add(diskName);
             head.Children.Add(Chip(d.MediaType, (Brush)AppResources.Get("TextFillColorSecondaryBrush")));
             head.Children.Add(Chip(d.BusType, (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
             head.Children.Add(Chip(d.Health, d.Health == "Healthy"
