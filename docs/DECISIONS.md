@@ -4,6 +4,19 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-050 - Cleanup: drive overview, result card, history with totals, and the details of what was left alone
+**Date** 2026-12-20
+**Decision** Second polish pass on the D-048 page.
+- **Drive overview** at the top: the system drive's used and free space on one bar, with the part the ticked locations would give back drawn in green. Only targets whose folders are all on that drive count (a Steam library on D: does not add to C:); Recycle Bin and restore points, which have no folders of their own, count as system drive. A link opens Storage explorer for finding big files by hand.
+- **Result card** instead of an InfoBar: freed (or "stopped"), free space before and after on a bar, the three biggest wins, and a Details disclosure listing, per location, the files that could not be deleted with the reason (in use / denied), how many more there were, recent temp files kept and refused folders. `CleanupOutcome.Problems` keeps the first 25 per target (`MaxProblemsPerTarget`); the count stays exact. The session keeps the result until it is dismissed, so a run that ended while another page was open still shows its summary on the next visit.
+- **History**: runs now record `FreeBefore`/`FreeAfter` and `Problems` (older lines read as null). The card shows the all-time total (`CleanupInsights.Totals`), the last five runs as expandable rows (each location's freed against the estimate, in use, protected, recent kept) and "Show more". The CLI records the same.
+- **Behaviour**: Rescan becomes Stop while measuring; unmeasured rows then say "not measured" and are never cleaned (a row counts as ticked only once measured). Stop during a clean turns into "Stopping…" and progress counts locations. Admin-only locations, when PowerX is not elevated, show "Needs admin", cannot be ticked and say why, instead of failing. Recommended's tooltip names what it ticks and what it leaves alone.
+- **Polish**: safety chips use the theme's status fill and background brushes (success, caution, attention, neutral); a pulsing placeholder stands in for each size until measured (static with animations off); a group whose locations are all empty shows one line instead of a list of "empty" rows; with a row focused, Space ticks it and Enter opens it; rows and history entries have screen-reader names with size, safety and state. The reclaimable bar no longer replays its grow-in animation every time a row fills in.
+- **Research check** of the "(verify)" app and developer paths in the storage research: the catalogue matched the documented layouts (Electron caches, new Teams' EBWebView profiles, Slack and Spotify Store packages, Epic webcache folders, Yarn, pip, npm, Gradle, Cargo, Go, NuGet). Added Delivery Optimization's cache in the NetworkService profile (`ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache`), which some builds use; only its Cache folder. Zoom's `data\Cache`/`GPUCache` could not be confirmed and are harmless when absent.
+**Status** Done. Tests cover the problem list and its cap, the history round trip with the new fields and old lines, totals, drive placement by path text and the bytes counted per drive.
+
+---
+
 ## D-049 - Storage: fast scan of whole NTFS drives from the Master File Table
 **Date** 2026-12-20
 **Decision** Owner request: make whole-drive Storage scans several times faster, as WizTree does. PowerX always runs elevated, so for the root of a local NTFS drive `StorageScan` now reads the drive's Master File Table directly (`MftScan`, `MftParser`, `MftIndex` in Core) and builds the same `StorageTree`; every view works unchanged.
