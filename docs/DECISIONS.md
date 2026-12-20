@@ -4,6 +4,23 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-047 - Storage explorer: one scan, browsed from memory
+**Date** 2026-12-20
+**Decision** Owner request: make the Storage explorer a fast, organized "where did my space go" tool. It used to size the children of one folder by enumerating each subtree, and rescanned on every drill-down and every Up.
+- **`StorageScan`** (Core, `Diagnostics/Storage`) lists every folder under the root once, with a bounded set of worker threads (2 to 8, depth first), using `FileSystemEnumerable` with a predicate that copies each entry's name, size, attributes and modified time straight out of the listing buffer (64 KB `NtQueryDirectoryFile` buffer on Windows). No file is opened or stat'ed and nothing is allocated per file. Stopping returns a partial tree marked incomplete rather than throwing.
+- **`StorageTree`** keeps the result as struct arrays (72 bytes per folder, 32 per file) plus names as pooled UTF-8, about 67 bytes per file measured (some 130 MB for two million files). A folder's files and sub-folders are contiguous, so every query (children sorted by size, name, file count or date; largest files; file types; old files; duplicate candidates) walks only the subtree it is asked about. `MarkRemoved` takes a recycled item out and lowers every total above it, so no rescan is needed.
+- **Links and cloud files.** Junctions and symbolic links to folders are counted and never followed. Online-only cloud files (Offline, RecallOnOpen or RecallOnDataAccess attributes) are never opened, which would download them; their size is kept apart as "online-only" and counts as nothing on disk. On Windows a file with a reparse point is still counted (a hydrated OneDrive file is one; a file symlink lists as 0 bytes).
+- **Size on disk** is estimated by rounding each file up to whole clusters (the volume's cluster size), and asked of Windows (`GetCompressedFileSize`) only for compressed or sparse files. Files small enough to live inside the MFT read one cluster high.
+- **Hard links are counted once per name**, as Explorer does. Telling them apart needs a handle per file or the MFT, several times slower; it mostly inflates C:\Windows (WinSxS). The duplicate finder does fold hard links (it opens the files anyway). Reading the MFT directly (admin-only, NTFS-only) would be faster still and was left out: it is a raw-volume parser with its own failure modes.
+- **`DuplicateFinder`**: same size (free, from the tree), then SHA-256 of the first and last 64 KB, then the full SHA-256 for what is still tied; 1 MB and up by default; files opened read-only with full sharing; online-only files never offered. It only lists.
+- **`StorageSafety`**: Send to Recycle Bin goes through the shell with undo (`FOF_ALLOWUNDO`, and `FOF_WANTNUKEWARNING` so Windows asks before anything would be deleted for good). Drive roots, Windows, Program Files (both), System32, the Users folder, the profile root, ProgramData and the profile's well-known folders themselves are refused, as are pagefile/hiberfil/swapfile and the root system folders.
+- **Page**: scan state lives in `StorageSession` (survives navigation, like the cleanup and WinSxS work). Breadcrumb with Up (Alt+Up), views Folders | Largest files | File types | Old files | Duplicates, an optional squarified treemap (`TreemapLayout`, Core, tested) for folders and file types, proportional bars with the share of the folder, and a ... menu and context menu per row (Open in Explorer / Show in folder, Copy path, Send to Recycle Bin with a confirmation naming the item and its size).
+- **CLI**: `powerx storage [scan] [path] [--top N] [--files | --types | --old DAYS | --duplicates] [--min-mb N] [--json]`.
+- **Measured** (Linux, 4 cores, warm cache, `bench -- --storage`): 400,000 files in 40,000 folders, whole tree in 0.30 s against 0.35 s for one level of the old `FolderSizer`; three drill-downs and three Ups then cost the old page another 0.43 s and the tree under 20 ms.
+**Status** Shipped.
+
+---
+
 ## D-046 - Tweaks and debloat entries borrowed from a Win11Debloat comparison; polish of long names
 **Date** 2026-12-08
 **Decision** Owner request: compare PowerX with Raphire/Win11Debloat and take what is useful. Every item was re-expressed as a declarative, reversible `TweakDefinition` with its downside and a source, so it goes through the same detect, apply, verify, log and undo path as the rest.

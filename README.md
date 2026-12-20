@@ -58,7 +58,7 @@ Requirements: 64-bit Windows 10 build 19041 or Windows 11. PowerX runs as admini
 | **Event log** | Recent Application and System errors grouped by source and id, with a plain-language note for the common ones. |
 | **Reliability** | Restart and shutdown history (including which program asked for a restart), Windows' own Reliability Monitor records (app crashes and hangs, Windows failures, update and driver installs, failed updates) with the daily stability index, uptime, the last installed update and whether a restart is pending. Copy it all as a plain-text report, or `powerx reliability`. |
 | **Clean and repair** | Disk cleanup grouped by kind, each location labelled by how safe it is to clear, a preview of the biggest files it would delete, what was estimated against what was actually freed, and a cleanup history. A location that turns out to be a link to somewhere else is never followed. A component-store (WinSxS) analysis with the safe Microsoft cleanup, and a runner for SFC, DISM, chkdsk, network reset and Windows Update repair with streamed output that keeps running when you switch pages. |
-| **Storage explorer** | Point it at a drive or folder and it sizes every child recursively, largest first, streaming results in as each folder is measured; click to drill down, or list the 50 largest files anywhere below it. Junctions and symlinks are skipped. |
+| **Storage explorer** | Scans a drive or folder once (in parallel, straight from the directory listings) and then browses it instantly from memory: drill down and Up, every item with its share of the folder, an optional treemap, the largest files anywhere below, a file-type breakdown, files not changed for months or years, and duplicate files (same size, then a hash of the first and last 64 KB, then a full SHA-256). Shows size on disk as well, keeps OneDrive online-only files apart without downloading them, and never follows junctions or symlinks. Anything can be sent to the Recycle Bin after a confirmation; Windows, programs and profile folders are refused. The scan keeps running while you look at other pages. |
 | **What changed** | A daily background snapshot of your configuration (startup entries, scheduled tasks, services, programs, drivers, tweaks) with an added / removed / changed diff between any two. Local-only JSON. |
 | **Share this setup** | Export the tweaks you have applied to a small file, apply them on another PC behind a preview. |
 | **Crash insights** | Reads what Windows already recorded (WER, event logs, and only on request the metadata inside a crash dump) and separates observed facts from likely cause, with a confidence level. Never downloads symbols, never opens a dump in a debugger, never uploads anything. |
@@ -82,7 +82,9 @@ dotnet run --project src/PowerX.Cli -- report --print
 dotnet run --project src/PowerX.Cli -- security
 dotnet run --project src/PowerX.Cli -- hash C:\Windows\System32\curl.exe
 dotnet run --project src/PowerX.Cli -- changes
-dotnet run --project src/PowerX.Cli -- storage C:\Users
+dotnet run --project src/PowerX.Cli -- storage scan C:\Users --top 20
+dotnet run --project src/PowerX.Cli -- storage D:\ --types
+dotnet run --project src/PowerX.Cli -- storage C:\Users --duplicates --json
 dotnet run --project src/PowerX.Cli -- reboot
 dotnet run --project src/PowerX.Cli -- battery
 dotnet run --project src/PowerX.Cli -- sleep
