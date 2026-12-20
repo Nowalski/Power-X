@@ -29,9 +29,11 @@
                         Click="Copy_Click" IsEnabled="False"
                         ToolTipService.ToolTip="Copy everything on this page as plain text, for a support chat or forum post" />
                 <Button x:Name="RefreshButton" Grid.Column="3" VerticalAlignment="Bottom" Content="Refresh" Click="Refresh_Click" />
+                <!-- The loading bar runs along the header's rule instead of taking a row of its own,
+                     which pushed every card down 20 px while a refresh ran and back up after it. -->
+                <ProgressBar x:Name="Busy" Grid.ColumnSpan="4" IsIndeterminate="True" Visibility="Collapsed"
+                             VerticalAlignment="Bottom" Margin="0,0,0,-16" IsHitTestVisible="False" />
             </Grid>
-
-            <ProgressBar x:Name="Busy" IsIndeterminate="True" Visibility="Collapsed" />
 
             <InfoBar x:Name="RebootBar" Severity="Warning" IsClosable="False" Title="A restart is pending" />
 
