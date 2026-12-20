@@ -100,4 +100,16 @@ public class CoreSweep6Tests
         var act = () => StartupProvider.Tolerant(() => throw new NullReferenceException());
         act.Should().Throw<NullReferenceException>();
     }
+
+    [Theory]
+    [InlineData(System.ServiceProcess.ServiceControllerStatus.Stopped, "Start")]
+    [InlineData(System.ServiceProcess.ServiceControllerStatus.Running, "None")]
+    [InlineData(System.ServiceProcess.ServiceControllerStatus.Paused, "Continue")]
+    [InlineData(System.ServiceProcess.ServiceControllerStatus.PausePending, "Continue")]
+    [InlineData(System.ServiceProcess.ServiceControllerStatus.StartPending, "WaitForRunning")]
+    [InlineData(System.ServiceProcess.ServiceControllerStatus.ContinuePending, "WaitForRunning")]
+    [InlineData(System.ServiceProcess.ServiceControllerStatus.StopPending, "StartAfterStopped")]
+    public void Starting_a_paused_starting_or_stopping_service_does_not_call_StartService_blindly(
+        System.ServiceProcess.ServiceControllerStatus status, string expected)
+        => ServiceProvider.StartPlan(status).ToString().Should().Be(expected);
 }

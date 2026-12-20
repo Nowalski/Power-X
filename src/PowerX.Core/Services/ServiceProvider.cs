@@ -89,17 +89,55 @@ public static class ServiceProvider
 
     public static ActionResult Start(string name) => Control(name, sc =>
     {
-        if (sc.Status is ServiceControllerStatus.Running) return;
-        sc.Start();
-        sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(20));
+        var wait = TimeSpan.FromSeconds(20);
+        switch (StartPlan(sc.Status))
+        {
+            case StartStep.None:
+                return;
+            case StartStep.WaitForRunning:
+                sc.WaitForStatus(ServiceControllerStatus.Running, wait);
+                return;
+            case StartStep.Continue:
+                if (sc.Status == ServiceControllerStatus.PausePending) sc.WaitForStatus(ServiceControllerStatus.Paused, wait);
+                sc.Continue();
+                sc.WaitForStatus(ServiceControllerStatus.Running, wait);
+                return;
+            case StartStep.StartAfterStopped:
+                sc.WaitForStatus(ServiceControllerStatus.Stopped, wait);
+                goto default;
+            default:
+                sc.Start();
+                sc.WaitForStatus(ServiceControllerStatus.Running, wait);
+                return;
+        }
     });
 
     public static ActionResult Stop(string name) => Control(name, sc =>
     {
-        if (sc.Status is ServiceControllerStatus.Stopped) return;
-        sc.Stop();
+        var status = sc.Status;
+        if (status is ServiceControllerStatus.Stopped) return;
+        // Already on its way down: asking again fails with "cannot accept control messages".
+        if (status is not ServiceControllerStatus.StopPending) sc.Stop();
         sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20));
     });
+
+    internal enum StartStep { None, WaitForRunning, Continue, StartAfterStopped, Start }
+
+    /// <summary>
+    /// How to bring a service in <paramref name="status"/> to Running. Start used to call
+    /// StartService for anything not already Running, which Windows refuses with "An instance of
+    /// the service is already running" for a paused service (that needs Continue) and for one that
+    /// is still starting, and with "cannot accept control messages" for one that is stopping.
+    /// The Services page shows the Start button for all three.
+    /// </summary>
+    internal static StartStep StartPlan(ServiceControllerStatus status) => status switch
+    {
+        ServiceControllerStatus.Running => StartStep.None,
+        ServiceControllerStatus.StartPending or ServiceControllerStatus.ContinuePending => StartStep.WaitForRunning,
+        ServiceControllerStatus.Paused or ServiceControllerStatus.PausePending => StartStep.Continue,
+        ServiceControllerStatus.StopPending => StartStep.StartAfterStopped,
+        _ => StartStep.Start,
+    };
 
     /// <summary>
     /// Stop and start a service. <see cref="ServiceController.Stop()"/> stops every running
