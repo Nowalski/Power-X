@@ -22,12 +22,38 @@ public sealed class ProcessGroup
     public required string Key { get; init; }
     public required ProcessCategory Category { get; init; }
     public required string Name { get; init; }
-    public required IReadOnlyList<ProcessInfo> Members { get; init; }
+    /// <summary>The group's processes. A group belongs to one snapshot, so its totals are summed
+    /// once here, in one pass, rather than with LINQ on every read (the page reads them per sort
+    /// comparison and per row each tick).</summary>
+    public required IReadOnlyList<ProcessInfo> Members
+    {
+        get => _members;
+        init
+        {
+            _members = value;
+            double cpu = 0, io = 0;
+            ulong ws = 0;
+            int threads = 0;
+            foreach (var m in value)
+            {
+                cpu += m.CpuPercent;
+                ws += m.WorkingSetBytes;
+                io += m.IoBytesPerSec;
+                threads += m.ThreadCount;
+            }
+            CpuPercent = cpu;
+            WorkingSetBytes = ws;
+            IoBytesPerSec = io;
+            ThreadCount = threads;
+        }
+    }
 
-    public double CpuPercent => Members.Sum(m => m.CpuPercent);
-    public ulong WorkingSetBytes => Members.Aggregate(0UL, (s, m) => s + m.WorkingSetBytes);
-    public double IoBytesPerSec => Members.Sum(m => m.IoBytesPerSec);
-    public int ThreadCount => Members.Sum(m => m.ThreadCount);
+    private readonly IReadOnlyList<ProcessInfo> _members = [];
+
+    public double CpuPercent { get; private init; }
+    public ulong WorkingSetBytes { get; private init; }
+    public double IoBytesPerSec { get; private init; }
+    public int ThreadCount { get; private init; }
 
     /// <summary>The member that stands for the group when one PID is needed (details, file
     /// location): the one whose parent is not in the group, else the lowest PID.</summary>

@@ -71,4 +71,22 @@ public class ProcessGroupingTests
         groups.Should().ContainSingle().Which.Members.Should().HaveCount(2);
         groups[0].Key.Should().StartWith($"{(int)ProcessCategory.Background}:");
     }
+
+    [Fact]
+    public void Group_totals_match_a_sum_over_members_including_io_and_an_empty_group()
+    {
+        var a = P(40, "x.exe", cpu: 0.1, ws: ulong.MaxValue / 4, threads: 7) with { IoBytesPerSec = 1.5 };
+        var b = P(41, "x.exe", cpu: 0.2, ws: 3, threads: 5) with { IoBytesPerSec = 2.25 };
+        var g = new ProcessGroup { Key = "k", Category = ProcessCategory.Background, Name = "x.exe", Members = [a, b] };
+
+        g.CpuPercent.Should().Be(new[] { a, b }.Sum(m => m.CpuPercent));
+        g.WorkingSetBytes.Should().Be(ulong.MaxValue / 4 + 3);
+        g.IoBytesPerSec.Should().Be(3.75);
+        g.ThreadCount.Should().Be(12);
+
+        var empty = new ProcessGroup { Key = "e", Category = ProcessCategory.App, Name = "e", Members = [] };
+        empty.CpuPercent.Should().Be(0);
+        empty.WorkingSetBytes.Should().Be(0UL);
+        empty.ThreadCount.Should().Be(0);
+    }
 }
