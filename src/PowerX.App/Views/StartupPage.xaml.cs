@@ -206,6 +206,8 @@ public sealed partial class StartupPage : Page
             IsOn = entry.Enabled, OnContent = "On", OffContent = "Off",
             VerticalAlignment = VerticalAlignment.Center, Tag = entry, IsEnabled = canToggle, MinWidth = 0,
         };
+        // Named after the entry: otherwise a screen reader hears only "On" or "Off" for every row.
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, entry.Name);
         toggle.Toggled += Toggle_Toggled;
         if (!canToggle)
             text.Children.Add(new TextBlock

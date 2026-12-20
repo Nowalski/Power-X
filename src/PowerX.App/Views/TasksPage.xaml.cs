@@ -152,6 +152,7 @@ public sealed partial class TasksPage : Page
             IsOn = t.Enabled, OnContent = "On", OffContent = "Off", IsEnabled = canToggle,
             VerticalAlignment = VerticalAlignment.Center, Tag = t, MinWidth = 0,
         };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, t.Name);
         toggle.Toggled += Toggle_Toggled;
 
         var grid = new Grid { ColumnSpacing = 10 };

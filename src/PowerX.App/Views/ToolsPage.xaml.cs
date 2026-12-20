@@ -323,6 +323,7 @@ public sealed partial class ToolsPage : Page
         foreach (var v in shown)
         {
             var edit = new HyperlinkButton { Content = "edit", Padding = new Thickness(4, 0, 4, 0) };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, $"Edit {v.Name}");
             edit.Click += async (_, _) => await EditEnv(v);
             var grid = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 3, 0, 3) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
@@ -332,6 +333,8 @@ public sealed partial class ToolsPage : Page
             var scope = new TextBlock { Text = v.Machine ? "M" : "U", FontSize = 11, Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush") };
             var name = new TextBlock { Text = v.Name, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
             var val = new TextBlock { Text = v.Value, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"), FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace") };
+            // PATH and friends run far past the column: the whole value on hover.
+            ToolTipService.SetToolTip(val, v.Value);
             Grid.SetColumn(name, 1); Grid.SetColumn(val, 2); Grid.SetColumn(edit, 3);
             grid.Children.Add(scope); grid.Children.Add(name); grid.Children.Add(val); grid.Children.Add(edit);
             items.Add(grid);

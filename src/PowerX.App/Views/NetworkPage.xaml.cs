@@ -419,6 +419,7 @@ public sealed partial class NetworkPage : Page
                 IsOn = a.Enabled, OnContent = "Enabled", OffContent = "Disabled",
                 VerticalAlignment = VerticalAlignment.Center, Tag = a, MinWidth = 0,
             };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, a.Name);
             toggle.Toggled += AdapterToggle_Toggled;
 
             var grid = new Grid { ColumnSpacing = 10 };

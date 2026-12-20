@@ -408,6 +408,7 @@ public sealed partial class TweaksPage : Page
             Tag = d.Id,
             MinWidth = 0,
         };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, d.Name);
         toggle.Toggled += Toggle_Toggled;
         _toggles.Add((toggle, togglable));
 
