@@ -24,6 +24,17 @@ public sealed class NetworkMetricsProvider
     private NetworkInterface[] _nics = [];
     private DateTimeOffset _nicsAt = DateTimeOffset.MinValue;
 
+    // What an enumerated interface reports about itself apart from its counters: names, MAC and
+    // addresses. Windows captures all of it when the interface object is made, so it cannot
+    // change until the next enumeration; it is formatted once per enumeration (filled in on first
+    // use, slot for slot with _nics) instead of on every tick, which used to cost a dozen LINQ
+    // pipelines and address strings per adapter per second.
+    private NicInfo?[] _info = [];
+
+    private sealed record NicInfo(
+        string Name, string Description, string Type, string MacAddress,
+        IReadOnlyList<string> IpAddresses, IReadOnlyList<string> Gateways, IReadOnlyList<string> DnsServers);
+
     public NetworkMetricsProvider(ILogger<NetworkMetricsProvider>? log = null)
         => _log = log ?? NullLogger<NetworkMetricsProvider>.Instance;
 
@@ -34,6 +45,7 @@ public sealed class NetworkMetricsProvider
             .Where(n => n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
             .Where(n => !IsPseudoInterface(n))
             .ToArray();
+        _info = new NicInfo?[_nics.Length];
         _nicsAt = now;
         return _nics;
     }
@@ -46,8 +58,11 @@ public sealed class NetworkMetricsProvider
             var list = new List<NetworkInterfaceMetrics>();
             var next = new Dictionary<string, (long, long, DateTimeOffset)>();
 
-            foreach (var nic in Interfaces(now))
+            var nics = Interfaces(now);
+            var infos = _info;
+            for (int k = 0; k < nics.Length; k++)
             {
+                var nic = nics[k];
                 IPInterfaceStatistics stats;
                 try { stats = nic.GetIPStatistics(); }
                 catch (NetworkInformationException) { continue; }
@@ -65,27 +80,23 @@ public sealed class NetworkMetricsProvider
                 }
                 next[nic.Id] = (rx, tx, now);
 
-                IPInterfaceProperties props;
-                try { props = nic.GetIPProperties(); }
-                catch (NetworkInformationException) { props = null!; }
+                var info = infos[k] ??= Describe(nic);
 
                 list.Add(new NetworkInterfaceMetrics
                 {
-                    Name = nic.Name,
-                    Description = nic.Description,
-                    Type = FriendlyType(nic.NetworkInterfaceType),
+                    Name = info.Name,
+                    Description = info.Description,
+                    Type = info.Type,
                     IsUp = nic.OperationalStatus == OperationalStatus.Up,
                     LinkSpeedBps = nic.Speed > 0 ? nic.Speed : 0,
                     SendBytesPerSec = txRate,
                     ReceiveBytesPerSec = rxRate,
                     TotalBytesSent = tx,
                     TotalBytesReceived = rx,
-                    MacAddress = FormatMac(nic.GetPhysicalAddress().GetAddressBytes()),
-                    IpAddresses = props?.UnicastAddresses
-                        .Where(a => a.Address.AddressFamily is System.Net.Sockets.AddressFamily.InterNetwork or System.Net.Sockets.AddressFamily.InterNetworkV6)
-                        .Select(a => a.Address.ToString()).ToList() ?? [],
-                    Gateways = props?.GatewayAddresses.Select(g => g.Address.ToString()).ToList() ?? [],
-                    DnsServers = props?.DnsAddresses.Select(d => d.ToString()).ToList() ?? [],
+                    MacAddress = info.MacAddress,
+                    IpAddresses = info.IpAddresses,
+                    Gateways = info.Gateways,
+                    DnsServers = info.DnsServers,
                 });
             }
 
@@ -99,6 +110,24 @@ public sealed class NetworkMetricsProvider
             _log.LogWarning(ex, "Network sample failed");
             return ProviderResult<NetworkMetrics>.NotAvailable(ex.Message);
         }
+    }
+
+    private static NicInfo Describe(NetworkInterface nic)
+    {
+        IPInterfaceProperties? props;
+        try { props = nic.GetIPProperties(); }
+        catch (NetworkInformationException) { props = null; }
+
+        return new NicInfo(
+            nic.Name,
+            nic.Description,
+            FriendlyType(nic.NetworkInterfaceType),
+            FormatMac(nic.GetPhysicalAddress().GetAddressBytes()),
+            props?.UnicastAddresses
+                .Where(a => a.Address.AddressFamily is System.Net.Sockets.AddressFamily.InterNetwork or System.Net.Sockets.AddressFamily.InterNetworkV6)
+                .Select(a => a.Address.ToString()).ToList() ?? [],
+            props?.GatewayAddresses.Select(g => g.Address.ToString()).ToList() ?? [],
+            props?.DnsAddresses.Select(d => d.ToString()).ToList() ?? []);
     }
 
     private static readonly string[] PseudoMarkers =

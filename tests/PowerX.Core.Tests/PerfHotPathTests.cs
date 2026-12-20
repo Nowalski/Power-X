@@ -51,3 +51,26 @@ public class GpuEngineTypeParsingTests
         a.Should().BeSameAs(b);
     }
 }
+
+public class NetworkInterfaceInfoCacheTests
+{
+    [Fact]
+    public void Consecutive_samples_report_the_same_interface_details()
+    {
+        var provider = new PowerX.Core.Telemetry.NetworkMetricsProvider();
+        var first = provider.Sample();
+        var second = provider.Sample();
+        if (first.Value is not { } a || second.Value is not { } b) return; // no network stack here
+        var byName = a.Interfaces.ToDictionary(i => i.Name);
+        foreach (var nic in b.Interfaces)
+        {
+            if (!byName.TryGetValue(nic.Name, out var before)) continue;
+            nic.Description.Should().Be(before.Description);
+            nic.Type.Should().Be(before.Type);
+            nic.MacAddress.Should().Be(before.MacAddress);
+            nic.IpAddresses.Should().Equal(before.IpAddresses);
+            nic.Gateways.Should().Equal(before.Gateways);
+            nic.DnsServers.Should().Equal(before.DnsServers);
+        }
+    }
+}
