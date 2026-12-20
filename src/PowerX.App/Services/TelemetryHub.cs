@@ -26,7 +26,11 @@ public sealed class TelemetryHub
     private readonly CpuMetricsProvider _cpu = new();
     private readonly MemoryMetricsProvider _mem = new();
     private readonly ProcessProvider _proc = new();
-    private readonly GpuMetricsProvider _gpu = new();
+    // Made on the sampling loop, not here: opening the GPU PDH query expands the \GPU Engine(*)
+    // wildcard and collects it once, which can take tens of milliseconds or more, and this
+    // constructor runs on the UI thread while the main window is being built. Only the loop
+    // thread touches it after that.
+    private GpuMetricsProvider? _gpu;
     private readonly NetworkMetricsProvider _net = new();
 
     private DispatcherQueue? _ui;
@@ -177,8 +181,8 @@ public sealed class TelemetryHub
     {
         if (_loop is null)
         {
-            // Never started, so nothing can be sampling.
-            try { _gpu.Dispose(); } catch { /* exiting */ }
+            // Never started, so nothing can be sampling (and the GPU query was never opened).
+            try { _gpu?.Dispose(); } catch { /* exiting */ }
             return;
         }
         // The loop disposes the GPU query itself, in RunAsync's finally, after its last sample.
@@ -207,6 +211,8 @@ public sealed class TelemetryHub
     {
         try
         {
+            try { _gpu = new GpuMetricsProvider(); }
+            catch (Exception ex) { PowerX.App.App.Log("TelemetryHub.Gpu", ex); }
             _cpu.Sample();       // prime the CPU delta
             _proc.Enumerate();   // prime per-process CPU/IO deltas
 
@@ -252,7 +258,7 @@ public sealed class TelemetryHub
         finally
         {
             // On this thread, after the last SampleOnce has returned: nothing else uses the query.
-            try { _gpu.Dispose(); } catch { /* exiting */ }
+            try { _gpu?.Dispose(); } catch { /* exiting */ }
         }
     }
 
@@ -279,7 +285,7 @@ public sealed class TelemetryHub
         var cpu = _cpu.Sample();
         var mem = _mem.Sample();
         var proc = _proc.Enumerate();
-        var gpu = _gpu.Sample();
+        var gpu = _gpu?.Sample() ?? ProviderResult<GpuMetrics>.NotAvailable("GPU performance counters unavailable");
         // This already runs on the background sampling thread (see RunAsync), never the UI
         // thread, so there is no responsiveness reason to sample this any less often than
         // everything else — it used to be skipped on odd ticks to save ~10-20ms of background
