@@ -136,3 +136,38 @@ public class Core2CliHelpTests
     public void Help_switches_count_only_before_the_end_of_options(string[] args, bool expected)
         => PowerX.Cli.CliArgs.WantsHelp(args).Should().Be(expected);
 }
+
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+public class Core2SnapshotNameTests
+{
+    [Fact]
+    public void Snapshot_names_use_the_gregorian_calendar_whatever_the_culture()
+    {
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            var thai = new System.Globalization.CultureInfo("th-TH");
+            thai.DateTimeFormat.Calendar = new System.Globalization.ThaiBuddhistCalendar();
+            System.Globalization.CultureInfo.CurrentCulture = thai;
+            var at = new DateTimeOffset(2026, 12, 20, 9, 30, 15, TimeSpan.Zero);
+            PowerX.Core.Diagnostics.SystemSnapshot.FileNameFor(at).Should().Be("snapshot-20261220-093015.json");
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
+    }
+
+    [Fact]
+    public void A_name_written_in_a_non_gregorian_year_falls_back_to_the_file_time()
+    {
+        var now = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        PowerX.Core.Diagnostics.SystemSnapshot.TryWhenFromName("20261219-080000", now, out var when, out bool fileTime)
+            .Should().BeTrue();
+        fileTime.Should().BeFalse();
+        when.Year.Should().Be(2026);
+
+        PowerX.Core.Diagnostics.SystemSnapshot.TryWhenFromName("25691219-080000", now, out _, out fileTime)
+            .Should().BeTrue();
+        fileTime.Should().BeTrue("a Thai Buddhist year must not look like the newest snapshot forever");
+
+        PowerX.Core.Diagnostics.SystemSnapshot.TryWhenFromName("not-a-time", now, out _, out _).Should().BeFalse();
+    }
+}

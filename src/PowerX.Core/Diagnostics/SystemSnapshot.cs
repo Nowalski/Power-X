@@ -212,7 +212,7 @@ public static class SystemSnapshot
     public static void Save(ConfigSnapshot snapshot)
     {
         Directory.CreateDirectory(Dir);
-        string file = Path.Combine(Dir, $"snapshot-{snapshot.TakenAt:yyyyMMdd-HHmmss}.json");
+        string file = Path.Combine(Dir, FileNameFor(snapshot.TakenAt));
         File.WriteAllText(file, JsonSerializer.Serialize(snapshot, Json));
         Prune();
     }
@@ -221,14 +221,41 @@ public static class SystemSnapshot
     {
         if (!Directory.Exists(Dir)) return [];
         var list = new List<(DateTimeOffset, string)>();
+        var now = DateTimeOffset.Now;
         foreach (var f in Directory.EnumerateFiles(Dir, "snapshot-*.json"))
         {
             var name = Path.GetFileNameWithoutExtension(f)["snapshot-".Length..];
-            if (DateTimeOffset.TryParseExact(name, "yyyyMMdd-HHmmss", null,
-                System.Globalization.DateTimeStyles.AssumeLocal, out var when))
-                list.Add((when, f));
+            if (!TryWhenFromName(name, now, out var when, out bool useFileTime)) continue;
+            list.Add((useFileTime ? new DateTimeOffset(File.GetLastWriteTime(f)) : when, f));
         }
         return list.OrderByDescending(x => x.Item1).ToList();
+    }
+
+    private const string NameFormat = "yyyyMMdd-HHmmss";
+
+    /// <summary>
+    /// The file name for a snapshot, its time always in the Gregorian calendar. The current
+    /// culture's calendar (Thai Buddhist, Um Al-Qura...) used to name it, so the names stopped
+    /// sorting by time as soon as the Windows region changed.
+    /// </summary>
+    internal static string FileNameFor(DateTimeOffset takenAt) =>
+        "snapshot-" + takenAt.ToString(NameFormat, System.Globalization.CultureInfo.InvariantCulture) + ".json";
+
+    /// <summary>
+    /// Read the time out of a snapshot name (after "snapshot-"). False for a name that is not a
+    /// snapshot time at all. A time more than a day ahead is a name an older PowerX wrote in a
+    /// non-Gregorian calendar (2569 for 2026 in Thai Buddhist): such a snapshot looked newer
+    /// than every real one forever, so no new snapshot was taken and pruning deleted the real
+    /// ones. For those <paramref name="useFileTime"/> is set: the file's own time is used.
+    /// </summary>
+    internal static bool TryWhenFromName(string name, DateTimeOffset now, out DateTimeOffset when, out bool useFileTime)
+    {
+        useFileTime = false;
+        if (!DateTimeOffset.TryParseExact(name, NameFormat, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeLocal, out when))
+            return false;
+        if (when > now.AddDays(1)) useFileTime = true;
+        return true;
     }
 
     public static ConfigSnapshot? Load(string path)
