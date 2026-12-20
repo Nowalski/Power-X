@@ -152,7 +152,13 @@ public static partial class CleanupScanner
             {
                 Id = "delivery-opt", Name = "Delivery Optimization cache", RecommendedDefault = true, NeedsAdmin = true,
                 Description = "Update pieces Windows keeps to share with other PCs, under SoftwareDistribution\\DeliveryOptimization. Nothing is lost.",
-                Paths = [W("SoftwareDistribution", "DeliveryOptimization")],
+                // Delivery Optimization runs as NetworkService; some builds keep its cache in that
+                // service profile instead. Only its Cache folder there, not the service's state.
+                Paths =
+                [
+                    W("SoftwareDistribution", "DeliveryOptimization"),
+                    W("ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization", "Cache"),
+                ],
             },
             new CleanupTarget
             {
