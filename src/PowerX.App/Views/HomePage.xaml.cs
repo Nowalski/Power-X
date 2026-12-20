@@ -36,7 +36,7 @@ public sealed partial class HomePage : Page
                            + (showElevationWarning ? "  ·  not running as administrator" : "");
 
         BuildQuickActions();
-        LoadRecommendations();
+        _ = LoadRecommendationsAsync();
         BuildCustomize();
         ApplyCardVisibility();
         PageLayout.LeftCap(this, Root, 1480);
@@ -323,13 +323,24 @@ public sealed partial class HomePage : Page
         }
     }
 
-    private void LoadRecommendations()
+    /// <summary>Detecting every tweak's state reads the registry for each of the ~100 tweaks; that
+    /// ran on the UI thread while the first Home page was built inside the main window's
+    /// constructor, and again on every visit to Home. It runs on the thread pool now.</summary>
+    private async Task LoadRecommendationsAsync()
     {
-        var engine = new TweakEngine(TweakCatalog.Default);
-        var pending = engine.GetAllStatus()
-            .Where(s => s.Definition.Recommended && s.State == TweakState.Default)
-            .Select(s => $"›  {s.Definition.Name}")
-            .ToList();
+        List<string> pending;
+        try
+        {
+            pending = await Task.Run(() => new TweakEngine(TweakCatalog.Default).GetAllStatus()
+                .Where(s => s.Definition.Recommended && s.State == TweakState.Default)
+                .Select(s => $"›  {s.Definition.Name}")
+                .ToList());
+        }
+        catch (Exception ex)
+        {
+            App.Log("Home.Recommendations", ex);
+            return;
+        }
         if (pending.Count == 0)
         {
             OpenTweaks.Visibility = Visibility.Collapsed;
