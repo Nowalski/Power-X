@@ -1,0 +1,273 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.IO.Enumeration;
+using System.Runtime.InteropServices;
+
+namespace PowerX.Core.Diagnostics.Storage;
+
+public sealed record StorageScanOptions
+{
+    /// <summary>Folders listed at the same time. Eight saturates an NVMe drive; more only adds
+    /// contention, and a spinning disk does not get faster past two or three.</summary>
+    public int MaxParallelism { get; init; } = Math.Clamp(Environment.ProcessorCount, 2, 8);
+
+    /// <summary>Cluster size for the size-on-disk estimate; 0 asks the volume (4096 if it cannot).</summary>
+    public int ClusterSize { get; init; }
+}
+
+/// <summary>A progress report: how far the scan has got. Sent a few times a second, not per file.</summary>
+public sealed record StorageScanProgress(long Files, long Folders, long Bytes, string CurrentFolder, TimeSpan Elapsed);
+
+/// <summary>
+/// The Storage explorer's scan: lists every folder under a root exactly once, in parallel, into a
+/// <see cref="StorageTree"/> held in memory. Drill-down, Up, sorting and every view are then read
+/// from the tree, so nothing is rescanned until the user asks.
+/// <para>
+/// <b>Fast.</b> Each folder is listed with one <see cref="FileSystemEnumerable{T}"/> pass (on
+/// Windows, <c>NtQueryDirectoryFile</c> with a 64 KB buffer): the name, size, attributes and
+/// modified time of every entry come from the directory listing itself, so no file is opened or
+/// stat'ed. Entries are copied straight from the listing buffer into the tree's struct arrays;
+/// nothing is allocated per file. Folders are handed out to a bounded set of workers, depth first.
+/// </para>
+/// <para>
+/// <b>Safe.</b> Read-only. Junctions and symbolic links to folders are never followed (counted in
+/// <see cref="StorageTree.SkippedLinks"/>), so nothing is measured twice or forever. Cloud files
+/// whose content is not on this PC (OneDrive "online-only": the Offline, RecallOnOpen or
+/// RecallOnDataAccess attribute) are never opened, which would download them; their size is kept
+/// apart as <see cref="StorageItem.OnlineOnly"/> and they count as nothing on disk.
+/// </para>
+/// <para>
+/// <b>Size on disk</b> is estimated from the cluster size (a file takes whole clusters); for a
+/// compressed or sparse file Windows is asked for the real figure (<c>GetCompressedFileSize</c>,
+/// rare enough to be cheap). Very small files that NTFS keeps inside the MFT read one cluster
+/// high. <b>Hard links</b> are counted once per name, as Explorer does: telling them apart needs
+/// a handle per file (or the MFT), which would make the scan several times slower. That mostly
+/// shows inside C:\Windows (WinSxS), where the folder total reads higher than its real cost.
+/// </para>
+/// </summary>
+public static partial class StorageScan
+{
+    private const int RecallOnOpen = 0x40000, RecallOnDataAccess = 0x400000;
+    private const FileAttributes CloudOffline = FileAttributes.Offline | (FileAttributes)RecallOnOpen | (FileAttributes)RecallOnDataAccess;
+
+    /// <summary>
+    /// Scan <paramref name="root"/>. Stopping (<paramref name="ct"/>) does not throw: the tree
+    /// comes back with what was measured so far and <see cref="StorageTree.Complete"/> false.
+    /// </summary>
+    public static Task<StorageTree> RunAsync(string root, IProgress<StorageScanProgress>? progress = null,
+                                             StorageScanOptions? options = null, CancellationToken ct = default)
+    {
+        options ??= new StorageScanOptions();
+        return Task.Run(() => Run(root, progress, options, ct), CancellationToken.None);
+    }
+
+    private sealed class Shared
+    {
+        public required StorageTree Tree;
+        public required int Cluster;
+        public required CancellationToken Ct;
+        public readonly Lock Gate = new();
+        public readonly ConcurrentStack<(int Dir, string Path)> Work = new();
+        public readonly SemaphoreSlim Available = new(0);
+        public int Pending;
+        public long Files, Folders, Bytes;
+        public int Links;
+        public volatile string Current = "";
+        public volatile bool Done;
+        public required CountdownEvent Exited;
+    }
+
+    private static StorageTree Run(string root, IProgress<StorageScanProgress>? progress, StorageScanOptions options, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        string full = System.IO.Path.GetFullPath(root);
+        var tree = new StorageTree(full) { ScannedAt = DateTimeOffset.Now };
+        int cluster = options.ClusterSize > 0 ? options.ClusterSize : ClusterSizeOf(full);
+        tree.ClusterSize = cluster;
+        int workers = Math.Clamp(options.MaxParallelism, 1, 64);
+        using var exited = new CountdownEvent(workers);
+        var s = new Shared { Tree = tree, Cluster = cluster, Ct = ct, Pending = 1, Exited = exited };
+        if (!Directory.Exists(full))
+        {
+            tree.Commit(StorageTree.Root, [], [], [], denied: true);
+            tree.Elapsed = sw.Elapsed;
+            return tree;
+        }
+        s.Work.Push((StorageTree.Root, full));
+        s.Available.Release();
+
+        var threads = new Thread[workers];
+        for (int i = 0; i < workers; i++)
+        {
+            threads[i] = new Thread(() => Worker(s)) { IsBackground = true, Name = "PowerX storage scan", Priority = ThreadPriority.BelowNormal };
+            threads[i].Start();
+        }
+
+        // Progress on a timer, from here, so workers never wait on whoever listens.
+        bool finished;
+        do
+        {
+            finished = exited.Wait(200, CancellationToken.None);
+            progress?.Report(new StorageScanProgress(Interlocked.Read(ref s.Files), Interlocked.Read(ref s.Folders),
+                Interlocked.Read(ref s.Bytes), s.Current, sw.Elapsed));
+        } while (!finished);
+
+        tree.SkippedLinks = s.Links;
+        tree.Complete = !ct.IsCancellationRequested;
+        tree.Aggregate();
+        tree.Elapsed = sw.Elapsed;
+        s.Available.Dispose();
+        return tree;
+    }
+
+    private static void Worker(Shared s)
+    {
+        try { WorkLoop(s); }
+        finally { s.Exited.Signal(); }
+    }
+
+    private static void WorkLoop(Shared s)
+    {
+        var w = new WorkerState(s);
+        while (true)
+        {
+            try { s.Available.Wait(s.Ct); }
+            catch (OperationCanceledException) { return; }
+            if (s.Done || s.Ct.IsCancellationRequested) return;
+            if (!s.Work.TryPop(out var item)) continue;
+            try { w.List(item.Dir, item.Path); }
+            catch (OperationCanceledException) { }
+            if (Interlocked.Decrement(ref s.Pending) == 0)
+            {
+                s.Done = true;
+                s.Available.Release(64);   // wake everyone to see Done
+                return;
+            }
+        }
+    }
+
+    private sealed class WorkerState(Shared s)
+    {
+        private static readonly EnumerationOptions Listing = new()
+        {
+            RecurseSubdirectories = false,
+            IgnoreInaccessible = false,      // so a denied folder is noticed and marked
+            AttributesToSkip = 0,            // links are judged in Collect
+            ReturnSpecialDirectories = false,
+            BufferSize = 64 * 1024,
+        };
+
+        private readonly List<StorageTree.RawFile> _files = new(256);
+        private char[] _names = new char[8192];   // this folder's file names, back to back
+        private int _namesUsed;
+        private readonly List<(string Name, int LastWrite)> _dirs = new(64);
+        private readonly bool _windows = OperatingSystem.IsWindows();
+        private string _path = "";
+        private int _tick;
+        private long _bytes;
+
+        public void List(int dir, string path)
+        {
+            _files.Clear();
+            _dirs.Clear();
+            _namesUsed = 0;
+            _path = path;
+            _bytes = 0;
+            bool denied = false;
+            s.Current = path;
+            try
+            {
+                var e = new FileSystemEnumerable<byte>(path, static (ref FileSystemEntry _) => 0, Listing)
+                {
+                    ShouldIncludePredicate = Collect,
+                };
+                using var en = e.GetEnumerator();
+                while (en.MoveNext()) { }   // Collect returns false for everything, so this is one call
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+            {
+                denied = true;   // keep whatever was listed before the error
+            }
+
+            int[] ids;
+            lock (s.Gate) ids = s.Tree.Commit(dir, _dirs, _files, _names.AsSpan(0, _namesUsed), denied);
+            Interlocked.Add(ref s.Files, _files.Count);
+            Interlocked.Add(ref s.Folders, 1);
+            Interlocked.Add(ref s.Bytes, _bytes);
+            s.Ct.ThrowIfCancellationRequested();
+            if (ids.Length == 0) return;
+            Interlocked.Add(ref s.Pending, ids.Length);
+            // Pushed in reverse so the first sub-folder is listed next: depth first keeps the stack
+            // short and the disk reads close together.
+            for (int i = ids.Length - 1; i >= 0; i--)
+                s.Work.Push((ids[i], System.IO.Path.Join(path, _dirs[i].Name)));
+            s.Available.Release(ids.Length);
+        }
+
+        private bool Collect(ref FileSystemEntry e)
+        {
+            if ((++_tick & 0xFFF) == 0) s.Ct.ThrowIfCancellationRequested();
+            var attrs = e.Attributes;
+            bool link = (attrs & FileAttributes.ReparsePoint) != 0;
+            if (e.IsDirectory)
+            {
+                if (link) { Interlocked.Increment(ref s.Links); return false; }
+                _dirs.Add((e.FileName.ToString(), StorageTree.ToMinutes(e.LastWriteTimeUtc.UtcDateTime)));
+                return false;
+            }
+            // On Windows a file with a reparse point is usually a cloud file (OneDrive) and must be
+            // counted; a file symbolic link lists as 0 bytes, so counting it costs nothing. On Linux
+            // and macOS it is a symbolic link, whose listed size is its target's: skip it.
+            if (link && !_windows) { Interlocked.Increment(ref s.Links); return false; }
+            bool cloud = (attrs & CloudOffline) != 0;
+            long len = e.Length;
+            long alloc = cloud ? 0 : StorageTree.RoundUp(len, s.Cluster);
+            if (!cloud && _windows && (attrs & (FileAttributes.Compressed | FileAttributes.SparseFile)) != 0)
+                alloc = CompressedSize(System.IO.Path.Join(_path, e.FileName), alloc);
+            if (!cloud) _bytes += len;
+            var name = e.FileName;
+            if (_namesUsed + name.Length > _names.Length) Array.Resize(ref _names, Math.Max(_names.Length * 2, _namesUsed + name.Length));
+            name.CopyTo(_names.AsSpan(_namesUsed));
+            _files.Add(new StorageTree.RawFile(_namesUsed, name.Length, len, alloc, StorageTree.ToMinutes(e.LastWriteTimeUtc.UtcDateTime), cloud));
+            _namesUsed += name.Length;
+            return false;
+        }
+    }
+
+    // ---- Windows helpers ---------------------------------------------------------------------
+
+    private static int ClusterSizeOf(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return 4096;
+        try
+        {
+            string? root = System.IO.Path.GetPathRoot(path);
+            if (root is not null && GetDiskFreeSpaceW(root, out uint spc, out uint bps, out _, out _))
+            {
+                long c = (long)spc * bps;
+                if (c is >= 512 and <= 2 * 1024 * 1024) return (int)c;
+            }
+        }
+        catch { }
+        return 4096;
+    }
+
+    private static long CompressedSize(string path, long fallback)
+    {
+        try
+        {
+            uint low = GetCompressedFileSizeW(path, out uint high);
+            if (low == uint.MaxValue && Marshal.GetLastPInvokeError() != 0) return fallback;
+            return ((long)high << 32) | low;
+        }
+        catch { return fallback; }
+    }
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetDiskFreeSpaceW(string root, out uint sectorsPerCluster, out uint bytesPerSector, out uint freeClusters, out uint totalClusters);
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    private static partial uint GetCompressedFileSizeW(string path, out uint high);
+}

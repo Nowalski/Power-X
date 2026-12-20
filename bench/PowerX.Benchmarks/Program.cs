@@ -10,6 +10,11 @@ if (args.Length == 2 && args[0] == "--analyze")
     TraceAnalyzer.Run(args[1]);
     return;
 }
+if (args.Length >= 1 && args[0] == "--storage")
+{
+    StorageBench.Run(args.Length > 1 ? args[1] : null);
+    return;
+}
 if (args.Contains("--cpu-cost"))
 {
     CpuCost.Run();
