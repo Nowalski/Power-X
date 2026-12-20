@@ -177,7 +177,7 @@ public sealed partial class CrashPage : Page
             host.Children.Add(new TextBlock
             {
                 Text = (l.StartsWith("  ") ? "" : "•  ") + l.Trim(),
-                FontSize = 12.5, TextWrapping = TextWrapping.Wrap,
+                FontSize = 12, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(l.StartsWith("  ") ? 14 : 0, 0, 0, 0),
                 Foreground = tertiary
                     ? (Brush)AppResources.Get("TextFillColorTertiaryBrush")

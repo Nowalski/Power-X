@@ -92,7 +92,7 @@ public sealed partial class SecurityPage : Page
             Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(9, 3, 9, 4),
-            Child = new TextBlock { Text = (on || neutral ? "" : "off ") + label, FontSize = 11.5, Foreground = fg },
+            Child = new TextBlock { Text = (on || neutral ? "" : "off ") + label, FontSize = 11, Foreground = fg },
         });
     }
 
@@ -140,7 +140,7 @@ public sealed partial class SecurityPage : Page
             {
                 Text = t.When.LocalDateTime.ToString("ddd d MMM yyyy, HH:mm")
                      + (t.Resource is { } r ? $"   {r}" : ""),
-                FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis,
+                FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
             });
 

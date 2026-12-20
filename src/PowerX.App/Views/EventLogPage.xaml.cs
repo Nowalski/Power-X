@@ -134,7 +134,7 @@ public sealed partial class EventLogPage : Page
         if (g.Explanation is { } why)
             text.Children.Add(new TextBlock
             {
-                Text = why, FontSize = 12.5, TextWrapping = TextWrapping.Wrap,
+                Text = why, FontSize = 12, TextWrapping = TextWrapping.Wrap,
                 Foreground = (Brush)AppResources.Get("TextFillColorPrimaryBrush"),
             });
         else if (!string.IsNullOrWhiteSpace(g.SampleMessage))
