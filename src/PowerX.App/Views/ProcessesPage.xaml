@@ -228,7 +228,7 @@
                     <TextBlock Text="Freeze" />
                 </StackPanel>
             </ToggleButton>
-            <Button Grid.Column="6" Style="{StaticResource BarButton}" Padding="8,5" ToolTipService.ToolTip="More options" AutomationProperties.Name="More options">
+            <Button Grid.Column="6" Style="{StaticResource BarButton}" Padding="8,5" VerticalAlignment="Stretch" ToolTipService.ToolTip="More options" AutomationProperties.Name="More options">
                 <FontIcon Glyph="&#xE712;" FontSize="14" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
