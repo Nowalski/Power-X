@@ -178,6 +178,24 @@ public sealed class StorageTree
         return cur;
     }
 
+    /// <summary>The folder or file at <paramref name="path"/> in this scan, or null.</summary>
+    public StorageItem? Find(string path)
+    {
+        if (FindFolder(path) is { } dir) return Folder(dir);
+        string trimmed = path.TrimEnd('\\', '/');
+        int cut = trimmed.LastIndexOfAny(['\\', '/']);
+        if (cut < 0 || FindFolder(cut == 0 ? trimmed[..1] : trimmed[..cut]) is not { } parent) return null;
+        string name = trimmed[(cut + 1)..];
+        ref readonly DirRec d = ref Dirs[parent];
+        for (int i = 0; i < d.FileCount; i++)
+        {
+            ref readonly FileRec f = ref FileRecs[d.FirstFile + i];
+            if ((f.Flags & FlagRemoved) == 0 && Names.Get(f.Name, f.NameLen).Equals(name, StringComparison.OrdinalIgnoreCase))
+                return File(d.FirstFile + i);
+        }
+        return null;
+    }
+
     // ---- queries --------------------------------------------------------------------------
 
     /// <summary>The folders and files directly inside <paramref name="dir"/>, largest first by

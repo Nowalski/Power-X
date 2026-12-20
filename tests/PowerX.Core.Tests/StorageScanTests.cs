@@ -353,6 +353,44 @@ public sealed class StorageScanTests : IDisposable
         dups.RootElement.GetProperty("reclaimableBytes").GetInt64().Should().Be(3000);
     }
 
+    // ---- treemap -------------------------------------------------------------------------------
+
+    [Fact]
+    public void Treemap_areas_are_proportional_and_fill_the_bounds_without_overlap()
+    {
+        double[] values = [500, 250, 120, 80, 30, 15, 5, 0];
+        var rects = TreemapLayout.Squarify(values, 10, 20, 400, 200);
+        rects.Should().HaveCount(values.Length);
+        double total = values.Sum();
+        for (int i = 0; i < values.Length; i++)
+        {
+            rects[i].Area.Should().BeApproximately(400 * 200 * values[i] / total, 0.001);
+            if (values[i] == 0) continue;
+            rects[i].X.Should().BeGreaterThanOrEqualTo(10 - 1e-9);
+            rects[i].Y.Should().BeGreaterThanOrEqualTo(20 - 1e-9);
+            (rects[i].X + rects[i].Width).Should().BeLessThanOrEqualTo(410 + 1e-6);
+            (rects[i].Y + rects[i].Height).Should().BeLessThanOrEqualTo(220 + 1e-6);
+            for (int j = 0; j < i; j++)
+            {
+                double ox = Math.Min(rects[i].X + rects[i].Width, rects[j].X + rects[j].Width) - Math.Max(rects[i].X, rects[j].X);
+                double oy = Math.Min(rects[i].Y + rects[i].Height, rects[j].Y + rects[j].Height) - Math.Max(rects[i].Y, rects[j].Y);
+                (ox > 1e-6 && oy > 1e-6).Should().BeFalse($"rectangles {i} and {j} overlap");
+            }
+        }
+        // Squarified: no sliver for the big ones.
+        var big = rects[0];
+        (Math.Max(big.Width, big.Height) / Math.Min(big.Width, big.Height)).Should().BeLessThan(3);
+    }
+
+    [Fact]
+    public void Treemap_with_nothing_to_show_gives_empty_rectangles()
+    {
+        TreemapLayout.Squarify([], 0, 0, 100, 100).Should().BeEmpty();
+        TreemapLayout.Squarify([0, 0], 0, 0, 100, 100).Should().OnlyContain(r => r.Area == 0);
+        TreemapLayout.Squarify([5], 0, 0, 0, 100).Should().OnlyContain(r => r.Area == 0);
+        TreemapLayout.Squarify([7], 0, 0, 30, 20).Single().Should().Be(new TreemapRect(0, 0, 30, 20));
+    }
+
     // ---- safety -------------------------------------------------------------------------------
 
     [Fact]
