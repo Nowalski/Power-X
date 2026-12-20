@@ -1,10 +1,10 @@
 {
-  "version": "0.1.30",
-  "published": "2026-12-16",
-  "notes": "A full process Details view, a right-click that works on every Processes line, smoother column resizing, a new Repair console, accent colours that change instantly, and the last known bugs fixed.",
+  "version": "0.1.31",
+  "published": "2026-12-20",
+  "notes": "Sleep and wake diagnostics, a hosts-file check, F5 to refresh any page, a lighter Processes page and about 17 fixes.",
   "url": "https://github.com/Nowalski/Power-X/releases",
   "minimumWindowsBuild": 19041,
-  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.30/PowerX-Setup-0.1.30-win-x64.msi",
-  "installerSha256": "8ac8fa3a5662b8341c1b00579dd4b60bfb1d80369d2650ac09eaf464bad77aef",
-  "installerBytes": 71454859
+  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.31/PowerX-Setup-0.1.31-win-x64.msi",
+  "installerSha256": "7b873f152a046bc59c221d2ef6141eb9715ec47d17b803d15d19723240e3e819",
+  "installerBytes": 71524490
 }
