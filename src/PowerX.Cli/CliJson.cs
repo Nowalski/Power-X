@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using PowerX.Core.Diagnostics;
 using PowerX.Core.Processes;
+using PowerX.Core.Startup;
 using PowerX.Core.Telemetry;
 
 namespace PowerX.Cli;
@@ -133,6 +134,41 @@ internal static class CliJson
         w.WriteEndArray();
         w.WriteStartArray("notes");
         foreach (var n in report.Notes) w.WriteStringValue(n);
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
+
+    /// <summary>"VeryOld" → "veryOld": enum values as camelCase JSON strings.</summary>
+    internal static string Camel(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];
+
+    private static void StringOrNull(Utf8JsonWriter w, string name, string? value)
+    {
+        if (value is null) w.WriteNull(name); else w.WriteString(name, value);
+    }
+
+    public static string Autoruns(AutostartHijackReport report) => Write(w =>
+    {
+        w.WriteStartObject();
+        w.WriteStartArray("findings");
+        foreach (var f in report.Findings)
+        {
+            w.WriteStartObject();
+            w.WriteString("kind", Camel(f.Kind.ToString()));
+            w.WriteString("severity", Camel(f.Severity.ToString()));
+            w.WriteString("location", f.Location);
+            w.WriteString("valueName", f.ValueName);
+            w.WriteString("value", f.Value);
+            StringOrNull(w, "target", f.Target);
+            w.WriteString("title", f.Title);
+            w.WriteString("explanation", f.Explanation);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteStartArray("checked");
+        foreach (var c in report.Checked) w.WriteStringValue(c);
+        w.WriteEndArray();
+        w.WriteStartArray("errors");
+        foreach (var e in report.Errors) w.WriteStringValue(e);
         w.WriteEndArray();
         w.WriteEndObject();
     });

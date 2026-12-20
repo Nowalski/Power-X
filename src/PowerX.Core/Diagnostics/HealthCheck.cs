@@ -38,7 +38,8 @@ public sealed record HealthReport
 /// <summary>
 /// Runs the checks PowerX already knows how to make (pending restart, driver age, battery wear,
 /// boot slowdowns, firewall, event-log errors, disk space and health, crashes, broken startup
-/// entries, unapplied recommended tweaks, antivirus status, System Protection, the hosts file, low-spec hardware)
+/// entries, unapplied recommended tweaks, antivirus status, System Protection, the hosts file, hijacked
+/// autostart locations (Winlogon, IFEO debuggers, AppInit_DLLs), low-spec hardware)
 /// and turns them into one prioritised
 /// list. Every item just points at the existing page that handles it — this page never changes
 /// anything by itself. Each check is independent and best-effort: one failing does not blank the
@@ -65,7 +66,7 @@ public static class HealthCheck
         [
             CheckRestart, CheckSecurity, CheckRestoreProtection, CheckFirewall, CheckStorage, CheckStartup,
             CheckScheduledTasks, CheckDrivers, () => CheckBattery(ct), CheckEventLog, CheckCrashes, CheckTweaks,
-            () => HostsItems(HostsFile.Read()),
+            () => HostsItems(HostsFile.Read()), () => AutostartItems(AutostartHijacks.Read()),
         ];
 
         var results = await Task.WhenAll(checks.Select(check => Task.Run(() => Safe(check), ct)));
@@ -174,6 +175,17 @@ public static class HealthCheck
             RecommendationImpact.Medium);
         return list;
     }
+
+    /// <summary>The autostart-hijack items: one per finding that is worth acting on (High or
+    /// Medium). Low findings (Process Explorer replacing Task Manager, a privacy tool blocking a
+    /// telemetry program, a switched-off AppInit list) are left to <c>powerx autoruns</c>.
+    /// Internal for tests.</summary>
+    internal static List<Recommendation> AutostartItems(AutostartHijackReport report) =>
+        report.Findings
+            .Where(f => f.Severity != RecommendationImpact.Low)
+            .Select(f => R("Security", f.Title, f.Explanation + $" ({f.Location}, value {f.ValueName}: {f.Value})",
+                f.Severity, "security", "Open Security"))
+            .ToList();
 
     private static List<Recommendation> CheckFirewall()
     {

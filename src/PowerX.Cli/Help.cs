@@ -47,6 +47,7 @@ internal static class Help
         Row("powerx temps", "Every temperature reading Windows exposes (ACPI thermal zones, disk sensors)");
         Row("powerx storage [path]", "Size the folders under a path (default: your user folder), largest first  [--files for the 50 largest files]");
         Row("powerx startup", "Every autostart entry with its state and measured boot impact  [--broken]");
+        Row("powerx autoruns", "Autostart locations malware hides in: Winlogon Shell/Userinit, IFEO debuggers, AppInit/AppCert DLLs, legacy load=  [--json]");
         Row("powerx drivers", "Driver inventory with an age flag  [--old]");
         Row("powerx tasks", "Scheduled tasks with a curated stance  [--telemetry | --reviewed]");
         Row("powerx firewall", "Firewall status and broad inbound rules  [--all]");
