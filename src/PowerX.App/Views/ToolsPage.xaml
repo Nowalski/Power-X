@@ -94,8 +94,8 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="Sleep and wake" Style="{StaticResource SectionHeaderStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <TextBlock Text="Sleep and wake" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center" />
                             <ctl:InfoButton Title="Sleep and wake"
                                             Body="Why the PC will not go to sleep, and what woke it up. Programs and drivers can ask Windows to keep the screen on or the PC awake (a video playing, a download, an audio stream). Wake timers are scheduled tasks allowed to wake a sleeping PC, and some devices (a keyboard, mouse or network adapter) are allowed to wake it too. The recent wakes come from the System event log. This card only reads: it changes no setting." />
                         </StackPanel>
@@ -115,7 +115,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Disks" Style="{StaticResource SectionHeaderStyle}" />
+                        <TextBlock Text="Disks" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center" />
                         <Button Grid.Column="1" Content="Open Disk Management" Click="DiskMgmt_Click" />
                     </Grid>
                     <Border Style="{StaticResource CardDividerStyle}" />
@@ -191,7 +191,7 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="10">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <TextBlock Text="Learn" Style="{StaticResource SectionHeaderStyle}" />
                         <ctl:InfoButton Title="About these notes"

@@ -282,7 +282,11 @@ public sealed partial class ToolsPage : Page
             Spacing = 4,
             Children =
             {
-                new TextBlock { Text = title, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle") },
+                new TextBlock
+                {
+                    Text = title, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
+                },
                 rows,
             },
         });
