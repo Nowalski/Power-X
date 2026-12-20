@@ -15,8 +15,10 @@ namespace PowerX.App.Views;
 /// "Where did my space go": one scan of a drive or folder (<see cref="StorageScan"/>, owned by
 /// <see cref="StorageSession"/> so it survives navigation), then everything is browsed from the
 /// tree in memory: drill down and Up, a map of the folder, the largest files, file types, old
-/// files and duplicates. Removing something only ever sends it to the Recycle Bin, after a
-/// confirmation that names it and its size, and never Windows, programs or profile folders.
+/// files and duplicates. While the scan runs, the top-level folders fill in as they are measured.
+/// Folders and Largest files filter by type, minimum size and name; every view exports to CSV.
+/// Removing something only ever sends it to the Recycle Bin, after a confirmation that names it
+/// and its size, and never Windows, programs or profile folders.
 /// </summary>
 public sealed partial class StoragePage : Page
 {
@@ -25,11 +27,17 @@ public sealed partial class StoragePage : Page
     private const int MaxRows = 400;
 
     private const long OldFileMinBytes = 1024 * 1024;
+    private const long MB = 1024 * 1024;
 
     private static readonly (string Label, int Days)[] OldChoices =
     [
         ("Not changed for 3 months", 90), ("Not changed for 6 months", 182),
         ("Not changed for 1 year", 365), ("Not changed for 2 years", 730), ("Not changed for 5 years", 1826),
+    ];
+
+    private static readonly (string Label, long Bytes)[] SizeChoices =
+    [
+        ("Any size", 0), ("1 MB and up", MB), ("10 MB and up", 10 * MB), ("100 MB and up", 100 * MB), ("1 GB and up", 1024 * MB),
     ];
 
     private readonly ProtectedFolders _protected = DemoData.Active
@@ -38,21 +46,40 @@ public sealed partial class StoragePage : Page
                                 @"C:\Users\user\AppData", @"C:\Users\user\Videos", @"C:\Users\user\Pictures", @"C:\Users\user\Music"])
         : ProtectedFolders.Current();
     private bool _settingRoot;
+    private bool _settingFilters;
     private bool _visited;
     private DispatcherQueueTimer? _clock;
+    private DispatcherQueueTimer? _searchTimer;
     private object? _contentKey;
+
+    /// <summary>The list on screen as CSV (file name, header, rows), set by whichever view drew
+    /// it; null when there is nothing to export.</summary>
+    private Func<(string Name, string[] Header, IEnumerable<IReadOnlyList<string>> Rows)>? _export;
 
     public StoragePage()
     {
         InitializeComponent();
         PageLayout.CapListPage(this);
 
-        var roots = DemoData.Active ? new[] { @"C:\", @"C:\Users\user" } : FolderSizer.Roots().ToArray();
+        var roots = (DemoData.Active ? new[] { @"C:\", @"C:\Users\user" } : FolderSizer.Roots().ToArray()).ToList();
         _settingRoot = true;
         foreach (var r in roots) RootBox.Items.Add(r);
-        if (roots.Length > 0) RootBox.SelectedIndex = 0;
+        // The drive or folder scanned last time is offered (and scanned) first.
+        string last = StorageSession.LastRoot;
+        int lastIndex = last.Length == 0 ? -1 : roots.FindIndex(r => r.TrimEnd('\\').Equals(last.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+        if (last.Length > 0 && lastIndex < 0 && (DemoData.Active || System.IO.Directory.Exists(last)))
+        {
+            RootBox.Items.Add(last);
+            lastIndex = RootBox.Items.Count - 1;
+        }
+        if (lastIndex >= 0) RootBox.SelectedIndex = lastIndex;
+        else if (roots.Count > 0) RootBox.SelectedIndex = 0;
+
         foreach (var (label, days) in OldChoices) OldDaysBox.Items.Add(new ComboBoxItem { Content = label, Tag = days });
         OldDaysBox.SelectedIndex = Math.Max(0, Array.FindIndex(OldChoices, c => c.Days == StorageSession.OldDays));
+        CategoryBox.Items.Add(new ComboBoxItem { Content = "All types" });
+        foreach (var c in FileCategories.All) CategoryBox.Items.Add(new ComboBoxItem { Content = FileCategories.Label(c), Tag = c });
+        foreach (var (label, bytes) in SizeChoices) MinSizeBox.Items.Add(new ComboBoxItem { Content = label, Tag = bytes });
         _settingRoot = false;
 
         Map.ItemInvoked += Map_ItemInvoked;
@@ -64,9 +91,9 @@ public sealed partial class StoragePage : Page
         StorageSession.Changed += Session_Changed;
         _contentKey = null;
         Render();
-        // The first visit measures the first root (the user folder) straightaway, as before.
+        // The first visit measures the root offered first (the last one scanned) straightaway.
         if (!_visited && StorageSession.Tree is null && !StorageSession.Scanning && CurrentRootText() is { } first)
-            StorageSession.Scan(first);
+            StartScan(first);
         _visited = true;
     }
 
@@ -75,6 +102,7 @@ public sealed partial class StoragePage : Page
         base.OnNavigatedFrom(e);
         StorageSession.Changed -= Session_Changed;
         _clock?.Stop();
+        _searchTimer?.Stop();
     }
 
     private void Session_Changed(object? sender, EventArgs e) => Render();
@@ -98,10 +126,16 @@ public sealed partial class StoragePage : Page
     {
         args.Handled = true;   // scan it ourselves; letting the box take the text would scan twice
         string text = args.Text.Trim();
-        // Focus leaving the box submits its text too: the folder already shown is not rescanned.
-        if (StorageSession.Tree is { } t && t.FindFolder(text) == StorageTree.Root) return;
+        if (text.Length == 0) return;
+        // Focus leaving the box submits its text too: the folder already shown (or being
+        // scanned) is not scanned again.
+        if (StorageSession.Scanning && SamePath(text, StorageSession.ScanningPath)) return;
+        if (!StorageSession.Scanning && StorageSession.Tree is { } t && t.FindFolder(text) == StorageTree.Root) return;
         StartScan(text);
     }
+
+    private static bool SamePath(string a, string b) =>
+        a.TrimEnd('\\', '/').Equals(b.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
 
     private void Scan_Click(object sender, RoutedEventArgs e)
     {
@@ -122,8 +156,7 @@ public sealed partial class StoragePage : Page
         if (!force && StorageSession.Tree is { } t && !StorageSession.Scanning
             && t.FindFolder(path) == StorageTree.Root)
         {
-            StorageSession.CurrentDir = StorageTree.Root;
-            StorageSession.Raise();
+            Navigate(StorageTree.Root);
             return;
         }
         StorageSession.Scan(path);
@@ -137,20 +170,19 @@ public sealed partial class StoragePage : Page
         Navigate(tree.Parent(StorageSession.CurrentDir));
     }
 
+    /// <summary>Open another folder. The type and size filters stay (they are choices about what
+    /// to look at); the name search is of the folder that was on screen, so it is cleared.</summary>
     private static void Navigate(int dir)
     {
         StorageSession.CurrentDir = dir;
-        StorageSession.TypeFilter = null;
+        StorageSession.NameFilter = "";
         StorageSession.Raise();
     }
 
     private void View_Click(object sender, RoutedEventArgs e)
     {
         if (sender is ToggleButton { Tag: string tag } && Enum.TryParse<StorageView>(tag, out var view))
-        {
-            if (view != StorageView.LargestFiles) StorageSession.TypeFilter = null;
             StorageSession.View = view;
-        }
         StorageSession.Raise();   // also puts the pressed tab back on if it was clicked off
     }
 
@@ -162,8 +194,56 @@ public sealed partial class StoragePage : Page
 
     private void OldDays_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (_settingRoot || OldDaysBox.SelectedItem is not ComboBoxItem { Tag: int days }) return;
+        if (_settingRoot || _settingFilters || OldDaysBox.SelectedItem is not ComboBoxItem { Tag: int days }) return;
         StorageSession.OldDays = days;
+        StorageSession.Raise();
+    }
+
+    private void Category_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_settingRoot || _settingFilters || CategoryBox.SelectedItem is not ComboBoxItem item) return;
+        StorageSession.TypeFilter = item.Tag is FileCategory c ? c : null;
+        StorageSession.Raise();
+    }
+
+    private void MinSize_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_settingRoot || _settingFilters || MinSizeBox.SelectedItem is not ComboBoxItem { Tag: long bytes }) return;
+        StorageSession.MinBytes = bytes;
+        StorageSession.Raise();
+    }
+
+    /// <summary>Typing filters a quarter of a second after the last key (a search of the largest
+    /// files reads every name below the folder); clearing the box (Esc) applies at once.</summary>
+    private void NameFilter_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_settingFilters) return;
+        if (_searchTimer is null)
+        {
+            _searchTimer = DispatcherQueue.CreateTimer();
+            _searchTimer.Interval = TimeSpan.FromMilliseconds(250);
+            _searchTimer.IsRepeating = false;
+            _searchTimer.Tick += (_, _) => ApplyNameFilter();
+        }
+        _searchTimer.Stop();
+        if (NameFilter.Text.Trim().Length == 0) ApplyNameFilter();
+        else _searchTimer.Start();
+    }
+
+    private void ApplyNameFilter()
+    {
+        _searchTimer?.Stop();
+        string text = NameFilter.Text.Trim();
+        if (text == StorageSession.NameFilter) return;
+        StorageSession.NameFilter = text;
+        StorageSession.Raise();
+    }
+
+    private static void ClearFilters()
+    {
+        StorageSession.TypeFilter = null;
+        StorageSession.MinBytes = 0;
+        StorageSession.NameFilter = "";
         StorageSession.Raise();
     }
 
@@ -188,6 +268,18 @@ public sealed partial class StoragePage : Page
         }
     }
 
+    private async void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (_export is null) return;
+        var (name, header, rows) = _export();
+        await CsvExport.SaveAsync("Storage", name, "Save this list", header, () => rows);
+    }
+
+    private void RecycleBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        if (args.Reason == InfoBarCloseReason.CloseButton) StorageSession.RecycleResult = null;
+    }
+
     // ---------------------------------------------------------------- render
 
     private void Render()
@@ -195,33 +287,37 @@ public sealed partial class StoragePage : Page
         bool scanning = StorageSession.Scanning;
         var tree = StorageSession.Tree;
 
-        ScanButton.IsEnabled = !scanning;
+        RescanButton.IsEnabled = !scanning;
         ScanText.Text = tree is not null && CurrentRootText() is { } typed && tree.FindFolder(typed) == StorageTree.Root ? "Rescan" : "Scan";
         StopButton.IsEnabled = scanning;
         ProgressCard.Visibility = scanning ? Visibility.Visible : Visibility.Collapsed;
         if (scanning) RenderProgress();
         UpdateClock(scanning);
+        RenderBadge(scanning ? null : tree);
+        RenderRecycleBar();
 
         bool showTree = tree is not null && !scanning;
-        NavRow.Visibility = showTree ? Visibility.Visible : Visibility.Collapsed;
-        ViewRow.Visibility = showTree ? Visibility.Visible : Visibility.Collapsed;
+        BrowseBar.Visibility = showTree ? Visibility.Visible : Visibility.Collapsed;
 
         if (scanning)
         {
-            Summary.Text = $"Scanning {StorageSession.ScanningPath}. Every folder is measured once; browsing it afterwards is instant.";
-            SetContent(null, () => { List.Children.Clear(); Map.Visibility = Visibility.Collapsed; });
+            Summary.Text = $"Scanning {StorageSession.ScanningPath}. The folders fill in below as they are measured; once it finishes, browsing is instant.";
+            _export = null;
+            SetContent(("live", StorageSession.Progress, StorageSession.ShowMap), RenderLive);
             return;
         }
         if (tree is null)
         {
-            Summary.Text = StorageSession.Error is { } err
-                ? "Could not scan: " + err
+            _export = null;
+            Summary.Text = StorageSession.Error is not null
+                ? $"Could not scan {StorageSession.ErrorPath}."
                 : "Pick a drive or folder and press Scan to see what is using the space.";
-            SetContent(null, () =>
+            SetContent(("none", StorageSession.Error), () =>
             {
                 List.Children.Clear();
                 Map.Visibility = Visibility.Collapsed;
-                List.Children.Add(Muted("Nothing scanned yet. Pick a drive or your user folder above and press Scan."));
+                if (StorageSession.Error is { } err) List.Children.Add(ErrorState(err));
+                else List.Children.Add(Muted("Nothing scanned yet. Pick a drive or your user folder above and press Scan."));
             });
             return;
         }
@@ -234,12 +330,14 @@ public sealed partial class StoragePage : Page
         RenderViewRow(dir);
 
         var view = StorageSession.View;
-        var key = (tree, dir, view, StorageSession.OldDays, StorageSession.ShowMap, StorageSession.TypeFilter,
+        var key = (tree, dir, view, StorageSession.OldDays, StorageSession.ShowMap,
+                   (StorageSession.TypeFilter, StorageSession.MinBytes, StorageSession.NameFilter),
                    StorageSession.Duplicates, StorageSession.FindingDuplicates, StorageSession.DuplicateProgress, tree.Folder(dir).Size);
         SetContent(key, () =>
         {
             List.Children.Clear();
             Map.Visibility = Visibility.Collapsed;
+            _export = null;
             switch (view)
             {
                 case StorageView.LargestFiles: RenderLargest(tree, dir); break;
@@ -249,10 +347,11 @@ public sealed partial class StoragePage : Page
                 default: RenderFolders(tree, dir); break;
             }
         });
+        ExportButton.IsEnabled = _export is not null;
     }
 
-    /// <summary>Rebuild the list only when what it shows changed: progress ticks and clock
-    /// updates leave it alone.</summary>
+    /// <summary>Rebuild the list only when what it shows changed: clock ticks and repeated
+    /// raises leave it alone.</summary>
     private void SetContent(object? key, Action build)
     {
         if (key is not null && Equals(key, _contentKey)) return;
@@ -260,14 +359,48 @@ public sealed partial class StoragePage : Page
         build();
     }
 
+    private FrameworkElement ErrorState(string error)
+    {
+        var panel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 4, 0, 0) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "The scan stopped with an error before it could measure anything. Check that the drive is still connected, then try again.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        var details = new Expander
+        {
+            Header = "Technical details",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Content = new TextBlock { Text = error, Style = (Style)AppResources.Get("MonoStyle"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+        };
+        panel.Children.Add(details);
+        if (StorageSession.ErrorPath is { } again)
+        {
+            var retry = new Button { Content = "Try again" };
+            retry.Click += (_, _) => StartScan(again, force: true);
+            panel.Children.Add(retry);
+        }
+        return panel;
+    }
+
     private void RenderProgress()
     {
         var p = StorageSession.Progress;
+        var elapsed = DateTimeOffset.Now - StorageSession.ScanStartedAt;
         ProgressFiles.Text = (p?.Files ?? 0).ToString("N0");
         ProgressBytes.Text = Fmt.Bytes((ulong)Math.Max(0, p?.Bytes ?? 0));
-        ProgressElapsed.Text = Fmt.Clock(DateTimeOffset.Now - StorageSession.ScanStartedAt);
-        ProgressFolder.Text = p?.CurrentFolder ?? StorageSession.ScanningPath;
+        ProgressElapsed.Text = Fmt.Clock(elapsed);
+        double secs = (p?.Elapsed ?? elapsed).TotalSeconds;
+        ProgressRate.Text = p is { Files: > 0 } && secs > 0.5 ? $"{FilesPerSecond(p.Files, secs)} files/s" : "-";
+        ProgressFolder.Text = p?.CurrentFolder is { Length: > 0 } now ? now : StorageSession.ScanningPath;
         ToolTipService.SetToolTip(ProgressFolder, ProgressFolder.Text);
+    }
+
+    private static string FilesPerSecond(long files, double seconds)
+    {
+        double rate = files / Math.Max(0.001, seconds);
+        return rate >= 10_000 ? $"{rate / 1000:N0}K" : $"{rate:N0}";
     }
 
     private void UpdateClock(bool scanning)
@@ -286,14 +419,58 @@ public sealed partial class StoragePage : Page
         if (!_clock.IsRunning) _clock.Start();
     }
 
+    /// <summary>How the scan on screen was read and how fast: "Fast scan (MFT)" or "Standard scan",
+    /// with its time and files per second. The tooltip says why a fast scan was not used.</summary>
+    private void RenderBadge(StorageTree? tree)
+    {
+        if (tree is null || tree.FileCount == 0)
+        {
+            ScanBadge.Visibility = Visibility.Collapsed;
+            return;
+        }
+        bool mft = tree.ScanMethod == StorageScanMethod.Mft;
+        double secs = Math.Max(0.001, tree.Elapsed.TotalSeconds);
+        ScanBadgeIcon.Glyph = mft ? "\uE945" : "\uE8B7";
+        ScanBadgeText.Text = $"{(mft ? "Fast scan (MFT)" : "Standard scan")} \u00B7 {Took(tree.Elapsed)} \u00B7 {FilesPerSecond(tree.FileCount, secs)} files/s";
+        string tip = mft
+            ? "Read straight from the drive's master file table (NTFS, administrator): every file in one pass."
+            : tree.FallbackReason is { Length: > 0 } why
+                ? $"Every folder was listed one by one. A fast scan was not possible: {why}"
+                : "Every folder was listed one by one.";
+        ToolTipService.SetToolTip(ScanBadge, $"{tip}\n{tree.FileCount:N0} files in {tree.FolderCount:N0} folders, {Took(tree.Elapsed)}.");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ScanBadge, ScanBadgeText.Text);
+        ScanBadge.Visibility = Visibility.Visible;
+    }
+
+    private void RenderRecycleBar()
+    {
+        if (StorageSession.Recycling is { } busy)
+        {
+            RecycleBar.Severity = InfoBarSeverity.Informational;
+            RecycleBar.Title = "Sending to the Recycle Bin\u2026";
+            RecycleBar.Message = busy;
+            RecycleBar.IsClosable = false;
+            RecycleBar.IsOpen = true;
+        }
+        else if (StorageSession.RecycleResult is { } r)
+        {
+            RecycleBar.Severity = r.Failed ? InfoBarSeverity.Error : InfoBarSeverity.Success;
+            RecycleBar.Title = r.Title;
+            RecycleBar.Message = r.Message;
+            RecycleBar.IsClosable = true;
+            RecycleBar.IsOpen = true;
+        }
+        else RecycleBar.IsOpen = false;
+    }
+
     private void RenderSummary(StorageTree tree)
     {
         var root = tree.Folder(StorageTree.Root);
-        var parts = new System.Collections.Generic.List<string>
-        {
-            $"{Fmt.Bytes((ulong)Math.Max(0, root.Size))} in {root.Files:N0} files and {root.Folders:N0} folders " +
-            $"({Fmt.Bytes((ulong)Math.Max(0, root.Allocated))} on disk), scanned {Fmt.Ago(DateTimeOffset.Now - tree.ScannedAt)} in {Took(tree.Elapsed)}.",
-        };
+        var parts = new System.Collections.Generic.List<string>();
+        if (StorageSession.Error is { } err)
+            parts.Add($"The last scan of {StorageSession.ErrorPath} failed ({err}); this is the one before it.");
+        parts.Add($"{Fmt.Bytes((ulong)Math.Max(0, root.Size))} in {root.Files:N0} files and {root.Folders:N0} folders " +
+                  $"({Fmt.Bytes((ulong)Math.Max(0, root.Allocated))} on disk), scanned {Fmt.Ago(DateTimeOffset.Now - tree.ScannedAt)}.");
         if (!tree.Complete) parts.Add("Stopped before the end: these are the figures so far.");
         if (root.OnlineOnly > 0) parts.Add($"Plus {Fmt.Bytes((ulong)root.OnlineOnly)} of online-only cloud files, which take no space here.");
         if (tree.DeniedFolders > 0) parts.Add($"{tree.DeniedFolders:N0} folder{Fmt.S(tree.DeniedFolders)} could not be read.");
@@ -345,19 +522,166 @@ public sealed partial class StoragePage : Page
         DupesTab.IsChecked = view == StorageView.Duplicates;
         MapToggle.IsChecked = StorageSession.ShowMap;
         MapToggle.Visibility = view is StorageView.Folders or StorageView.FileTypes ? Visibility.Visible : Visibility.Collapsed;
+
+        bool filterable = view is StorageView.Folders or StorageView.LargestFiles;
+        var shown = filterable ? Visibility.Visible : Visibility.Collapsed;
+        CategoryBox.Visibility = shown;
+        MinSizeBox.Visibility = shown;
+        NameFilter.Visibility = shown;
+        NameFilter.PlaceholderText = view == StorageView.LargestFiles ? "Search file names below this folder" : "Search this folder";
         OldDaysBox.Visibility = view == StorageView.OldFiles ? Visibility.Visible : Visibility.Collapsed;
         DupesButton.Visibility = view == StorageView.Duplicates ? Visibility.Visible : Visibility.Collapsed;
+        FilterRow.Visibility = view == StorageView.FileTypes ? Visibility.Collapsed : Visibility.Visible;
         DupesButton.Content = StorageSession.FindingDuplicates ? "Stop"
             : StorageSession.Duplicates is not null && StorageSession.DuplicatesDir == dir ? "Search again" : "Find duplicates";
+
+        // The boxes follow the session (another visit, Clear filters, a type picked on the map).
+        _settingFilters = true;
+        try
+        {
+            int cat = StorageSession.TypeFilter is { } c ? 1 + IndexOf(FileCategories.All, c) : 0;
+            if (CategoryBox.SelectedIndex != cat) CategoryBox.SelectedIndex = cat;
+            int size = Math.Max(0, Array.FindIndex(SizeChoices, s => s.Bytes == StorageSession.MinBytes));
+            if (MinSizeBox.SelectedIndex != size) MinSizeBox.SelectedIndex = size;
+            if (NameFilter.Text.Trim() != StorageSession.NameFilter && _searchTimer?.IsRunning != true)
+                NameFilter.Text = StorageSession.NameFilter;
+        }
+        finally { _settingFilters = false; }
+    }
+
+    private static int IndexOf(IReadOnlyList<FileCategory> list, FileCategory c)
+    {
+        for (int i = 0; i < list.Count; i++) if (list[i] == c) return i;
+        return -1;
+    }
+
+    // ---------------------------------------------------------------- live view while scanning
+
+    /// <summary>The folders directly under the root with what has been measured below each so
+    /// far, refreshed a few times a second. Rows are not clickable yet: the tree is still being
+    /// written. Until the root has been listed, placeholder rows hold the layout.</summary>
+    private void RenderLive()
+    {
+        List.Children.Clear();
+        Map.Visibility = Visibility.Collapsed;
+        if (StorageSession.Progress?.Live is not { } live)
+        {
+            for (int i = 0; i < 5; i++) List.Children.Add(SkeletonRow(i));
+            List.Children.Add(Muted("Folders appear here as they are measured."));
+            return;
+        }
+
+        long total = Math.Max(1, live.Folders.Sum(f => f.Bytes) + live.RootFileBytes);
+        string root = StorageSession.ScanningPath;
+        if (StorageSession.ShowMap && live.Folders.Any(f => f.Bytes > 0))
+        {
+            Map.Visibility = Visibility.Visible;
+            Map.SetItems(live.Folders.Where(f => f.Bytes > 0).Select(f => new TreemapItem(
+                f.Name, $"{Fmt.Bytes((ulong)f.Bytes)} so far", f.Bytes, FolderBrush, null,
+                $"{System.IO.Path.Combine(root, f.Name)}\n{Fmt.Bytes((ulong)f.Bytes)} in {f.Files:N0} files so far")).ToList());
+        }
+
+        var rows = live.Folders.Select(f => (f.Name, f.Bytes, f.Files, Folder: true)).ToList();
+        if (live.RootFiles > 0) rows.Add(("Files in this folder", live.RootFileBytes, live.RootFiles, false));
+        rows.Sort((a, b) => b.Bytes.CompareTo(a.Bytes));
+        foreach (var r in rows) List.Children.Add(LiveRow(root, r.Name, r.Bytes, r.Files, r.Folder, total));
+        if (live.FolderTotal > live.Folders.Count)
+            List.Children.Add(Muted($"And {live.FolderTotal - live.Folders.Count:N0} more folders, smaller so far."));
+    }
+
+    private FrameworkElement LiveRow(string root, string name, long bytes, long files, bool folder, long total)
+    {
+        var title = new ShrinkRow { Spacing = 8 };
+        title.Children.Add(new FontIcon
+        {
+            Glyph = folder ? "\uE8B7" : "\uE7C3", FontSize = 14, VerticalAlignment = VerticalAlignment.Center,
+            Foreground = AppResources.Brush("TextFillColorSecondaryBrush"),
+        });
+        var nameText = new TextBlock
+        {
+            Text = name, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
+            TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center,
+        };
+        ShrinkRow.SetShrinkOrder(nameText, 2);
+        ShrinkRow.SetShrinkMin(nameText, 80);
+        title.Children.Add(nameText);
+        if (files > 0) title.Children.Add(Tertiary($"{files:N0} file{(files == 1 ? "" : "s")} so far"));
+        var left = new StackPanel();
+        left.Children.Add(title);
+        left.Children.Add(Bar((double)bytes / total, folder ? FolderBrush : Fill(FileCategory.Other)));
+        var border = new Border
+        {
+            Style = (Style)AppResources.Get("CardStyle"),
+            Padding = new Thickness(12, 9, 12, 11),
+            Margin = new Thickness(0, 2, 0, 2),
+            Child = RowGrid(left, SizeBlock(bytes, Percent(bytes, total)), null),
+        };
+        ToolTipService.SetToolTip(border, folder ? $"{System.IO.Path.Combine(root, name)}\nMeasured so far: {Fmt.Bytes((ulong)bytes)} in {files:N0} files" : $"Files directly in {root}");
+        return border;
+    }
+
+    /// <summary>A grey row the shape of a real one, while nothing has been measured yet.</summary>
+    private static FrameworkElement SkeletonRow(int i)
+    {
+        var fill = AppResources.Brush("ControlAltFillColorSecondaryBrush");
+        var left = new StackPanel { Spacing = 8 };
+        left.Children.Add(new Border { Height = 12, Width = 120 + (i * 37 % 90), CornerRadius = new CornerRadius(3), Background = fill, HorizontalAlignment = HorizontalAlignment.Left });
+        left.Children.Add(new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = fill });
+        var size = new Border { Height = 12, Width = 60, CornerRadius = new CornerRadius(3), Background = fill, VerticalAlignment = VerticalAlignment.Center };
+        var border = new Border
+        {
+            Style = (Style)AppResources.Get("CardStyle"),
+            Padding = new Thickness(12, 11, 12, 11),
+            Margin = new Thickness(0, 2, 0, 2),
+            Opacity = 1 - i * 0.15,
+            Child = RowGrid(left, size, null),
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(border, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        return border;
     }
 
     // ---------------------------------------------------------------- views
 
+    private bool FiltersActive => StorageSession.TypeFilter is not null || StorageSession.MinBytes > 0 || StorageSession.NameFilter.Length > 0;
+
+    /// <summary>Only videos, 10 MB and up, names with 'x': 12 of 40, and Clear filters.</summary>
+    private void AddFilterNote(int shown, int total, string noun)
+    {
+        if (!FiltersActive) return;
+        var what = new List<string>();
+        if (StorageSession.TypeFilter is { } c) what.Add(FileCategories.Label(c).ToLowerInvariant());
+        if (StorageSession.MinBytes > 0) what.Add($"{Fmt.Bytes((ulong)StorageSession.MinBytes)} and up");
+        if (StorageSession.NameFilter.Length > 0) what.Add($"names with \u201C{StorageSession.NameFilter}\u201D");
+        var chip = new Grid { ColumnSpacing = 8, Margin = new Thickness(0, 0, 0, 4) };
+        chip.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        chip.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        chip.Children.Add(new TextBlock
+        {
+            Text = $"Only {string.Join(", ", what)}: {shown:N0} {noun}{(total >= 0 ? $" of {total:N0}" : "")}.",
+            Style = (Style)AppResources.Get("MutedStyle"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+        });
+        var clear = new HyperlinkButton { Content = "Clear filters", Padding = new Thickness(4, 2, 4, 2) };
+        clear.Click += (_, _) => ClearFilters();
+        Grid.SetColumn(clear, 1);
+        chip.Children.Add(clear);
+        List.Children.Add(chip);
+    }
+
+    private string NoMatchText(string plural, int total) =>
+        Fmt.NoMatch(plural, StorageSession.NameFilter, total, null,
+            StorageSession.TypeFilter is not null ? "choose All types" : null,
+            StorageSession.MinBytes > 0 ? "choose Any size" : null);
+
     private void RenderFolders(StorageTree tree, int dir)
     {
         var folder = tree.Folder(dir);
-        var children = tree.Children(dir);
-        long parentSize = Math.Max(1, folder.Size);
+        var filter = StorageSession.TypeFilter;
+        long min = StorageSession.MinBytes;
+        string name = StorageSession.NameFilter;
+        // With a type picked, each folder is sized by its files of that type.
+        var all = filter is { } cat ? tree.ChildrenOfCategory(dir, cat) : tree.Children(dir);
+        var children = all.Where(c => c.Size >= min && (name.Length == 0 || c.Name.Contains(name, StringComparison.OrdinalIgnoreCase))).ToList();
+        long parentSize = Math.Max(1, filter is null ? folder.Size : all.Sum(c => c.Size));
 
         if (StorageSession.ShowMap && children.Any(c => c.Size > 0))
         {
@@ -367,13 +691,17 @@ public sealed partial class StoragePage : Page
                 $"{Fmt.Bytes((ulong)c.Size)} \u00B7 {Percent(c.Size, parentSize)}",
                 c.Size,
                 Fill(c.IsDirectory ? null : c.Category),
-                c)).ToList());
+                c,
+                ItemTooltip(tree, c))).ToList());
         }
 
+        AddFilterNote(children.Count, all.Count, "items");
+        SetExport(tree, $"powerx-storage-{Slug(folder.Name)}.csv", children, parentSize);
         if (children.Count == 0)
         {
-            List.Children.Add(Muted(folder.Denied
-                ? "This folder could not be read (access denied). Run PowerX as administrator to include it."
+            List.Children.Add(Muted(all.Count > 0 ? NoMatchText("items", all.Count)
+                : filter is { } c2 ? $"No {FileCategories.Label(c2).ToLowerInvariant()} below this folder."
+                : folder.Denied ? "This folder could not be read (access denied). Run PowerX as administrator to include it."
                 : "This folder is empty."));
             return;
         }
@@ -385,21 +713,14 @@ public sealed partial class StoragePage : Page
 
     private void RenderLargest(StorageTree tree, int dir)
     {
-        var filter = StorageSession.TypeFilter;
-        var files = filter is { } cat ? tree.LargestOfCategory(dir, cat, 200) : tree.LargestFiles(dir, 200);
-        if (filter is { } f)
+        var files = tree.FindFiles(dir, 200, StorageSession.TypeFilter, StorageSession.MinBytes, StorageSession.NameFilter);
+        AddFilterNote(files.Count, -1, files.Count == 1 ? "file" : "files");
+        SetExport(tree, $"powerx-storage-largest-{Slug(tree.Folder(dir).Name)}.csv", files, null);
+        if (files.Count == 0)
         {
-            var chip = new Grid { ColumnSpacing = 8, Margin = new Thickness(0, 0, 0, 4) };
-            chip.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            chip.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            chip.Children.Add(new TextBlock { Text = $"Only {FileCategories.Label(f).ToLowerInvariant()}", VerticalAlignment = VerticalAlignment.Center });
-            var clear = new HyperlinkButton { Content = "Show all types", Padding = new Thickness(4, 2, 4, 2) };
-            clear.Click += (_, _) => { StorageSession.TypeFilter = null; StorageSession.Raise(); };
-            Grid.SetColumn(clear, 1);
-            chip.Children.Add(clear);
-            List.Children.Add(chip);
+            List.Children.Add(Muted(FiltersActive ? NoMatchText("files", tree.Folder(dir).Files > 0 ? (int)Math.Min(int.MaxValue, tree.Folder(dir).Files) : 0) : "No files here."));
+            return;
         }
-        if (files.Count == 0) { List.Children.Add(Muted("No files here.")); return; }
         long max = Math.Max(1, files[0].Size);
         foreach (var file in files) List.Children.Add(ItemRow(tree, file, max, relativeTo: dir, barIsShareOfParent: false));
         List.Children.Add(Muted($"The {files.Count} largest files below this folder. Online-only cloud files are left out: they take no space here."));
@@ -410,12 +731,16 @@ public sealed partial class StoragePage : Page
         var cats = tree.Categories(dir);
         if (cats.Count == 0) { List.Children.Add(Muted("No files here.")); return; }
         long total = Math.Max(1, cats.Sum(c => c.Bytes));
+        _export = () => ($"powerx-storage-types-{Slug(tree.Folder(dir).Name)}.csv",
+            new[] { "Type", "SizeBytes", "Files", "Percent" },
+            cats.Select(c => (IReadOnlyList<string>)[c.Label, c.Bytes.ToString(), c.Files.ToString(), (100.0 * c.Bytes / total).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)]).ToList());
 
         if (StorageSession.ShowMap)
         {
             Map.Visibility = Visibility.Visible;
             Map.SetItems(cats.Where(c => c.Bytes > 0).Select(c => new TreemapItem(
-                c.Label, $"{Fmt.Bytes((ulong)c.Bytes)} \u00B7 {Percent(c.Bytes, total)}", c.Bytes, Fill(c.Category), c.Category)).ToList());
+                c.Label, $"{Fmt.Bytes((ulong)c.Bytes)} \u00B7 {Percent(c.Bytes, total)}", c.Bytes, Fill(c.Category), c.Category,
+                $"{c.Label}: {Fmt.Bytes((ulong)c.Bytes)} in {c.Files:N0} file{(c.Files == 1 ? "" : "s")} ({Percent(c.Bytes, total)})\nClick to see the largest")).ToList());
         }
         else
         {
@@ -437,7 +762,7 @@ public sealed partial class StoragePage : Page
 
             var grid = RowGrid(left, SizeBlock(c.Bytes, Percent(c.Bytes, total)), null);
             var card = CardButton(grid, $"{c.Label}: show the largest");
-            ToolTipService.SetToolTip(card, $"Show the largest {c.Label.ToLowerInvariant()} below this folder");
+            ToolTipService.SetToolTip(card, $"{Fmt.Bytes((ulong)c.Bytes)} in {c.Files:N0} file{(c.Files == 1 ? "" : "s")}. Click to show the largest {c.Label.ToLowerInvariant()} below this folder");
             var category = c.Category;
             card.Click += (_, _) =>
             {
@@ -459,6 +784,7 @@ public sealed partial class StoragePage : Page
             List.Children.Add(Muted($"No file of 1 MB or more below this folder has gone unchanged that long. Try a shorter time."));
             return;
         }
+        SetExport(tree, $"powerx-storage-old-{Slug(tree.Folder(dir).Name)}.csv", files, null);
         long max = Math.Max(1, files[0].Size);
         long sum = files.Sum(f => f.Size);
         List.Children.Add(Muted($"{files.Count} file{Fmt.S(files.Count)} of 1 MB or more, {Fmt.Bytes((ulong)sum)} together, largest first. " +
@@ -500,6 +826,9 @@ public sealed partial class StoragePage : Page
         if (result.Unreadable > 0) head += $" {result.Unreadable} file{Fmt.S(result.Unreadable)} could not be read (in use or denied).";
         List.Children.Add(Muted(head));
         if (result.Groups.Count == 0) return;
+        _export = () => ("powerx-storage-duplicates.csv", new[] { "Set", "Path", "SizeBytes", "CopiesInSet" },
+            result.Groups.SelectMany((g, i) => g.Paths.Select(path =>
+                (IReadOnlyList<string>)[(i + 1).ToString(), path, g.Size.ToString(), g.Paths.Count.ToString()])).ToList());
 
         int shown = 0;
         foreach (var g in result.Groups)
@@ -507,12 +836,16 @@ public sealed partial class StoragePage : Page
             if (shown >= 100) break;
             shown++;
             var card = new StackPanel { Spacing = 2 };
-            var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            title.Children.Add(new TextBlock
+            var title = new ShrinkRow { Spacing = 8 };
+            var name = new TextBlock
             {
                 Text = $"{g.Paths.Count} copies of {System.IO.Path.GetFileName(g.Paths[0])}",
                 Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"), TextTrimming = TextTrimming.CharacterEllipsis,
-            });
+                TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center,
+            };
+            ShrinkRow.SetShrinkOrder(name, 2);
+            ShrinkRow.SetShrinkMin(name, 80);
+            title.Children.Add(name);
             title.Children.Add(Tertiary($"{Fmt.Bytes((ulong)g.Size)} each, {Fmt.Bytes((ulong)g.Reclaimable)} could be freed"));
             card.Children.Add(title);
             foreach (var path in g.Paths)
@@ -525,9 +858,10 @@ public sealed partial class StoragePage : Page
                     Text = path, Style = (Style)AppResources.Get("MonoStyle"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
                     VerticalAlignment = VerticalAlignment.Center, Foreground = AppResources.Brush("TextFillColorSecondaryBrush"),
                 };
-                ToolTipService.SetToolTip(text, path);
+                var found = tree.Find(path);
+                ToolTipService.SetToolTip(text, found is not null ? ItemTooltip(tree, found) : path);
                 row.Children.Add(text);
-                var more = MoreButton(path, false, tree.Find(path), g.Size);
+                var more = MoreButton(path, false, found, g.Size);
                 Grid.SetColumn(more, 1);
                 row.Children.Add(more);
                 card.Children.Add(row);
@@ -537,7 +871,56 @@ public sealed partial class StoragePage : Page
         if (ListCapNote.Build(shown, result.Groups.Count, "The rest free less space.") is { } note) List.Children.Add(note);
     }
 
+    // ---------------------------------------------------------------- export
+
+    /// <summary>Folders, Largest files and Old files export the same columns: what is on screen,
+    /// with its filters, as numbers a spreadsheet can sum (bytes, not "1.2 GB").</summary>
+    private void SetExport(StorageTree tree, string fileName, IReadOnlyList<StorageItem> items, long? shareOf)
+    {
+        if (items.Count == 0) { _export = null; return; }
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        _export = () => (fileName,
+            shareOf is null
+                ? new[] { "Name", "Kind", "Path", "SizeBytes", "OnDiskBytes", "Files", "Modified" }
+                : new[] { "Name", "Kind", "Path", "SizeBytes", "OnDiskBytes", "Files", "Modified", "PercentOfFolder" },
+            items.Select(i =>
+            {
+                var row = new List<string>
+                {
+                    i.Name, i.IsDirectory ? "Folder" : i.IsOnlineOnly ? "Online-only file" : FileCategories.Label(i.Category),
+                    tree.PathOf(i), i.Size.ToString(inv), i.Allocated.ToString(inv), i.Files.ToString(inv),
+                    i.LastWriteUtc > DateTime.MinValue ? i.LastWriteUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", inv) : "",
+                };
+                if (shareOf is { } whole) row.Add((100.0 * i.Size / Math.Max(1, whole)).ToString("0.0", inv));
+                return (IReadOnlyList<string>)row;
+            }).ToList());
+    }
+
+    private static string Slug(string name)
+    {
+        var chars = name.Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-').ToArray();
+        string s = new string(chars).Trim('-');
+        while (s.Contains("--", StringComparison.Ordinal)) s = s.Replace("--", "-", StringComparison.Ordinal);
+        return s.Length == 0 ? "drive" : s.Length > 40 ? s[..40] : s;
+    }
+
     // ---------------------------------------------------------------- rows
+
+    /// <summary>Full path, then size, size on disk, files and when it last changed: the tooltip of
+    /// every row and map block.</summary>
+    private static string ItemTooltip(StorageTree tree, StorageItem item)
+    {
+        var sb = new System.Text.StringBuilder(tree.PathOf(item));
+        sb.Append('\n').Append(item.IsOnlineOnly
+            ? $"{Fmt.Bytes((ulong)item.OnlineOnly)}, online-only (takes no space here)"
+            : $"{Fmt.Bytes((ulong)Math.Max(0, item.Size))} \u00B7 {Fmt.Bytes((ulong)Math.Max(0, item.Allocated))} on disk");
+        if (item.IsDirectory)
+            sb.Append($" \u00B7 {item.Files:N0} file{(item.Files == 1 ? "" : "s")}, {item.Folders:N0} folder{(item.Folders == 1 ? "" : "s")}");
+        if (item.IsDirectory && item.OnlineOnly > 0) sb.Append($"\nPlus {Fmt.Bytes((ulong)item.OnlineOnly)} online-only");
+        if (item.LastWriteUtc > DateTime.MinValue) sb.Append($"\nModified {item.LastWriteUtc.ToLocalTime():d MMM yyyy, HH:mm}");
+        if (item.Denied) sb.Append("\nCould not be read completely (access denied)");
+        return sb.ToString();
+    }
 
     /// <summary>One folder or file: icon, name, where it is (for files from deeper down), a bar
     /// for its share, its size and percentage, and the ... menu. A folder row drills in.</summary>
@@ -559,7 +942,6 @@ public sealed partial class StoragePage : Page
             VerticalAlignment = VerticalAlignment.Center,
         };
         string path = tree.PathOf(item);
-        ToolTipService.SetToolTip(nameText, path);
         ShrinkRow.SetShrinkOrder(nameText, 2);
         ShrinkRow.SetShrinkMin(nameText, 80);
         title.Children.Add(nameText);
@@ -586,12 +968,14 @@ public sealed partial class StoragePage : Page
 
         string? pct = barIsShareOfParent ? Percent(item.Size, scale) : null;
         var grid = RowGrid(left, SizeBlock(item.Size, pct), MoreButton(path, item.IsDirectory, item, item.Size));
+        string tip = ItemTooltip(tree, item);
 
         if (item.IsDirectory)
         {
             var card = CardButton(grid, $"Open {item.Name}, {Fmt.Bytes((ulong)Math.Max(0, item.Size))}");
             card.Tag = item;
             card.Click += (_, _) => Navigate(item.Index);
+            ToolTipService.SetToolTip(card, tip);
             AttachContextMenu(card, path, true, item, item.Size);
             return card;
         }
@@ -602,6 +986,7 @@ public sealed partial class StoragePage : Page
             Margin = new Thickness(0, 2, 0, 2),
             Child = grid,
         };
+        ToolTipService.SetToolTip(border, tip);
         AttachContextMenu(border, path, false, item, item.Size);
         return border;
     }
@@ -652,21 +1037,24 @@ public sealed partial class StoragePage : Page
         return card;
     }
 
-    /// <summary>Size and share, in a fixed-width column so every bar ends at the same x.</summary>
+    /// <summary>Size and share in a fixed-width column, right-aligned in a monospaced face (so the
+    /// digits line up like tabular figures) and every bar ends at the same x.</summary>
     private static FrameworkElement SizeBlock(long bytes, string? percent)
     {
-        var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, MinWidth = 84 };
+        var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Width = 88 };
         panel.Children.Add(new TextBlock
         {
             Text = Fmt.Bytes((ulong)Math.Max(0, bytes)),
             Style = (Style)AppResources.Get("MonoStyle"),
             TextAlignment = TextAlignment.Right,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Foreground = AppResources.Brush("TextFillColorSecondaryBrush"),
         });
         if (percent is not null)
             panel.Children.Add(new TextBlock
             {
-                Text = percent, FontSize = 11, TextAlignment = TextAlignment.Right,
+                Text = percent, Style = (Style)AppResources.Get("MonoStyle"), FontSize = 11, TextAlignment = TextAlignment.Right,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
                 Foreground = AppResources.Brush("TextFillColorTertiaryBrush"),
             });
         return panel;
@@ -718,7 +1106,8 @@ public sealed partial class StoragePage : Page
 
     private static readonly Dictionary<FileCategory, Brush> CategoryBrushes = new();
 
-    /// <summary>The folder blue, or a file type's colour. All dark enough for white labels on the map.</summary>
+    /// <summary>The folder blue, or a file type's colour, for bars, swatches and the map (which
+    /// darkens any fill that is too light for its white labels).</summary>
     private static Brush Fill(FileCategory? category)
     {
         if (category is not { } c) return FolderBrush;
@@ -737,7 +1126,7 @@ public sealed partial class StoragePage : Page
             VerticalAlignment = VerticalAlignment.Center,
         };
         btn.Click += (_, _) => Menu(path, isDir, item, size).ShowAt(btn);
-        string name = System.IO.Path.GetFileName(path.TrimEnd('\\'));
+        string name = System.IO.Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } n ? n : path;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn, $"More actions for {name}");
         ToolTipService.SetToolTip(btn, "Open, copy path, send to Recycle Bin");
         return btn;
@@ -759,6 +1148,12 @@ public sealed partial class StoragePage : Page
             recycle.IsEnabled = false;
             ToolTipService.SetToolTip(recycle, why);
             recycle.Text = "Send to Recycle Bin (protected)";
+        }
+        else if (StorageSession.Recycling is not null)
+        {
+            recycle.IsEnabled = false;
+            recycle.Text = "Send to Recycle Bin (busy)";
+            ToolTipService.SetToolTip(recycle, "Another item is being sent to the Recycle Bin; wait for it to finish.");
         }
         else recycle.Click += async (_, _) => await RecycleAsync(path, isDir, item, size);
         menu.Items.Add(recycle);
@@ -782,6 +1177,7 @@ public sealed partial class StoragePage : Page
 
     private async Task RecycleAsync(string path, bool isDir, StorageItem? item, long size)
     {
+        if (StorageSession.Recycling is not null) return;
         string name = System.IO.Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } n ? n : path;
         string what = isDir && item is not null
             ? $"{Fmt.Bytes((ulong)Math.Max(0, size))} in {item.Files:N0} file{(item.Files == 1 ? "" : "s")}"
@@ -796,13 +1192,27 @@ public sealed partial class StoragePage : Page
         });
         if (!await Dialogs.ConfirmAsync($"Send \u201C{name}\u201D to the Recycle Bin?", text, "Send to Recycle Bin", destructive: true, root: XamlRoot))
             return;
+        // Checked again after the question: another item may have started while it was open.
+        if (StorageSession.Recycling is not null) return;
 
-        string? error = DemoData.Active ? null : await RunOnStaThread(() => StorageSafety.SendToRecycleBin(path, _protected));
+        StorageSession.Recycling = path;
+        StorageSession.RecycleResult = null;
+        StorageSession.Raise();
+        string? error;
+        try
+        {
+            error = DemoData.Active ? null : await RunOnStaThread(() => StorageSafety.SendToRecycleBin(path, _protected));
+        }
+        finally
+        {
+            StorageSession.Recycling = null;
+        }
         if (error is not null)
         {
             // Nothing is taken out of the tree: what is still there is still counted. Scan again
             // after a partial move to see the new figures.
-            await Dialogs.InfoAsync("Not sent to the Recycle Bin", error, XamlRoot);
+            StorageSession.RecycleResult = ($"\u201C{name}\u201D was not sent to the Recycle Bin", error, true);
+            StorageSession.Raise();
             return;
         }
         // Looked up by path in the tree as it is now: the item's index belongs to the tree the
@@ -810,6 +1220,8 @@ public sealed partial class StoragePage : Page
         // (the old index would take an unrelated folder's figures out of the new tree).
         if (StorageSession.Tree is { } tree && tree.Find(path) is { } found) tree.MarkRemoved(found);
         StorageSession.Forget(path);
+        StorageSession.RecycleResult = ($"Sent \u201C{name}\u201D to the Recycle Bin",
+            $"{what}. The space comes back when the Recycle Bin is emptied; until then you can restore it from there.", false);
         _contentKey = null;
         StorageSession.Raise();
     }

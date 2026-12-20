@@ -9,7 +9,6 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <!-- The scroller spans both columns and its PageScrollStyle padding keeps its cards out of
@@ -33,13 +32,13 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <ComboBox x:Name="RootBox" Grid.Column="0" IsEditable="True" HorizontalAlignment="Stretch"
+            <ComboBox x:Name="RootBox" Grid.Column="0" IsEditable="True" HorizontalAlignment="Stretch" MinWidth="180"
                       AutomationProperties.Name="Drive or folder to scan"
                       PlaceholderText="A drive or folder, e.g. C:\"
                       ToolTipService.ToolTip="Pick a drive or your user folder, or type any folder and press Enter"
                       TextSubmitted="Root_TextSubmitted" SelectionChanged="Root_Changed" />
-            <Button x:Name="ScanButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Click="Scan_Click"
-                    ToolTipService.ToolTip="Measure everything under this folder once; browsing it afterwards is instant">
+            <Button x:Name="RescanButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Click="Scan_Click"
+                    ToolTipService.ToolTip="Measure everything under this folder once; browsing it afterwards is instant (F5)">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE721;" FontSize="13" />
                     <TextBlock x:Name="ScanText" Text="Scan" />
@@ -47,92 +46,143 @@
             </Button>
             <Button x:Name="StopButton" Grid.Column="2" Content="Stop" Click="Stop_Click" IsEnabled="False"
                     ToolTipService.ToolTip="Stop and keep what was measured so far" />
+            <!-- How the last scan was read, and how fast -->
+            <Border x:Name="ScanBadge" Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    CornerRadius="4" Padding="8,4" Visibility="Collapsed"
+                    Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon x:Name="ScanBadgeIcon" Glyph="&#xE945;" FontSize="12"
+                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="ScanBadgeText" FontSize="12" TextTrimming="CharacterEllipsis"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </Border>
         </Grid>
 
-        <!-- Live progress while a scan runs -->
-        <Border x:Name="ProgressCard" Grid.Row="2" Style="{StaticResource CardStyle}" Padding="16,12" Visibility="Collapsed">
-            <StackPanel Spacing="8">
-                <Grid ColumnSpacing="24">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0">
-                        <TextBlock Text="Files" Style="{StaticResource MutedStyle}" />
-                        <TextBlock x:Name="ProgressFiles" Text="0" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1">
-                        <TextBlock Text="Measured" Style="{StaticResource MutedStyle}" />
-                        <TextBlock x:Name="ProgressBytes" Text="0 B" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="Elapsed" Style="{StaticResource MutedStyle}" />
-                        <TextBlock x:Name="ProgressElapsed" Text="0:00" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="3">
-                        <TextBlock Text="Now in" Style="{StaticResource MutedStyle}" />
-                        <TextBlock x:Name="ProgressFolder" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                </Grid>
-                <ProgressBar x:Name="Progress" IsIndeterminate="True" />
-            </StackPanel>
-        </Border>
+        <StackPanel Grid.Row="2" Spacing="8">
+            <!-- Live progress while a scan runs; the folders fill in below, in the list -->
+            <Border x:Name="ProgressCard" Style="{StaticResource CardStyle}" Padding="16,12" Visibility="Collapsed">
+                <StackPanel Spacing="8">
+                    <Grid ColumnSpacing="24">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Files" Style="{StaticResource MutedStyle}" />
+                            <TextBlock x:Name="ProgressFiles" Text="0" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Measured" Style="{StaticResource MutedStyle}" />
+                            <TextBlock x:Name="ProgressBytes" Text="0 B" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Elapsed" Style="{StaticResource MutedStyle}" />
+                            <TextBlock x:Name="ProgressElapsed" Text="0:00" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3">
+                            <TextBlock Text="Speed" Style="{StaticResource MutedStyle}" />
+                            <TextBlock x:Name="ProgressRate" Text="-" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Now in" Style="{StaticResource MutedStyle}" />
+                            <TextBlock x:Name="ProgressFolder" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+                    <ProgressBar x:Name="Progress" IsIndeterminate="True" />
+                </StackPanel>
+            </Border>
+            <InfoBar x:Name="RecycleBar" IsOpen="False" IsClosable="True" Severity="Success" Closed="RecycleBar_Closed" />
+        </StackPanel>
 
-        <!-- Where you are in the scan, and which view -->
-        <Grid x:Name="NavRow" Grid.Row="3" ColumnSpacing="8" Visibility="Collapsed">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Button x:Name="UpButton" Grid.Column="0" Click="Up_Click" IsEnabled="False" Padding="8,5"
-                    AutomationProperties.Name="Up one folder" ToolTipService.ToolTip="Up one folder (Alt+Up)">
-                <FontIcon Glyph="&#xE74A;" FontSize="14" />
-                <Button.KeyboardAccelerators>
-                    <KeyboardAccelerator Key="Up" Modifiers="Menu" />
-                </Button.KeyboardAccelerators>
-            </Button>
-            <ScrollViewer Grid.Column="1" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden"
-                          VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="Crumbs" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" />
-            </ScrollViewer>
-        </Grid>
+        <StackPanel x:Name="BrowseBar" Grid.Row="3" Spacing="10" Visibility="Collapsed">
+            <!-- Where you are in the scan -->
+            <Grid x:Name="NavRow" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="UpButton" Grid.Column="0" Click="Up_Click" IsEnabled="False" Padding="8,5"
+                        AutomationProperties.Name="Up one folder" ToolTipService.ToolTip="Up one folder (Alt+Up)">
+                    <FontIcon Glyph="&#xE74A;" FontSize="14" />
+                    <Button.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="Up" Modifiers="Menu" />
+                    </Button.KeyboardAccelerators>
+                </Button>
+                <ScrollViewer Grid.Column="1" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="Crumbs" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" />
+                </ScrollViewer>
+            </Grid>
 
-        <Grid x:Name="ViewRow" Grid.Row="4" ColumnSpacing="8" Visibility="Collapsed">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
-                <ToggleButton x:Name="FoldersTab" Content="Folders" Tag="Folders" Click="View_Click"
-                              ToolTipService.ToolTip="What is directly in this folder, largest first" />
-                <ToggleButton x:Name="FilesTab" Content="Largest files" Tag="LargestFiles" Click="View_Click"
-                              ToolTipService.ToolTip="The biggest files anywhere below this folder" />
-                <ToggleButton x:Name="TypesTab" Content="File types" Tag="FileTypes" Click="View_Click"
-                              ToolTipService.ToolTip="Videos, pictures, installers... and how much each takes" />
-                <ToggleButton x:Name="OldTab" Content="Old files" Tag="OldFiles" Click="View_Click"
-                              ToolTipService.ToolTip="Big files nobody has changed in a long time" />
-                <ToggleButton x:Name="DupesTab" Content="Duplicates" Tag="Duplicates" Click="View_Click"
-                              ToolTipService.ToolTip="Files with identical content (1 MB and up)" />
-            </StackPanel>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                <ToggleButton x:Name="MapToggle" Click="Map_Click" AutomationProperties.Name="Show map"
-                              ToolTipService.ToolTip="Show this folder as a map: each block's area is its size">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xECA5;" FontSize="13" />
-                        <TextBlock Text="Map" />
+            <!-- Which view; the tabs scroll sideways rather than push the buttons off a narrow window -->
+            <Grid x:Name="ViewRow" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ScrollViewer Grid.Column="0" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <ToggleButton x:Name="FoldersTab" Content="Folders" Tag="Folders" Click="View_Click"
+                                      ToolTipService.ToolTip="What is directly in this folder, largest first" />
+                        <ToggleButton x:Name="FilesTab" Content="Largest files" Tag="LargestFiles" Click="View_Click"
+                                      ToolTipService.ToolTip="The biggest files anywhere below this folder" />
+                        <ToggleButton x:Name="TypesTab" Content="File types" Tag="FileTypes" Click="View_Click"
+                                      ToolTipService.ToolTip="Videos, pictures, installers... and how much each takes" />
+                        <ToggleButton x:Name="OldTab" Content="Old files" Tag="OldFiles" Click="View_Click"
+                                      ToolTipService.ToolTip="Big files nobody has changed in a long time" />
+                        <ToggleButton x:Name="DupesTab" Content="Duplicates" Tag="Duplicates" Click="View_Click"
+                                      ToolTipService.ToolTip="Files with identical content (1 MB and up)" />
                     </StackPanel>
-                </ToggleButton>
-                <ComboBox x:Name="OldDaysBox" AutomationProperties.Name="Not modified for" SelectionChanged="OldDays_Changed" MinWidth="170" />
-                <Button x:Name="DupesButton" Content="Find duplicates" Click="Dupes_Click"
+                </ScrollViewer>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <ToggleButton x:Name="MapToggle" Click="Map_Click" AutomationProperties.Name="Show map"
+                                  ToolTipService.ToolTip="Show this folder as a map: each block's area is its size">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xECA5;" FontSize="13" />
+                            <TextBlock Text="Map" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <Button x:Name="ExportButton" Click="Export_Click" AutomationProperties.Name="Export this list to CSV"
+                            ToolTipService.ToolTip="Save the list on screen, with its filters, as a CSV file">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xEDE1;" FontSize="13" />
+                            <TextBlock Text="Export" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- Filters for the view on screen -->
+            <Grid x:Name="FilterRow" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" MaxWidth="360" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="CategoryBox" Grid.Column="0" MinWidth="140" SelectionChanged="Category_Changed"
+                          AutomationProperties.Name="File type"
+                          ToolTipService.ToolTip="Only files of this type; a folder then shows how much of that type it holds" />
+                <ComboBox x:Name="MinSizeBox" Grid.Column="1" MinWidth="120" SelectionChanged="MinSize_Changed"
+                          AutomationProperties.Name="Minimum size" ToolTipService.ToolTip="Hide anything smaller than this" />
+                <TextBox x:Name="NameFilter" Grid.Column="2" MinWidth="140" PlaceholderText="Search names"
+                         AutomationProperties.Name="Search names" TextChanged="NameFilter_TextChanged"
+                         ToolTipService.ToolTip="Show only names containing this text (Ctrl+F; Esc clears)" />
+                <ComboBox x:Name="OldDaysBox" Grid.Column="3" AutomationProperties.Name="Not modified for" SelectionChanged="OldDays_Changed" MinWidth="170" />
+                <Button x:Name="DupesButton" Grid.Column="4" Content="Find duplicates" Click="Dupes_Click"
                         ToolTipService.ToolTip="Compare same-size files below this folder; only reads them, never changes anything" />
-            </StackPanel>
-        </Grid>
+            </Grid>
+        </StackPanel>
 
-        <ScrollViewer Grid.Row="5" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
+        <ScrollViewer Grid.Row="4" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
             <StackPanel Spacing="4" Padding="0,0,0,16">
                 <ctl:Treemap x:Name="Map" Height="230" Margin="0,0,0,8" Visibility="Collapsed" />
                 <StackPanel x:Name="List" Spacing="4" />
