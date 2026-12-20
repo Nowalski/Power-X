@@ -247,7 +247,7 @@ public class CleanupScannerTests
     {
         var targets = CleanupScanner.BuildTargets();
         targets.Select(t => t.Id).Should().OnlyHaveUniqueItems();
-        targets.Should().OnlyContain(t => t.IsRecycleBin || t.Paths.Count > 0);
+        targets.Should().OnlyContain(t => t.IsRecycleBin || t.ReportOnly || t.Paths.Count > 0);
         targets.Should().OnlyContain(t =>
             !string.IsNullOrWhiteSpace(t.Name) && !string.IsNullOrWhiteSpace(t.Description));
     }

@@ -1,8 +1,18 @@
-﻿using System.Runtime.CompilerServices;
+﻿using System.IO.Enumeration;
+using ManagementObject = System.Management.ManagementObject;
+using ManagementObjectSearcher = System.Management.ManagementObjectSearcher;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
 namespace PowerX.Core.Diagnostics;
+
+/// <summary>What a report-only location offers instead of deleting: a Settings page, a folder,
+/// a Windows tool (started by full path), the component-store card, or a command to copy.</summary>
+public enum CleanupActionKind { Settings, Folder, Tool, ComponentStore, CopyCommand }
+
+/// <summary>A button next to a location: the right tool for something PowerX does not delete itself.</summary>
+public sealed record CleanupAction(string Label, CleanupActionKind Kind, string Target, string? Arguments = null);
 
 public sealed record CleanupTarget
 {
@@ -10,10 +20,36 @@ public sealed record CleanupTarget
     public required string Name { get; init; }
     public required string Description { get; init; }
     public required IReadOnlyList<string> Paths { get; init; }
+
+    /// <summary>Part of the "Recommended" selection, and ticked on the first scan.</summary>
     public bool RecommendedDefault { get; init; }
 
     /// <summary>Special-cased: emptied via the shell API rather than file deletion.</summary>
     public bool IsRecycleBin { get; init; }
+
+    /// <summary>Sized from the Volume Shadow Copy storage (System Restore), never deleted here.</summary>
+    internal bool IsShadowStorage { get; init; }
+
+    /// <summary>
+    /// Shown with its size and an explanation, but never deleted by PowerX: Windows.old, the
+    /// hibernation and page files, System Restore, old downloads. <see cref="Action"/> opens the
+    /// tool that handles it properly.
+    /// </summary>
+    public bool ReportOnly { get; init; }
+
+    /// <summary>The button for a report-only location (or extra help for a normal one).</summary>
+    public CleanupAction? Action { get; init; }
+
+    /// <summary>Only an administrator can delete (most of) these files. PowerX runs elevated; the
+    /// CLI says so when it does not.</summary>
+    public bool NeedsAdmin { get; init; }
+
+    /// <summary>
+    /// Files changed (or created) more recently than this are left alone, by Measure and Clean
+    /// alike, so a program that is installing or running right now keeps its scratch files.
+    /// Zero means every file. For the old-downloads report it is the age a file must reach.
+    /// </summary>
+    public TimeSpan MinAge { get; init; }
 
     /// <summary>
     /// Which files under <see cref="Paths"/> belong to this target. "*" (everything) for a
@@ -22,12 +58,24 @@ public sealed record CleanupTarget
     /// </summary>
     public string FilePattern { get; init; } = "*";
 
+    public CleanupGroup Group => CleanupInsights.GroupOf(Id);
+    public CleanupSafety Safety => CleanupInsights.SafetyOf(Id);
+
     public long SizeBytes { get; set; }
     public int FileCount { get; set; }
 
+    /// <summary>Files younger than <see cref="MinAge"/> that the last measure left out.</summary>
+    public int RecentKept { get; set; }
+
+    /// <summary>True once <see cref="CleanupScanner.Measure(CleanupTarget, CancellationToken)"/> finished for this target.</summary>
+    public bool Measured { get; set; }
+
+    /// <summary>Extra facts from the measure, e.g. the Recycle Bin per drive. Null when none.</summary>
+    public string? Detail { get; set; }
+
     /// <summary>
     /// Why some or all of this target was left alone, e.g. "Skipped C:\...\DXCache: folder is a
-    /// link". Null when nothing was refused. Set by <see cref="CleanupScanner.Measure"/> and
+    /// link". Null when nothing was refused. Set by <see cref="CleanupScanner.Measure(CleanupTarget, CancellationToken)"/> and
     /// <see cref="CleanupScanner.Clean"/>; the refused folders count as neither freed nor failed.
     /// </summary>
     public string? SkipReason { get; set; }
@@ -39,241 +87,50 @@ public sealed record CleanupTarget
     internal string? PresetSkipReason { get; init; }
 }
 
+/// <summary>What one target's cleanup did. Deconstructs to (Freed, Deleted, Failed) as before.</summary>
+public sealed record CleanupOutcome(long Freed, int Deleted, int Failed)
+{
+    /// <summary>Of <see cref="Failed"/>: files another program had open (sharing or lock violation).</summary>
+    public int InUse { get; init; }
+
+    /// <summary>Files left alone because they were younger than the target's <see cref="CleanupTarget.MinAge"/>. Not failures.</summary>
+    public int KeptRecent { get; init; }
+}
+
+/// <summary>Result of one containment-checked delete.</summary>
+internal enum DeleteStatus { Deleted, InUse, Failed }
+
+/// <summary>
+/// The two file-system operations the cleanup needs that must be safe against links: checking a
+/// root, and deleting one item inside it. The Windows implementation is the only one the product
+/// uses; tests on other systems supply a portable one so the walk, the age filter and the
+/// counting can be exercised there.
+/// </summary>
+internal interface ICleanupFileSystem
+{
+    /// <summary>Why the root must be left alone, or null; <paramref name="containmentRoot"/> is its
+    /// final path with a trailing separator, or null when it does not exist.</summary>
+    string? RefuseRoot(string root, out string? containmentRoot);
+
+    DeleteStatus Delete(string path, bool isDirectory, string containmentRoot, out long length);
+}
+
 /// <summary>
 /// Transparent disk cleanup: enumerates well-known cache/temp locations, sizes them, and
-/// deletes only what the user picked. No Prefetch deletion, no aggressive "optimizations".
+/// deletes only what the user picked. No Prefetch deletion, no registry cleaning, nothing under
+/// Documents and no "optimizations". The catalogue of locations is in CleanupCatalog.cs.
 /// </summary>
 public static partial class CleanupScanner
 {
-    public static IReadOnlyList<CleanupTarget> BuildTargets()
+    private sealed class WindowsFileSystem : ICleanupFileSystem
     {
-        // Per-user folders come from the shell's LocalAppData, accepted only inside the real
-        // profile folder (see SafeFolder.UserLocalAppData). Not the TEMP variable or
-        // Path.GetTempPath(): HKCU\Environment can point TEMP anywhere, and this cleanup runs
-        // elevated. The user's temp folder is LocalAppData\Temp, as Windows sets it up.
-        string? local = SafeFolder.UserLocalAppData();
-        string? userSkip = local is null ? $"Skipped: {SafeFolder.OutsideProfile}" : null;
-        string[] User(params string[] relative) =>
-            local is null ? [] : relative.Select(r => Path.Combine(local, r)).ToArray();
+        public string? RefuseRoot(string root, out string? containmentRoot) => CleanupScanner.RefuseRoot(root, out containmentRoot);
 
-        // The Windows folder comes from GetWindowsDirectory, which no user setting can move.
-        string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-
-        List<CleanupTarget> targets =
-        [
-            new CleanupTarget
-            {
-                Id = "recycle-bin", Name = "Recycle Bin", RecommendedDefault = false, IsRecycleBin = true,
-                Description = "Everything currently in the Recycle Bin, for all drives.",
-                Paths = [],
-            },
-            new CleanupTarget
-            {
-                Id = "user-temp", Name = "Temporary files (your account)", RecommendedDefault = true,
-                Description = "The per-user %TEMP% folder. Anything an app still needs is skipped (locked).",
-                Paths = User("Temp"), PresetSkipReason = userSkip,
-            },
-            new CleanupTarget
-            {
-                Id = "windows-temp", Name = "Temporary files (Windows)", RecommendedDefault = true,
-                Description = "C:\\Windows\\Temp, shared scratch space.",
-                Paths = [Path.Combine(win, "Temp")],
-            },
-            new CleanupTarget
-            {
-                Id = "wu-cache", Name = "Windows Update download cache", RecommendedDefault = false,
-                Description = "Already-installed update packages under SoftwareDistribution\\Download. Safe to clear; Windows re-downloads if needed.",
-                Paths = [Path.Combine(win, "SoftwareDistribution", "Download")],
-            },
-            new CleanupTarget
-            {
-                Id = "delivery-opt", Name = "Delivery Optimization cache", RecommendedDefault = false,
-                Description = "Peer-to-peer update cache under Windows\\SoftwareDistribution\\DeliveryOptimization.",
-                Paths = [Path.Combine(win, "SoftwareDistribution", "DeliveryOptimization")],
-            },
-            new CleanupTarget
-            {
-                Id = "thumb-cache", Name = "Thumbnail cache", RecommendedDefault = false,
-                Description = "Explorer's thumbnail database. Rebuilds automatically (first browse of a folder is slower).",
-                // Only the thumbcache_*.db files, as Disk Cleanup's Thumbnails item does. The
-                // folder also holds the icon cache and Explorer's startup logs, which this target
-                // used to delete (and count) too, though it only says "thumbnail database".
-                Paths = User(@"Microsoft\Windows\Explorer"), PresetSkipReason = userSkip,
-                FilePattern = "thumbcache_*.db",
-            },
-            new CleanupTarget
-            {
-                // Not ticked by default: these are the evidence Crash insights reads. Clearing
-                // them before a crash is understood leaves nothing to diagnose.
-                Id = "crash-dumps", Name = "Crash dumps & error reports", RecommendedDefault = false,
-                Description = "WER queued/archived reports and local minidumps. Crash insights reads these, so keep them until a crash is understood.",
-                Paths =
-                [
-                    ..User("CrashDumps", @"Microsoft\Windows\WER"),
-                    Path.Combine(win, "Minidump"),
-                ],
-                PresetSkipReason = userSkip,
-            },
-            new CleanupTarget
-            {
-                Id = "dx-shader", Name = "DirectX / GPU shader cache", RecommendedDefault = false,
-                Description = "Compiled shader caches. Rebuild automatically; first launch of a game/app is slower.",
-                Paths = User("D3DSCache", @"NVIDIA\DXCache", @"AMD\DxCache"), PresetSkipReason = userSkip,
-            },
-            new CleanupTarget
-            {
-                Id = "setup-logs", Name = "Windows setup & servicing logs", RecommendedDefault = false,
-                Description = "CBS / DISM / Panther logs left over from updates and feature installs.",
-                Paths =
-                [
-                    Path.Combine(win, "Logs", "CBS"),
-                    Path.Combine(win, "Logs", "DISM"),
-                    Path.Combine(win, "Panther"),
-                    Path.Combine(win, "SoftwareDistribution", "DataStore", "Logs"),
-                ],
-            },
-            new CleanupTarget
-            {
-                Id = "kernel-dumps", Name = "Kernel & live dumps", RecommendedDefault = false,
-                Description = "MEMORY.DMP and LiveKernelReports. Full and kernel crash dumps, often hundreds of MB each. Crash insights reads these.",
-                Paths =
-                [
-                    Path.Combine(win, "LiveKernelReports"),
-                    Path.Combine(win, "MEMORY.DMP"),
-                ],
-            },
-            new CleanupTarget
-            {
-                Id = "inet-cache", Name = "Legacy internet cache", RecommendedDefault = false,
-                Description = "The old WinINet / Internet Explorer cache still used by some apps and installers.",
-                Paths = User(@"Microsoft\Windows\INetCache"), PresetSkipReason = userSkip,
-            },
-            new CleanupTarget
-            {
-                Id = "edge-cache", Name = "Microsoft Edge cache", RecommendedDefault = false,
-                Description = "Edge's browser cache (not history, cookies or passwords). Close Edge first or locked files are skipped.",
-                Paths = ChromiumCache(@"Microsoft\Edge\User Data"),
-                PresetSkipReason = userSkip,
-            },
-            new CleanupTarget
-            {
-                Id = "chrome-cache", Name = "Google Chrome cache", RecommendedDefault = false,
-                Description = "Chrome's browser cache (not history, cookies or passwords). Close Chrome first.",
-                Paths = ChromiumCache(@"Google\Chrome\User Data"),
-                PresetSkipReason = userSkip,
-            },
-        ];
-
-        // The other browsers are listed only when they are installed for this user, so the page
-        // does not offer four empty rows. Only their cache folders, never the profile itself:
-        // history, cookies, passwords and bookmarks live next to these and are not touched.
-        if (local is not null)
-        {
-            void Chromium(string id, string name, string userData, string close)
-            {
-                if (!Directory.Exists(Path.Combine(local, userData))) return;
-                targets.Add(new CleanupTarget
-                {
-                    Id = id, Name = name, RecommendedDefault = false,
-                    Description = $"{close}'s browser cache (not history, cookies or passwords). Close {close} first or locked files are skipped.",
-                    Paths = ChromiumCache(userData),
-                });
-            }
-            Chromium("brave-cache", "Brave cache", @"BraveSoftware\Brave-Browser\User Data", "Brave");
-            Chromium("vivaldi-cache", "Vivaldi cache", @"Vivaldi\User Data", "Vivaldi");
-
-            // Opera keeps its cache in a folder of its own under LocalAppData (the profile is in
-            // Roaming), directly or, in newer versions, under Default.
-            foreach (var (id, name, dir) in new[]
-            {
-                ("opera-cache", "Opera cache", @"Opera Software\Opera Stable"),
-                ("opera-gx-cache", "Opera GX cache", @"Opera Software\Opera GX Stable"),
-            })
-            {
-                string root = Path.Combine(local, dir);
-                if (!Directory.Exists(root)) continue;
-                targets.Add(new CleanupTarget
-                {
-                    Id = id, Name = name, RecommendedDefault = false,
-                    Description = $"{name[..^6]}'s browser cache (not history, cookies or passwords). Close {name[..^6]} first or locked files are skipped.",
-                    Paths = OperaCachePaths(root),
-                });
-            }
-
-            // Firefox: LocalAppData\Mozilla\Firefox\Profiles\<profile> holds only caches (the
-            // profile with history, cookies and logins is under Roaming). Only cache2 and
-            // startupCache are cleaned.
-            string ffProfiles = Path.Combine(local, @"Mozilla\Firefox\Profiles");
-            var ff = FirefoxCachePaths(ffProfiles, SubfolderNames(ffProfiles));
-            if (ff.Length > 0)
-                targets.Add(new CleanupTarget
-                {
-                    Id = "firefox-cache", Name = "Mozilla Firefox cache", RecommendedDefault = false,
-                    Description = "Firefox's browser cache (not history, cookies or passwords). Close Firefox first or locked files are skipped.",
-                    Paths = ff,
-                });
-        }
-        return targets;
-
-        string[] ChromiumCache(string userData)
-        {
-            if (local is null) return [];
-            string dir = Path.Combine(local, userData);
-            return ChromiumCachePaths(dir, SubfolderNames(dir));
-        }
+        public DeleteStatus Delete(string path, bool isDirectory, string containmentRoot, out long length) =>
+            TryDeleteContained(path, isDirectory, containmentRoot, out length, out DeleteStatus status) ? DeleteStatus.Deleted : status;
     }
 
-    /// <summary>The cache folders of a Chromium browser's profiles under <paramref name="userDataDir"/>:
-    /// Default (always, so a browser that has not run yet still has its usual path) and every
-    /// "Profile N" folder in <paramref name="subfolders"/>. Only Cache and Code Cache.</summary>
-    internal static string[] ChromiumCachePaths(string userDataDir, IEnumerable<string> subfolders)
-    {
-        var profiles = new List<string> { "Default" };
-        profiles.AddRange(subfolders
-            .Where(IsChromiumProfileFolder)
-            .OrderBy(n => n.Length).ThenBy(n => n, StringComparer.OrdinalIgnoreCase));
-        return profiles
-            .SelectMany(p => new[] { Path.Combine(userDataDir, p, "Cache"), Path.Combine(userDataDir, p, "Code Cache") })
-            .ToArray();
-    }
-
-    /// <summary>"Profile 1", "Profile 12": the extra profiles Chromium creates. Not "System Profile"
-    /// or "Guest Profile", and nothing with a path separator.</summary>
-    internal static bool IsChromiumProfileFolder(string name) =>
-        name.StartsWith("Profile ", StringComparison.OrdinalIgnoreCase)
-        && name.Length > 8 && name[8..].All(char.IsAsciiDigit);
-
-    /// <summary>Opera's cache folders under its LocalAppData folder.</summary>
-    internal static string[] OperaCachePaths(string root) =>
-    [
-        Path.Combine(root, "Cache"), Path.Combine(root, "Code Cache"),
-        Path.Combine(root, "Default", "Cache"), Path.Combine(root, "Default", "Code Cache"),
-    ];
-
-    /// <summary>The cache2 and startupCache folders of every Firefox profile folder in
-    /// <paramref name="subfolders"/> (names like "abcd1234.default-release").</summary>
-    internal static string[] FirefoxCachePaths(string profilesDir, IEnumerable<string> subfolders) =>
-        subfolders
-            .Where(n => n.Length > 0 && n is not "." and not ".." && n.IndexOfAny(['\\', '/']) < 0)
-            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
-            .SelectMany(n => new[] { Path.Combine(profilesDir, n, "cache2"), Path.Combine(profilesDir, n, "startupCache") })
-            .ToArray();
-
-    /// <summary>The names of the real folders (not links) directly under <paramref name="dir"/>;
-    /// empty when it does not exist or cannot be read.</summary>
-    private static List<string> SubfolderNames(string dir)
-    {
-        try
-        {
-            if (!Directory.Exists(dir)) return [];
-            return Directory.EnumerateDirectories(dir, "*", new EnumerationOptions
-            {
-                IgnoreInaccessible = true,
-                AttributesToSkip = FileAttributes.ReparsePoint,
-            }).Select(Path.GetFileName).OfType<string>().ToList();
-        }
-        catch (Exception) { return []; }
-    }
+    private static readonly ICleanupFileSystem Native = new WindowsFileSystem();
 
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int SHQueryRecycleBinW(string? rootPath, ref SHQUERYRBINFO info);
@@ -296,26 +153,81 @@ public static partial class CleanupScanner
         AttributesToSkip = FileAttributes.ReparsePoint,
     };
 
-    public static void Measure(CleanupTarget target)
+    /// <summary>One file found by the walk: its path, size, and newest of created / last written.</summary>
+    internal readonly record struct FoundFile(string Path, long Length, DateTime NewestUtc);
+
+    /// <summary>
+    /// Every file under <paramref name="root"/> matching <paramref name="pattern"/>, never entering
+    /// a link (reparse points are skipped, files and folders alike). The size and times come from
+    /// the directory listing itself, so there is no second call per file (the old walk opened a
+    /// FileInfo for each one). "Newest" takes the creation time too on Windows: an installer that
+    /// extracts an archive into %TEMP% keeps the archive's old write times, but the files are new.
+    /// </summary>
+    internal static IEnumerable<FoundFile> Walk(string root, string pattern)
     {
-        if (target.IsRecycleBin)
-        {
-            var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
-            if (SHQueryRecycleBinW(null, ref info) == 0)
+        bool all = pattern == "*";
+        bool windows = OperatingSystem.IsWindows();
+        var e = new FileSystemEnumerable<FoundFile>(root,
+            (ref FileSystemEntry en) =>
             {
-                target.SizeBytes = info.i64Size;
-                target.FileCount = (int)Math.Min(int.MaxValue, info.i64NumItems);
+                DateTime w = en.LastWriteTimeUtc.UtcDateTime;
+                if (windows)
+                {
+                    DateTime c = en.CreationTimeUtc.UtcDateTime;
+                    if (c > w) w = c;
+                }
+                return new FoundFile(en.ToFullPath(), en.Length, w);
+            }, Recurse)
+        {
+            ShouldIncludePredicate = (ref FileSystemEntry en) =>
+                !en.IsDirectory && (all || FileSystemName.MatchesSimpleExpression(pattern, en.FileName)),
+        };
+        return e;
+    }
+
+    private static IEnumerable<FoundFile> SafeWalk(string root, string pattern)
+    {
+        IEnumerator<FoundFile> it;
+        try { it = Walk(root, pattern).GetEnumerator(); }
+        catch (Exception) { yield break; }
+        using (it)
+        {
+            while (true)
+            {
+                bool next;
+                try { next = it.MoveNext(); }
+                catch (Exception) { yield break; }   // the root became inaccessible mid-walk
+                if (!next) yield break;
+                yield return it.Current;
             }
-            return;
         }
+    }
+
+    public static void Measure(CleanupTarget target) => Measure(target, CancellationToken.None);
+
+    /// <summary>Size the target: what <see cref="Clean"/> would delete, with the same refusals and the
+    /// same age filter. Read-only. Stops early (leaving a partial size) when cancelled.</summary>
+    public static void Measure(CleanupTarget target, CancellationToken ct) => Measure(target, Native, ct);
+
+    internal static void Measure(CleanupTarget target, ICleanupFileSystem fs, CancellationToken ct)
+    {
+        target.Measured = false;
+        target.Detail = null;
+        if (target.IsRecycleBin) { MeasureRecycleBin(target); target.Measured = true; return; }
+        if (target.IsShadowStorage) { MeasureShadowStorage(target); target.Measured = true; return; }
 
         long size = 0;
-        int count = 0;
+        int count = 0, recent = 0;
+        DateTime cutoff = target.MinAge > TimeSpan.Zero ? DateTime.UtcNow - target.MinAge : DateTime.MaxValue;
         target.SkipReason = target.PresetSkipReason;
         foreach (var root in target.Paths)
         {
+            if (ct.IsCancellationRequested) break;
             // Same refusal as Clean, so the list shows up front what will be left alone.
-            if (RefuseRoot(root, out _) is { } why)
+            string? why;
+            try { why = fs.RefuseRoot(root, out _); }
+            catch (Exception) { why = SafeFolder.CannotOpen; }
+            if (why is not null)
             {
                 Skip(target, root, why);
                 continue;
@@ -323,33 +235,144 @@ public static partial class CleanupScanner
 
             if (File.Exists(root))
             {
-                // A single well-known file (e.g. MEMORY.DMP) rather than a folder.
+                // A single well-known file (e.g. MEMORY.DMP, hiberfil.sys) rather than a folder.
                 try { size += new FileInfo(root).Length; count++; }
                 catch (Exception) { /* locked / gone */ }
                 continue;
             }
             if (!Directory.Exists(root)) continue;
-            try
+            int n = 0;
+            foreach (var f in SafeWalk(root, target.FilePattern))
             {
-                foreach (var file in Directory.EnumerateFiles(root, target.FilePattern, Recurse))
-                {
-                    try { size += new FileInfo(file).Length; count++; }
-                    catch (Exception) { /* locked / gone between listing and stat */ }
-                }
+                if ((++n & 0x3FF) == 0 && ct.IsCancellationRequested) break;
+                if (f.NewestUtc > cutoff) { recent++; continue; }
+                size += f.Length;
+                count++;
             }
-            catch (Exception) { /* root itself became inaccessible */ }
         }
         target.SizeBytes = size;
         target.FileCount = count;
+        target.RecentKept = recent;
+        if (recent > 0 && !target.ReportOnly)
+            target.Detail = $"{recent:N0} file{(recent == 1 ? "" : "s")} newer than {AgeText(target.MinAge)} left alone";
+        target.Measured = !ct.IsCancellationRequested;
+    }
+
+    internal static string AgeText(TimeSpan age) =>
+        age.TotalDays >= 2 ? $"{age.TotalDays:0} days" : age.TotalHours >= 2 ? $"{age.TotalHours:0} hours" : $"{age.TotalMinutes:0} minutes";
+
+    private static void MeasureRecycleBin(CleanupTarget target)
+    {
+        var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
+        try
+        {
+            if (SHQueryRecycleBinW(null, ref info) == 0)
+            {
+                target.SizeBytes = info.i64Size;
+                target.FileCount = (int)Math.Min(int.MaxValue, info.i64NumItems);
+            }
+            // Per drive, so a full bin on a second disk is visible as such.
+            var parts = new List<string>();
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                try
+                {
+                    if (!d.IsReady || d.DriveType is not (DriveType.Fixed or DriveType.Removable)) continue;
+                    var one = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
+                    if (SHQueryRecycleBinW(d.RootDirectory.FullName, ref one) == 0 && one.i64Size > 0)
+                        parts.Add($"{d.Name.TrimEnd('\\')} {FormatBytes(one.i64Size)}");
+                }
+                catch (Exception) { /* a drive went away */ }
+            }
+            if (parts.Count > 1 || (parts.Count == 1 && DriveInfo.GetDrives().Length > 1))
+                target.Detail = "Per drive: " + string.Join(", ", parts);
+        }
+        catch (Exception) { /* shell unavailable */ }
+    }
+
+    /// <summary>Space the System Restore points (shadow copies) use, from Win32_ShadowStorage.
+    /// Needs administrator rights; left at zero otherwise.</summary>
+    private static void MeasureShadowStorage(CleanupTarget target)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            using var s = new ManagementObjectSearcher(@"root\cimv2", "SELECT UsedSpace, MaxSpace FROM Win32_ShadowStorage");
+            long used = 0, max = 0;
+            int volumes = 0;
+            foreach (ManagementObject o in s.Get())
+            {
+                using (o)
+                {
+                    used += Convert.ToInt64(o["UsedSpace"] ?? 0L, System.Globalization.CultureInfo.InvariantCulture);
+                    max += Convert.ToInt64(o["MaxSpace"] ?? 0L, System.Globalization.CultureInfo.InvariantCulture);
+                    volumes++;
+                }
+            }
+            target.SizeBytes = used;
+            target.FileCount = 0;
+            if (volumes > 0)
+                target.Detail = $"Restore points use {FormatBytes(used)} of up to {FormatBytes(max)} reserved"
+                    + (volumes > 1 ? $" on {volumes} drives" : "");
+        }
+        catch (Exception) { /* not elevated, or the service is off */ }
+    }
+
+    internal static string FormatBytes(long b)
+    {
+        string[] u = ["B", "KB", "MB", "GB", "TB"];
+        double v = b;
+        int i = 0;
+        while (v >= 1024 && i < u.Length - 1) { v /= 1024; i++; }
+        return i == 0 ? $"{b} B" : $"{v:0.#} {u[i]}";
+    }
+
+    /// <summary>How many targets are measured at once. Folder walks are I/O-bound but share one
+    /// disk, so a few at a time beat both one-by-one and one-per-core on a hard drive.</summary>
+    public static int DefaultScanParallelism => Math.Clamp(Environment.ProcessorCount, 2, 6);
+
+    /// <summary>
+    /// Measure every target, <paramref name="maxParallel"/> at a time, calling
+    /// <paramref name="onMeasured"/> (from a worker thread) as each one finishes, so a list can fill
+    /// in row by row instead of waiting for the slowest folder. Report-only items are started
+    /// first among equals because Windows.old is usually the longest walk. Cancelling stops the
+    /// walks in progress and skips the rest; it does not throw.
+    /// </summary>
+    public static Task MeasureAllAsync(IReadOnlyList<CleanupTarget> targets, Action<CleanupTarget>? onMeasured = null,
+        int maxParallel = 0, CancellationToken ct = default) =>
+        MeasureAllAsync(targets, (t, c) => Measure(t, c), onMeasured, maxParallel, ct);
+
+    internal static async Task MeasureAllAsync(IReadOnlyList<CleanupTarget> targets, Action<CleanupTarget, CancellationToken> measure,
+        Action<CleanupTarget>? onMeasured, int maxParallel, CancellationToken ct)
+    {
+        if (maxParallel <= 0) maxParallel = DefaultScanParallelism;
+        var order = targets.OrderByDescending(t => t.ReportOnly).ToList();
+        try
+        {
+            await Parallel.ForEachAsync(order, new ParallelOptions { MaxDegreeOfParallelism = maxParallel, CancellationToken = ct },
+                (t, c) =>
+                {
+                    try { measure(t, c); }
+                    catch (Exception) { /* one location never fails the scan */ }
+                    if (!c.IsCancellationRequested) onMeasured?.Invoke(t);
+                    return ValueTask.CompletedTask;
+                }).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
     /// <summary>
-    /// Delete the target's contents. Returns (freedBytes, deletedFiles, failedFiles).
-    /// <paramref name="progress"/> receives the running freed-bytes total as it goes.
+    /// Delete the target's contents. Returns (freedBytes, deletedFiles, failedFiles), plus how many
+    /// of the failures were files in use and how many young files were left alone on purpose.
+    /// <paramref name="progress"/> receives the running freed-bytes total as it goes. A
+    /// report-only target is never deleted.
     /// </summary>
-    public static (long Freed, int Deleted, int Failed) Clean(
-        CleanupTarget target, IProgress<long>? progress = null, CancellationToken ct = default)
+    public static CleanupOutcome Clean(CleanupTarget target, IProgress<long>? progress = null, CancellationToken ct = default) =>
+        Clean(target, Native, progress, ct);
+
+    internal static CleanupOutcome Clean(CleanupTarget target, ICleanupFileSystem fs, IProgress<long>? progress, CancellationToken ct)
     {
+        if (target.ReportOnly || target.IsShadowStorage) return new CleanupOutcome(0, 0, 0);
         if (target.IsRecycleBin)
         {
             long before = target.SizeBytes;
@@ -357,13 +380,14 @@ public static partial class CleanupScanner
             int hr = SHEmptyRecycleBinW(0, null, noConfirm | noProgress | noSound);
             progress?.Report(before);
             return hr is 0 or unchecked((int)0x8000FFFF)
-                ? (before, target.FileCount, 0)
-                : (0, 0, target.FileCount);
+                ? new CleanupOutcome(before, target.FileCount, 0)
+                : new CleanupOutcome(0, 0, target.FileCount);
         }
 
         long freed = 0;
-        int deleted = 0, failed = 0;
+        int deleted = 0, failed = 0, inUse = 0, recent = 0;
         long sinceReport = 0;
+        DateTime cutoff = target.MinAge > TimeSpan.Zero ? DateTime.UtcNow - target.MinAge : DateTime.MaxValue;
         target.SkipReason = target.PresetSkipReason;
         foreach (var root in target.Paths)
         {
@@ -372,7 +396,10 @@ public static partial class CleanupScanner
             // Resolve the root once, and only accept it when it is the real folder it is named
             // as. Everything deleted below must then still resolve to a path inside it at the
             // moment it is deleted (see TryDeleteContained).
-            if (RefuseRoot(root, out string? rootFinal) is { } why)
+            string? why, rootFinal;
+            try { why = fs.RefuseRoot(root, out rootFinal); }
+            catch (Exception) { why = SafeFolder.CannotOpen; rootFinal = null; }
+            if (why is not null)
             {
                 Skip(target, root, why);
                 continue;
@@ -382,39 +409,40 @@ public static partial class CleanupScanner
             if (File.Exists(root))
             {
                 // A single well-known file (e.g. MEMORY.DMP): rootFinal is its checked parent.
-                if (TryDeleteContained(root, isDirectory: false, rootFinal, out long one))
-                {
-                    freed += one; deleted++;
-                }
-                else failed++;
+                Count(fs.Delete(root, isDirectory: false, rootFinal, out long one), one);
                 continue;
             }
 
-            foreach (var file in SafeEnumerate(root, target.FilePattern))
+            foreach (var f in SafeWalk(root, target.FilePattern))
             {
                 if (ct.IsCancellationRequested) break;
-                if (TryDeleteContained(file, isDirectory: false, rootFinal, out long len))
+                if (f.NewestUtc > cutoff) { recent++; continue; }
+                Count(fs.Delete(f.Path, isDirectory: false, rootFinal, out long len), len);
+                if (progress is not null && sinceReport > 8 * 1024 * 1024)
                 {
-                    freed += len;
-                    deleted++;
-                    sinceReport += len;
-                    if (progress is not null && sinceReport > 8 * 1024 * 1024)
-                    {
-                        progress.Report(freed);
-                        sinceReport = 0;
-                    }
+                    progress.Report(freed);
+                    sinceReport = 0;
                 }
-                else failed++;
             }
             // remove now-empty subdirectories (never the root itself). Deleting a directory by
             // handle fails on its own when it is not empty, so there is no emptiness race. Not
             // for a target that owns only some files here: the folders are not its to remove.
-            if (target.FilePattern != "*") continue;
+            if (target.FilePattern != "*" || ct.IsCancellationRequested) continue;
             foreach (var dir in SafeEnumerateDirs(root).OrderByDescending(d => d.Length))
-                TryDeleteContained(dir, isDirectory: true, rootFinal, out _);
+                fs.Delete(dir, isDirectory: true, rootFinal, out _);
         }
         progress?.Report(freed);
-        return (freed, deleted, failed);
+        return new CleanupOutcome(freed, deleted, failed) { InUse = inUse, KeptRecent = recent };
+
+        void Count(DeleteStatus s, long len)
+        {
+            switch (s)
+            {
+                case DeleteStatus.Deleted: freed += len; deleted++; sinceReport += len; break;
+                case DeleteStatus.InUse: failed++; inUse++; break;
+                default: failed++; break;
+            }
+        }
     }
 
     /// <summary>
@@ -519,14 +547,29 @@ public static partial class CleanupScanner
     }
 
     /// <summary>Delete one item through a handle that never follows a link, only when its final path is inside <paramref name="rootFinal"/>.</summary>
-    internal static bool TryDeleteContained(string path, bool isDirectory, string rootFinal, out long length)
+    internal static bool TryDeleteContained(string path, bool isDirectory, string rootFinal, out long length) =>
+        TryDeleteContained(path, isDirectory, rootFinal, out length, out _);
+
+    private const int ERROR_SHARING_VIOLATION = 32;
+    private const int ERROR_LOCK_VIOLATION = 33;
+
+    /// <summary><see cref="TryDeleteContained(string, bool, string, out long)"/>, also saying why it
+    /// failed: <see cref="DeleteStatus.InUse"/> when another program holds the file open without
+    /// sharing delete access (the usual reason a temp or cache file survives), otherwise
+    /// <see cref="DeleteStatus.Failed"/> (denied, outside the root, gone).</summary>
+    internal static bool TryDeleteContained(string path, bool isDirectory, string rootFinal, out long length, out DeleteStatus status)
     {
         length = 0;
+        status = DeleteStatus.Failed;
         try
         {
             uint flags = FILE_FLAG_OPEN_REPARSE_POINT | (isDirectory ? FILE_FLAG_BACKUP_SEMANTICS : 0);
             using var h = CreateFile(ExtendedLengthPath(path), DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_ALL, 0, OPEN_EXISTING, flags, 0);
-            if (h.IsInvalid) return false;
+            if (h.IsInvalid)
+            {
+                if (Marshal.GetLastWin32Error() is ERROR_SHARING_VIOLATION or ERROR_LOCK_VIOLATION) status = DeleteStatus.InUse;
+                return false;
+            }
 
             string? final = FinalPath(h);
             if (final is null || !IsContained(final, rootFinal)) return false;
@@ -546,14 +589,19 @@ public static partial class CleanupScanner
             uint dispositionEx = FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS |
                                  FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE;
             if (SetFileInformationByHandle(h, FileDispositionInfoEx, ref Unsafe.As<uint, byte>(ref dispositionEx), sizeof(uint)))
+            {
+                status = DeleteStatus.Deleted;
                 return true;
+            }
 
             byte deleteFile = 1;   // FILE_DISPOSITION_INFO { BOOLEAN DeleteFile }
             if (!SetFileInformationByHandle(h, FileDispositionInfo, ref deleteFile, 1))
             {
+                if (Marshal.GetLastWin32Error() is ERROR_SHARING_VIOLATION or ERROR_LOCK_VIOLATION) status = DeleteStatus.InUse;
                 length = 0;
                 return false;
             }
+            status = DeleteStatus.Deleted;
             return true;   // the item goes away when the handle closes
         }
         catch (Exception)
@@ -561,14 +609,6 @@ public static partial class CleanupScanner
             length = 0;
             return false;
         }
-    }
-
-    private static IEnumerable<string> SafeEnumerate(string root, string pattern)
-    {
-        IEnumerable<string> files;
-        try { files = Directory.EnumerateFiles(root, pattern, Recurse); }
-        catch (Exception) { yield break; }
-        foreach (var f in files) yield return f;
     }
 
     private static IEnumerable<string> SafeEnumerateDirs(string root)

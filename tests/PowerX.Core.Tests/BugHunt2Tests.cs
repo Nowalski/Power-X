@@ -32,7 +32,7 @@ public class BugHunt2Tests
         if (!OperatingSystem.IsWindows()) return;   // BuildTargets reads the shell's folders
         var targets = CleanupScanner.BuildTargets();
         targets.Single(t => t.Id == "thumb-cache").FilePattern.Should().Be("thumbcache_*.db");
-        targets.Where(t => t.Id != "thumb-cache").Should().OnlyContain(t => t.FilePattern == "*");
+        targets.Where(t => t.Id is not "thumb-cache" and not "nuget-cache").Should().OnlyContain(t => t.FilePattern == "*");
     }
 
     [Fact]

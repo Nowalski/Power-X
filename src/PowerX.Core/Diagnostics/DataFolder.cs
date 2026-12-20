@@ -214,6 +214,9 @@ internal static partial class SafeFolder
 {
     internal static readonly Guid FolderIdLocalAppData = new("F1B32785-6FBA-4FCF-9D55-7B8E7F157091");
     internal static readonly Guid FolderIdProfile = new("5E6C858F-0E22-4760-9AFE-EA3317B67173");
+    internal static readonly Guid FolderIdRoamingAppData = new("3EB685DB-65F9-4CF6-A03A-E3EF65729F3D");
+    internal static readonly Guid FolderIdLocalLowAppData = new("A520A1A4-1780-4FF6-BD18-167343C5AF16");
+    internal static readonly Guid FolderIdDownloads = new("374DE290-123F-4565-9164-39C4925E467B");
 
     // Short reasons, phrased to follow "skipped: ".
     internal const string IsLink = "folder is a link";
@@ -240,6 +243,13 @@ internal static partial class SafeFolder
         }
         catch (Exception) { return null; }
         return IsStrictlyInside(local, profile) ? local : null;
+    }
+
+    /// <summary>The user's real profile folder, normalized, or null.</summary>
+    internal static string? UserProfile()
+    {
+        try { return KnownFolder(FolderIdProfile) is { } p ? Normalize(p) : null; }
+        catch (Exception) { return null; }
     }
 
     internal static bool IsStrictlyInside(string path, string parent)

@@ -2,8 +2,8 @@ using System.Text.Json;
 
 namespace PowerX.Core.Diagnostics;
 
-/// <summary>Where a cleanup target belongs on the Cleanup page.</summary>
-public enum CleanupGroup { Temporary, WindowsCaches, Browsers, DiagnosticData }
+/// <summary>Where a cleanup target belongs on the Cleanup page, in display order.</summary>
+public enum CleanupGroup { Temporary, WindowsCaches, Apps, Browsers, Developer, DiagnosticData, Review }
 
 /// <summary>How safe a target is to clear, in the words the Cleanup page shows next to it.</summary>
 public enum CleanupSafety
@@ -14,6 +14,12 @@ public enum CleanupSafety
     Rebuilds,
     /// <summary>Evidence Crash insights and Microsoft support read; keep it until a problem is understood.</summary>
     KeepUntilDiagnosed,
+    /// <summary>A download cache: the tool fetches the files again (developer caches, Spotify).</summary>
+    Redownloads,
+    /// <summary>Safe only at the right moment (no upgrade in progress); read the description first.</summary>
+    CheckFirst,
+    /// <summary>PowerX shows the size and opens the right tool; it deletes nothing itself.</summary>
+    ReviewOnly,
 }
 
 /// <summary>One file in a target's preview.</summary>
@@ -28,6 +34,10 @@ public sealed record CleanupRunItem
     public long FreedBytes { get; init; }
     public int Deleted { get; init; }
     public int Failed { get; init; }
+    /// <summary>Of <see cref="Failed"/>: files another program had open.</summary>
+    public int InUse { get; init; }
+    /// <summary>Files left alone because they were changed too recently (temp folders).</summary>
+    public int KeptRecent { get; init; }
     public string? SkipReason { get; init; }
 }
 
@@ -42,6 +52,24 @@ public sealed record CleanupRun
     public long FreedBytes => Items.Sum(i => i.FreedBytes);
     public int Deleted => Items.Sum(i => i.Deleted);
     public int Failed => Items.Sum(i => i.Failed);
+    public int InUse => Items.Sum(i => i.InUse);
+    public int KeptRecent => Items.Sum(i => i.KeptRecent);
+
+    /// <summary>One or two plain sentences for the end of a run: freed against the estimate, files
+    /// in use, protected files, recent files kept. Shared by the app and the CLI.</summary>
+    public string Summary()
+    {
+        static string S(int n) => n == 1 ? "" : "s";
+        var parts = new List<string>
+        {
+            $"Freed {CleanupScanner.FormatBytes(FreedBytes)} of the estimated {CleanupScanner.FormatBytes(EstimatedBytes)}, {Deleted:N0} file{S(Deleted)} deleted.",
+        };
+        int protectedFiles = Failed - InUse;
+        if (InUse > 0) parts.Add($"{InUse:N0} file{S(InUse)} in use were skipped; closing the program that holds them and cleaning again usually frees them.");
+        if (protectedFiles > 0) parts.Add($"{protectedFiles:N0} protected file{S(protectedFiles)} could not be deleted.");
+        if (KeptRecent > 0) parts.Add($"{KeptRecent:N0} recent temp file{S(KeptRecent)} kept on purpose.");
+        return string.Join(" ", parts);
+    }
 }
 
 /// <summary>
@@ -56,39 +84,94 @@ public static class CleanupInsights
         "recycle-bin" or "user-temp" or "windows-temp" => CleanupGroup.Temporary,
         "edge-cache" or "chrome-cache" or "inet-cache" or "firefox-cache" or "brave-cache"
             or "vivaldi-cache" or "opera-cache" or "opera-gx-cache" => CleanupGroup.Browsers,
+        "teams-cache" or "discord-cache" or "slack-cache" or "spotify-cache" or "zoom-cache" or "vscode-cache"
+            or "steam-cache" or "epic-cache" or "gpu-installers" => CleanupGroup.Apps,
+        "npm-cache" or "yarn-cache" or "pip-cache" or "nuget-cache" or "gradle-cache" or "cargo-cache"
+            or "go-cache" or "pnpm-store" => CleanupGroup.Developer,
         "crash-dumps" or "kernel-dumps" or "setup-logs" => CleanupGroup.DiagnosticData,
+        "windows-old" or "hibernation" or "pagefile" or "system-restore" or "winsxs" or "old-downloads" => CleanupGroup.Review,
         _ => CleanupGroup.WindowsCaches,
     };
 
     public static CleanupSafety SafetyOf(string id) => id switch
     {
-        "recycle-bin" or "user-temp" or "windows-temp" or "wu-cache" or "delivery-opt" => CleanupSafety.Safe,
+        "recycle-bin" or "user-temp" or "windows-temp" or "wu-cache" or "delivery-opt" or "gpu-installers" => CleanupSafety.Safe,
         "crash-dumps" or "kernel-dumps" or "setup-logs" => CleanupSafety.KeepUntilDiagnosed,
+        "npm-cache" or "yarn-cache" or "pip-cache" or "nuget-cache" or "gradle-cache" or "cargo-cache"
+            or "spotify-cache" or "steam-cache" => CleanupSafety.Redownloads,
+        "upgrade-leftovers" => CleanupSafety.CheckFirst,
+        "windows-old" or "hibernation" or "pagefile" or "system-restore" or "winsxs" or "old-downloads" or "pnpm-store" => CleanupSafety.ReviewOnly,
         _ => CleanupSafety.Rebuilds,
     };
 
     public static string GroupName(CleanupGroup g) => g switch
     {
         CleanupGroup.Temporary => "Temporary files",
-        CleanupGroup.WindowsCaches => "Windows caches",
+        CleanupGroup.WindowsCaches => "Windows",
+        CleanupGroup.Apps => "Apps and games",
         CleanupGroup.Browsers => "Browser caches",
-        _ => "Diagnostic data",
+        CleanupGroup.Developer => "Developer tools",
+        CleanupGroup.DiagnosticData => "Diagnostic data",
+        _ => "Large items to review",
     };
 
     public static string GroupDescription(CleanupGroup g) => g switch
     {
         CleanupGroup.Temporary => "Scratch files programs left behind, and what you already deleted.",
-        CleanupGroup.WindowsCaches => "Downloads and caches Windows rebuilds on its own when it needs them.",
+        CleanupGroup.WindowsCaches => "Update downloads, caches and upgrade leftovers Windows rebuilds or no longer needs.",
+        CleanupGroup.Apps => "Caches of the apps installed for you. Chats, settings, games and saves are not touched. Close an app before cleaning it.",
         CleanupGroup.Browsers => "Cached web content only. History, cookies, passwords and sign-ins are not touched.",
-        _ => "Crash dumps, error reports and setup logs. Crash insights and support staff read these.",
+        CleanupGroup.Developer => "Package and build caches. Not part of Recommended: the tools download everything again, which takes time and bandwidth.",
+        CleanupGroup.DiagnosticData => "Crash dumps, error reports and setup logs. Crash insights and support staff read these.",
+        _ => "Big files PowerX does not delete itself. Each one explains what it is and opens the right Windows tool.",
     };
 
     public static string SafetyLabel(CleanupSafety s) => s switch
     {
         CleanupSafety.Safe => "Safe to remove",
         CleanupSafety.Rebuilds => "Rebuilds itself",
+        CleanupSafety.Redownloads => "Downloads again",
+        CleanupSafety.CheckFirst => "Read first",
+        CleanupSafety.ReviewOnly => "Review only",
         _ => "Keep until diagnosed",
     };
+
+    /// <summary>The ids the "Recommended" selection ticks: what is safe for anyone, right now.
+    /// Report-only and empty locations are never included.</summary>
+    public static IReadOnlyList<string> RecommendedIds(IEnumerable<CleanupTarget> targets) =>
+        targets.Where(t => t.RecommendedDefault && !t.ReportOnly && t.SizeBytes > 0).Select(t => t.Id).ToList();
+
+    /// <summary>Total bytes per group, and how many of them could be selected.</summary>
+    public static long GroupTotal(IEnumerable<CleanupTarget> targets, CleanupGroup g, bool includeReportOnly = false) =>
+        targets.Where(t => t.Group == g && (includeReportOnly || !t.ReportOnly)).Sum(t => t.SizeBytes);
+
+    /// <summary>The group name in the CLI's --group spelling: temporary, windows, apps, browsers, developer, diagnostics, review.</summary>
+    public static string GroupKey(CleanupGroup g) => g switch
+    {
+        CleanupGroup.Temporary => "temporary",
+        CleanupGroup.WindowsCaches => "windows",
+        CleanupGroup.Apps => "apps",
+        CleanupGroup.Browsers => "browsers",
+        CleanupGroup.Developer => "developer",
+        CleanupGroup.DiagnosticData => "diagnostics",
+        _ => "review",
+    };
+
+    public static CleanupGroup? ParseGroup(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        foreach (var g in Enum.GetValues<CleanupGroup>())
+            if (string.Equals(GroupKey(g), key.Trim(), StringComparison.OrdinalIgnoreCase)) return g;
+        return key.Trim().ToLowerInvariant() switch
+        {
+            "temp" => CleanupGroup.Temporary,
+            "dev" => CleanupGroup.Developer,
+            "diagnostic" or "diag" => CleanupGroup.DiagnosticData,
+            "browser" => CleanupGroup.Browsers,
+            "app" or "games" => CleanupGroup.Apps,
+            _ => null,
+        };
+    }
 
     /// <summary>
     /// The <paramref name="count"/> largest files under the target's folders, for "what would this
@@ -97,7 +180,7 @@ public static class CleanupInsights
     /// </summary>
     public static IReadOnlyList<CleanupPreviewItem> Preview(CleanupTarget target, int count = 15, CancellationToken ct = default)
     {
-        if (target.IsRecycleBin || count <= 0) return [];
+        if (target.IsRecycleBin || target.IsShadowStorage || count <= 0) return [];
         var top = new PriorityQueue<CleanupPreviewItem, long>();
         var opts = new EnumerationOptions
         {
@@ -105,6 +188,7 @@ public static class CleanupInsights
             IgnoreInaccessible = true,
             AttributesToSkip = FileAttributes.ReparsePoint,
         };
+        DateTime cutoff = target.MinAge > TimeSpan.Zero ? DateTime.UtcNow - target.MinAge : DateTime.MaxValue;
         foreach (var root in target.Paths)
         {
             ct.ThrowIfCancellationRequested();
@@ -127,6 +211,9 @@ public static class CleanupInsights
                 foreach (var f in di.EnumerateFiles(target.FilePattern, opts))
                 {
                     if ((++n & 0x3FF) == 0) ct.ThrowIfCancellationRequested();
+                    // The same age rule the cleanup applies: a young temp file is not listed as
+                    // something it would delete, and the old-downloads report lists only old ones.
+                    if (cutoff != DateTime.MaxValue && Newest(f) > cutoff) continue;
                     try { Offer(top, new CleanupPreviewItem(f.FullName, f.Length, f.LastWriteTimeUtc), count); }
                     catch (Exception) { /* vanished or denied */ }
                 }
@@ -138,6 +225,13 @@ public static class CleanupInsights
         while (top.Count > 0) list.Add(top.Dequeue());
         list.Reverse();   // largest first
         return list;
+    }
+
+    private static DateTime Newest(FileInfo f)
+    {
+        DateTime w = f.LastWriteTimeUtc;
+        if (OperatingSystem.IsWindows() && f.CreationTimeUtc > w) w = f.CreationTimeUtc;
+        return w;
     }
 
     private static void Offer(PriorityQueue<CleanupPreviewItem, long> top, CleanupPreviewItem item, int count)
