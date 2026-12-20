@@ -14,7 +14,7 @@
                 <StackPanel Spacing="2">
                     <TextBlock Text="Cleanup" Style="{StaticResource PageTitleStyle}" />
                     <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                               Text="Temporary files, caches and leftovers you can safely remove, what each one is, and what a cleanup actually freed." />
+                               Text="Temporary files, app and update caches and leftovers you can safely remove, grouped by kind and labelled by how safe they are. Big items PowerX does not delete itself are explained, with the right Windows tool one click away." />
                 </StackPanel>
                 <Button x:Name="RescanButton" Grid.Column="1" VerticalAlignment="Bottom" Content="Rescan" Click="Rescan_Click" />
             </Grid>
@@ -22,20 +22,29 @@
             <!-- Summary: the stacked bar of everything reclaimable, the selection total, and the run. -->
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="10">
-                    <Grid ColumnSpacing="12">
+                    <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="2">
-                            <TextBlock x:Name="TotalText" Text="Scanning…" FontSize="20" FontWeight="SemiBold" />
-                            <TextBlock x:Name="SelectedText" Style="{StaticResource MutedStyle}" />
+                        <StackPanel Spacing="2" Margin="0,0,4,0">
+                            <TextBlock x:Name="TotalText" Text="Scanning…" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="SelectedText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
                         </StackPanel>
-                        <Button x:Name="CleanButton" Grid.Column="1" Content="Clean selected" MinWidth="128"
+                        <Button x:Name="RecommendedButton" Grid.Column="1" Content="Select recommended" VerticalAlignment="Center"
+                                IsEnabled="False" Click="Recommended_Click"
+                                ToolTipService.ToolTip="Tick only what is safe for anyone: temporary files, update caches and installer leftovers"
+                                AutomationProperties.Name="Select the recommended locations" />
+                        <Button x:Name="CleanButton" Grid.Column="2" Content="Clean selected" MinWidth="128"
                                 Style="{StaticResource AccentButtonStyle}" IsEnabled="False" Click="Clean_Click"
                                 VerticalAlignment="Center" />
                     </Grid>
                     <ctl:SegmentBar x:Name="Bar" />
+                    <StackPanel x:Name="ScanPanel" Spacing="4" Visibility="Collapsed">
+                        <ProgressBar x:Name="ScanProgress" Minimum="0" Maximum="100" ShowPaused="False" />
+                        <TextBlock x:Name="ScanText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
                     <StackPanel x:Name="RunPanel" Spacing="4" Visibility="Collapsed">
                         <ProgressBar x:Name="RunProgress" Minimum="0" Maximum="100" ShowPaused="False" />
                         <TextBlock x:Name="RunText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
@@ -47,7 +56,7 @@
             <!-- One card per group, filled in code. -->
             <StackPanel x:Name="Groups" Spacing="16" />
 
-            <Border Style="{StaticResource CardStyle}">
+            <Border x:Name="WinSxsCard" Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="10">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <TextBlock Text="Component store (WinSxS)" Style="{StaticResource SectionHeaderStyle}" />

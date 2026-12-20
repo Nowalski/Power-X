@@ -28,7 +28,7 @@ public sealed record CleanupTarget
     public bool IsRecycleBin { get; init; }
 
     /// <summary>Sized from the Volume Shadow Copy storage (System Restore), never deleted here.</summary>
-    internal bool IsShadowStorage { get; init; }
+    public bool IsShadowStorage { get; internal init; }
 
     /// <summary>
     /// Shown with its size and an explanation, but never deleted by PowerX: Windows.old, the

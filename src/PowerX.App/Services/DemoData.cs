@@ -522,6 +522,80 @@ internal static class DemoData
         LastCleanup = DateTimeOffset.Now.AddDays(-34),
     };
 
+    // ---- cleanup -----------------------------------------------------------
+
+    /// <summary>The Cleanup page's locations, already measured: one of each kind (temp, Windows,
+    /// apps, browsers, developer, diagnostics, report-only) with believable sizes and no real
+    /// paths. Nothing here is ever deleted (CleanupSession pretends in demo mode).</summary>
+    public static IReadOnlyList<CleanupTarget> CleanupTargets()
+    {
+        const string sys = @"C:\Windows\System32\";
+        CleanupTarget T(string id, string name, string desc, long bytes, int files, bool rec = false, bool admin = false,
+            bool report = false, CleanupAction? action = null, string? detail = null, int recent = 0) => new()
+        {
+            Id = id, Name = name, Description = desc, Paths = [], RecommendedDefault = rec, NeedsAdmin = admin,
+            ReportOnly = report, Action = action, SizeBytes = bytes, FileCount = files, Detail = detail,
+            RecentKept = recent, Measured = true,
+        };
+        return
+        [
+            T("recycle-bin", "Recycle Bin", "Everything currently in the Recycle Bin, for all drives. Gone for good afterwards.", 2_310_000_000, 412, detail: "Per drive: C: 1.9 GB, D: 410 MB"),
+            T("user-temp", "Temporary files (your account)", "The per-user %TEMP% folder. Files changed in the last 24 hours and anything an app still has open are left alone.", 3_870_000_000, 18_204, rec: true, detail: "212 files newer than 24 hours left alone", recent: 212),
+            T("windows-temp", "Temporary files (Windows)", "C:\\Windows\\Temp, shared scratch space. Files changed in the last 24 hours are left alone.", 612_000_000, 1_930, rec: true, admin: true),
+            T("wu-cache", "Windows Update download cache", "Already-installed update packages under SoftwareDistribution\\Download. Safe to clear; Windows re-downloads if needed.", 1_420_000_000, 96, rec: true, admin: true),
+            T("delivery-opt", "Delivery Optimization cache", "Update pieces Windows keeps to share with other PCs. Nothing is lost.", 880_000_000, 41, rec: true, admin: true),
+            T("thumb-cache", "Thumbnail cache", "Explorer's thumbnail database. Rebuilds automatically (first browse of a folder is slower).", 214_000_000, 9),
+            T("dx-shader", "DirectX / GPU shader cache", "Compiled shaders from DirectX and the graphics driver. They rebuild automatically; the first launch of a game afterwards is slower.", 1_060_000_000, 3_320),
+            T("upgrade-leftovers", "Windows upgrade leftovers", "Staging folders a feature update left at the root of C:. Do not clean while an update is downloading or waiting for a restart.", 4_480_000_000, 9_810, admin: true),
+            T("inet-cache", "Legacy internet cache", "The old WinINet / Internet Explorer cache still used by some apps and installers. Rebuilds on its own.", 96_000_000, 1_204, rec: true),
+            T("teams-cache", "Microsoft Teams cache", "Cached pictures, web content and GPU caches of Teams. Chats, files and settings stay; Teams is slower on its next start.", 1_150_000_000, 6_402),
+            T("discord-cache", "Discord cache", "Images, videos and web content Discord cached. Messages and settings stay.", 742_000_000, 2_811),
+            T("vscode-cache", "Visual Studio Code caches", "VS Code's web and compiled-code caches and downloaded extension installers. Settings and extensions stay.", 388_000_000, 1_530),
+            T("steam-cache", "Steam caches", "Steam's web cache, game shader caches and download manifests. Games, saves and workshop items stay.", 2_960_000_000, 4_118),
+            T("gpu-installers", "Graphics driver installer leftovers", "Setup files the NVIDIA driver installer unpacked to C:\\NVIDIA. The driver is already installed.", 1_270_000_000, 702, rec: true, admin: true),
+            T("edge-cache", "Microsoft Edge cache", "Edge's browser cache (not history, cookies or passwords).", 640_000_000, 5_870),
+            T("chrome-cache", "Google Chrome cache", "Chrome's browser cache (not history, cookies or passwords).", 1_310_000_000, 9_442),
+            T("firefox-cache", "Mozilla Firefox cache", "Firefox's browser cache (not history, cookies or passwords).", 455_000_000, 3_901),
+            T("npm-cache", "npm cache", "Packages npm keeps after downloading them. The tool downloads what it needs again on the next install.", 2_140_000_000, 61_005),
+            T("pip-cache", "pip cache", "Downloads and built wheels pip keeps. Installed packages and virtual environments stay.", 920_000_000, 2_402),
+            T("nuget-cache", "NuGet HTTP cache", "NuGet's cached feed responses. The global packages folder is not touched.", 310_000_000, 7_390),
+            T("pnpm-store", "pnpm store", "pnpm's shared package store, hard-linked into your projects. Run \"pnpm store prune\" to remove only unused packages.", 3_400_000_000, 120_330, report: true,
+                action: new CleanupAction("Copy command", CleanupActionKind.CopyCommand, "pnpm store prune")),
+            T("crash-dumps", "Crash dumps & error reports", "Windows Error Reporting's reports and local minidumps. Crash insights reads these.", 188_000_000, 37),
+            T("setup-logs", "Windows setup & servicing logs", "CBS / DISM / Panther logs left over from updates and feature installs.", 362_000_000, 58, admin: true),
+            T("windows-old", "Previous Windows installation (Windows.old)", "The Windows you upgraded from, kept so you can go back for about ten days. Disk Cleanup removes it safely.", 21_700_000_000, 141_902, admin: true, report: true,
+                action: new CleanupAction("Open Disk Cleanup", CleanupActionKind.Tool, sys + "cleanmgr.exe", "/d C:")),
+            T("hibernation", "Hibernation file", "hiberfil.sys holds memory while the PC hibernates. If you never hibernate, \"powercfg /hibernate off\" removes it.", 6_830_000_000, 1, admin: true, report: true,
+                action: new CleanupAction("Copy command", CleanupActionKind.CopyCommand, "powercfg /hibernate off")),
+            T("pagefile", "Page file", "pagefile.sys extends memory and holds crash dumps. Windows sizes it itself.", 4_290_000_000, 1, admin: true, report: true,
+                action: new CleanupAction("Virtual memory settings", CleanupActionKind.Tool, sys + "SystemPropertiesPerformance.exe")),
+            T("system-restore", "System Restore points", "Space the restore points use. They undo bad drivers and updates, so keep a few.", 5_120_000_000, 0, admin: true, report: true,
+                action: new CleanupAction("System Protection", CleanupActionKind.Tool, sys + "SystemPropertiesProtection.exe"), detail: "Restore points use 4.8 GB of up to 9.3 GB reserved"),
+            T("winsxs", "Component store (WinSxS)", "Superseded Windows components. Analyze it below and run the Microsoft-recommended cleanup there.", 0, 0, admin: true, report: true,
+                action: new CleanupAction("Analyze", CleanupActionKind.ComponentStore, "")),
+            T("old-downloads", "Old downloads", "Files in Downloads not changed for 90 days or more. PowerX never deletes these; Preview lists the biggest.", 7_940_000_000, 263, report: true,
+                action: new CleanupAction("Open folder", CleanupActionKind.Folder, "")),
+        ];
+    }
+
+    /// <summary>A believable "largest files" list for a demo location.</summary>
+    public static IReadOnlyList<CleanupPreviewItem> CleanupPreview(CleanupTarget t)
+    {
+        if (t.SizeBytes <= 0 || t.FileCount <= 1) return [];
+        var now = DateTime.UtcNow;
+        string[] names = t.Id switch
+        {
+            "old-downloads" => ["Win11_24H2_English_x64.iso", "VisualStudioSetup-old.exe", "photos-2023.zip", "driver-pack.7z", "game-installer.exe"],
+            "user-temp" or "windows-temp" => ["setup-cache.msi", "unpacked-update.cab", "chrome_installer.log", "vcredist_x64.exe", "tmp4F2A.tmp"],
+            _ => ["data_3", "f_000a41", "index", "f_00119c", "data_1"],
+        };
+        var list = new List<CleanupPreviewItem>();
+        long share = t.SizeBytes / 6;
+        for (int i = 0; i < names.Length; i++)
+            list.Add(new CleanupPreviewItem(@"C:\Demo\" + names[i], share >> i, now.AddDays(-(i * 9 + 3))));
+        return list;
+    }
+
     public static BatteryInfo Battery() => new()
     {
         HasBattery = true,

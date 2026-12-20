@@ -29,6 +29,8 @@ public static class CleanupSession
     /// <summary>Delete the picked targets one after another. Returns when the run ends.</summary>
     public static async Task RunAsync(IReadOnlyList<CleanupTarget> picked)
     {
+        // Report-only locations (Windows.old, hibernation file, ...) are never deleted here.
+        picked = picked.Where(t => !t.ReportOnly).ToList();
         if (_cts is not null || picked.Count == 0) return;
         var ui = DispatcherQueue.GetForCurrentThread();
         _cts = new CancellationTokenSource();
@@ -47,15 +49,16 @@ public static class CleanupSession
                 long baseFreed = done;
                 var progress = new Progress<long>(f => { CurrentFreed = baseFreed + f; Raise(); });
                 long estimate = t.SizeBytes;
-                var (freed, deleted, failed) = DemoData.Active
+                CleanupOutcome r = DemoData.Active
                     ? await DemoClean(t, ct)
                     : await Task.Run(() => CleanupScanner.Clean(t, progress, ct));
-                done += freed;
+                done += r.Freed;
                 CurrentFreed = done;
                 items.Add(new CleanupRunItem
                 {
                     Id = t.Id, Name = t.Name, EstimatedBytes = estimate,
-                    FreedBytes = freed, Deleted = deleted, Failed = failed, SkipReason = t.SkipReason,
+                    FreedBytes = r.Freed, Deleted = r.Deleted, Failed = r.Failed,
+                    InUse = r.InUse, KeptRecent = r.KeptRecent, SkipReason = t.SkipReason,
                 });
                 Raise();
             }
@@ -86,10 +89,11 @@ public static class CleanupSession
     }
 
     /// <summary>Demo mode deletes nothing: it pretends most of the estimate went.</summary>
-    private static async Task<(long, int, int)> DemoClean(CleanupTarget t, CancellationToken ct)
+    private static async Task<CleanupOutcome> DemoClean(CleanupTarget t, CancellationToken ct)
     {
-        try { await Task.Delay(600, ct); } catch (OperationCanceledException) { return (0, 0, 0); }
+        try { await Task.Delay(600, ct); } catch (OperationCanceledException) { return new CleanupOutcome(0, 0, 0); }
         long freed = (long)(t.SizeBytes * 0.92);
-        return (freed, t.FileCount - t.FileCount / 12, t.FileCount / 12);
+        int inUse = t.FileCount / 12;
+        return new CleanupOutcome(freed, t.FileCount - inUse, inUse) { InUse = inUse, KeptRecent = t.RecentKept };
     }
 }
