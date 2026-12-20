@@ -34,7 +34,7 @@
   "@type": "SoftwareApplication",
   "name": "PowerX",
   "description": "A native Windows control center to monitor, diagnose, optimize, configure, clean and repair Windows: live monitoring, reliability history, an evidence-backed tweak engine, a curated debloater, cleanup and repair, in one open-source app.",
-  "softwareVersion": "0.1.30",
+  "softwareVersion": "0.1.31",
   "operatingSystem": "Windows 10, Windows 11",
   "applicationCategory": "UtilitiesApplication",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -42,7 +42,7 @@
   "image": "https://nowalski.github.io/Power-X/assets/shot-home.png",
   "screenshot": "https://nowalski.github.io/Power-X/assets/shot-home.png",
   "downloadUrl": "https://github.com/Nowalski/Power-X/releases/latest",
-  "releaseNotes": "https://github.com/Nowalski/Power-X/releases/tag/v0.1.30",
+  "releaseNotes": "https://github.com/Nowalski/Power-X/releases/tag/v0.1.31",
   "license": "https://github.com/Nowalski/Power-X/blob/main/LICENSE"
 }
 </script>
@@ -512,7 +512,7 @@
 <main id="main">
 
   <section class="hero shell">
-    <p class="badge r r1"><b aria-hidden="true"></b> <span>Version <span data-version>0.1.30</span>, an early milestone build</span></p>
+    <p class="badge r r1"><b aria-hidden="true"></b> <span>Version <span data-version>0.1.31</span>, an early milestone build</span></p>
     <h1 class="r r2">The Windows control center <span class="em">that respects your machine</span></h1>
     <p class="lead r r3">
       Monitor, diagnose, optimize, configure, clean and repair Windows from one native
@@ -591,20 +591,20 @@
 
   <section id="new" class="shell" aria-labelledby="new-title">
     <p class="eyebrow reveal">What's new</p>
-    <h2 id="new-title" class="reveal">New in 0.1.30</h2>
+    <h2 id="new-title" class="reveal">New in 0.1.31</h2>
     <p class="lead prose section-lead reveal">
-      A much better process Details view, a right-click that always works, a new Repair console, accent colours that change instantly, and the last known bugs fixed.
+      Find out what keeps your PC awake, catch a tampered hosts file, refresh any page with F5, and a deep sweep of fixes, speed-ups and polish.
     </p>
     <div class="spotlight reveal">
       <div class="copy">
         <p class="eyebrow">Spotlight <span class="new">New</span></p>
-        <h3>Processes, finished</h3>
-        <p>The Processes page now behaves like the task manager you always wanted: every click lands, and every process can tell you everything about itself.</p>
+        <h3>Sleep and wake, explained</h3>
+        <p>The PC that won't sleep, or wakes up at 3 AM on its own. <code>powerx sleep</code> tells you why.</p>
         <ul class="points">
-          <li style="--c:var(--c-cpu)"><b>Right-click, every time.</b> The menu opens anywhere on a line, gaps between values included, and a second right-click moves it to the new line.</li>
-          <li style="--c:var(--c-mem)"><b>A real Details view.</b> Icon, publisher signature, live CPU and memory, file, command line, parent and children, and a searchable module list. For a group, pick which process to look at.</li>
-          <li style="--c:var(--c-net)"><b>Smooth column resizing.</b> Wide grips with a visible divider, rows that follow once per frame, and a double-click to put a column back.</li>
-          <li style="--c:var(--c-warn)"><b>Rows that stay put.</b> The list still holds still while your pointer is over it, and now also while a menu is open or a column is dragged.</li>
+          <li style="--c:var(--c-cpu)"><b>What keeps it awake.</b> Apps, drivers and services holding a power request right now.</li>
+          <li style="--c:var(--c-mem)"><b>Wake timers.</b> Scheduled tasks and updates set to wake the PC.</li>
+          <li style="--c:var(--c-net)"><b>Wake devices.</b> The mouse, keyboard or network card allowed to wake it.</li>
+          <li style="--c:var(--c-warn)"><b>Wake history.</b> When the PC woke over the past days, and what woke it. Works on any Windows language, with <code>--json</code> for scripts.</li>
         </ul>
       </div>
       <figure class="shot" data-zoom>
@@ -614,16 +614,16 @@
     </div>
     <ul class="news stagger">
       <li style="--dot:var(--c-cpu)">
-        <h3>A new Repair console</h3>
-        <p>Each tool is a row with its own icon, how long it usually takes and its last result. Output streams into a dark console with a status pill, elapsed time, real progress for DISM, SFC and chkdsk, coloured errors and warnings, and Stop, Copy and Clear.</p>
+        <h3>Hosts-file check</h3>
+        <p>The health check now reads your hosts file and warns when a well-known site is sent somewhere else or a security vendor is blocked. Ad and telemetry blocklists stay quiet.</p>
       </li>
       <li style="--dot:var(--accent-2)">
-        <h3>Instant accent and theme</h3>
-        <p>A new accent colour shows up everywhere at once, no restart needed. Text, warnings and dialogs now follow the theme you picked in PowerX, not the one Windows uses.</p>
+        <h3>Polish and speed</h3>
+        <p>F5 refreshes the page you're on. Screen readers hear a real name for every search box, toggle and Uninstall button. Long names trim with a tooltip, colours follow light and dark, and the Processes page does far less work each second.</p>
       </li>
       <li style="--dot:var(--c-ok)">
         <h3>Fixes</h3>
-        <p>A delayed startup app set for all users now starts for everyone who signs in. CSV exports say why they failed (for example, the file is open in Excel). Long lists show every row. Turning Windows Update off or back on takes effect right away, or tells you a restart is needed.</p>
+        <p>No more fake CPU spikes when Windows reuses a process ID. Built-in services show their descriptions again, and Start works on a paused service. One unreadable registry key no longer empties the Programs or Startup list. Crash details read correctly on non-English Windows, and dual-battery laptops report the whole pack.</p>
       </li>
     </ul>
   </section>
@@ -993,7 +993,7 @@ dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-s
   <section id="download" class="download" aria-labelledby="download-title">
     <div class="shell">
       <p class="eyebrow reveal">Download</p>
-      <h2 id="download-title" class="reveal">Get PowerX <span data-version>0.1.30</span></h2>
+      <h2 id="download-title" class="reveal">Get PowerX <span data-version>0.1.31</span></h2>
       <p class="lead prose section-lead reveal">
         Free, for 64-bit Windows 10 (build 19041 or newer) and Windows 11. PowerX runs as
         administrator because it manages system state, and it does nothing until you ask.
@@ -1004,8 +1004,8 @@ dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-s
           <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3M12 7v6m0 0 2.5-2.5M12 13l-2.5-2.5"/></svg></span>
           <h3>Installer (recommended)</h3>
           <p>A single MSI. Installs to Program Files, adds a Start-menu entry and a desktop shortcut, uninstalls cleanly, and updates in place when a new version ships.</p>
-          <span class="dl-file" id="dlInstallerName">PowerX-Setup-0.1.30-win-x64.msi</span>
-          <a class="btn primary" id="dlInstaller" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.30/PowerX-Setup-0.1.30-win-x64.msi">
+          <span class="dl-file" id="dlInstallerName">PowerX-Setup-0.1.31-win-x64.msi</span>
+          <a class="btn primary" id="dlInstaller" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.31/PowerX-Setup-0.1.31-win-x64.msi">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
             Download the installer
           </a>
@@ -1014,8 +1014,8 @@ dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-s
           <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8"/><path d="M1.5 3.5h21v4.5h-21zM10 12h4"/></svg></span>
           <h3>Portable</h3>
           <p>A zip you can unpack and run anywhere, including a USB stick: start <code>PowerX.App.exe</code>. Nothing is written outside its own folder except its data folder, <code>%LOCALAPPDATA%\PowerX</code>, which holds settings, the change history and snapshots, and the administrator-only <code>%ProgramData%\PowerX</code>, which holds system reports and downloaded updates.</p>
-          <span class="dl-file" id="dlPortableName">PowerX-0.1.30-portable-win-x64.zip</span>
-          <a class="btn" id="dlPortable" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.30/PowerX-0.1.30-portable-win-x64.zip">
+          <span class="dl-file" id="dlPortableName">PowerX-0.1.31-portable-win-x64.zip</span>
+          <a class="btn" id="dlPortable" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.31/PowerX-0.1.31-portable-win-x64.zip">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
             Download the portable zip
           </a>
@@ -1024,7 +1024,7 @@ dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-s
 
       <p class="dl-meta" id="dlMeta" aria-live="polite" hidden></p>
       <p class="dl-all reveal">
-        <a id="dlNotes" href="https://github.com/Nowalski/Power-X/releases/tag/v0.1.30">Release notes for <span data-version>0.1.30</span></a>
+        <a id="dlNotes" href="https://github.com/Nowalski/Power-X/releases/tag/v0.1.31">Release notes for <span data-version>0.1.31</span></a>
         <a href="https://github.com/Nowalski/Power-X/releases">All releases and checksums</a>
       </p>
 
@@ -1036,7 +1036,7 @@ dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-s
           </li>
           <li>
             <b>Check the SHA-256</b> (optional, recommended). In PowerShell, in the folder you saved it to:
-            <code class="cmd">Get-FileHash .\<span id="dlHashName">PowerX-Setup-0.1.30-win-x64.msi</span> -Algorithm SHA256</code>
+            <code class="cmd">Get-FileHash .\<span id="dlHashName">PowerX-Setup-0.1.31-win-x64.msi</span> -Algorithm SHA256</code>
             The hash must match the one for that file in <code>SHA256SUMS.txt</code> on the
             <a href="https://github.com/Nowalski/Power-X/releases">releases page</a>. If it does not, delete the file.
           </li>
@@ -1065,7 +1065,7 @@ dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-s
       </p>
       <div class="actions">
         <a class="btn primary lg" href="https://github.com/Nowalski/Power-X">Star it on GitHub</a>
-        <a class="btn lg" href="#download"><span>Download <span data-version>0.1.30</span></span></a>
+        <a class="btn lg" href="#download"><span>Download <span data-version>0.1.31</span></span></a>
       </div>
     </div>
   </section>
@@ -1254,7 +1254,7 @@ dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-s
      - newer version: also switch the version text and both download links to its assets.
      One anonymous request, no cookies, no referrer, no third-party code. Any failure, an older
      tag or an unexpected asset name leaves the page exactly as written. */
-  var CURRENT = "0.1.30";
+  var CURRENT = "0.1.31";
   var REPO = "https://github.com/Nowalski/Power-X/releases/";
   var inst = document.getElementById("dlInstaller"),
       port = document.getElementById("dlPortable"),
