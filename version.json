@@ -1,10 +1,10 @@
 {
-  "version": "0.1.31",
+  "version": "0.1.32",
   "published": "2026-12-20",
-  "notes": "Sleep and wake diagnostics, a hosts-file check, F5 to refresh any page, a lighter Processes page and about 17 fixes.",
+  "notes": "A Sleep and wake card, autostart hijack checks, browser cache cleanup, Esc to clear filters, smoother charts and every open bug fixed.",
   "url": "https://github.com/Nowalski/Power-X/releases",
   "minimumWindowsBuild": 19041,
-  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.31/PowerX-Setup-0.1.31-win-x64.msi",
-  "installerSha256": "7b873f152a046bc59c221d2ef6141eb9715ec47d17b803d15d19723240e3e819",
-  "installerBytes": 71524490
+  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.32/PowerX-Setup-0.1.32-win-x64.msi",
+  "installerSha256": "c978a66d59eed6c7f8a8ab8701bbdb4dd1b1593f84dacaac65c5ee0f30ce131b",
+  "installerBytes": 71503996
 }
