@@ -43,6 +43,7 @@ public sealed partial class HealthCheckPage : Page
                 : await HealthCheck.ScanAsync(DeepToggle.IsChecked == true, cts.Token);
             if (cts.IsCancellationRequested) return;
             Render(report);
+            ScanButton.Content = "Scan again";
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -144,6 +145,8 @@ public sealed partial class HealthCheckPage : Page
         if (r.NavigateTag is not null)
         {
             var go = new Button { Content = r.NavigateLabel ?? "Go to page", VerticalAlignment = VerticalAlignment.Center, Tag = r.NavigateTag };
+            // Named after its item too: a screen reader otherwise hears "Open Tools" several times over.
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(go, $"{go.Content}: {r.Title}");
             go.Click += (s, _) => App.Window?.Navigate((string)((Button)s).Tag);
             Grid.SetColumn(go, 2);
             grid.Children.Add(go);
