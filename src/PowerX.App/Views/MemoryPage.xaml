@@ -99,7 +99,7 @@
                 </Border>
 
                 <Border x:Name="AboutCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
-                    <StackPanel Spacing="6">
+                    <StackPanel Spacing="10">
                         <TextBlock Text="About your memory" Style="{StaticResource SectionHeaderStyle}" />
                         <Border Style="{StaticResource CardDividerStyle}" />
                         <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
@@ -114,7 +114,7 @@
                 <Border x:Name="ModulesCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}"
                         VerticalAlignment="Top" Visibility="Collapsed">
                     <StackPanel Spacing="2">
-                        <TextBlock Text="Installed modules" Style="{StaticResource SectionHeaderStyle}" />
+                        <TextBlock Text="Installed modules" Style="{StaticResource SectionHeaderStyle}" Margin="0,0,0,8" />
                         <Border Style="{StaticResource CardDividerStyle}" />
                         <ItemsControl x:Name="Modules">
                             <ItemsControl.ItemTemplate>
