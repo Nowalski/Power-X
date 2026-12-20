@@ -198,3 +198,43 @@ public class Core2ReportDateTests
         finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
     }
 }
+
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+public class Core2BatteryTests
+{
+    [Fact]
+    public void Two_batteries_give_the_health_of_the_whole_pack()
+    {
+        const string xml = """
+            <?xml version="1.0"?>
+            <BatteryReport xmlns="http://schemas.microsoft.com/battery/2012">
+              <Batteries>
+                <Battery><Id>Internal</Id><DesignCapacity>24000</DesignCapacity><FullChargeCapacity>23000</FullChargeCapacity><CycleCount>40</CycleCount></Battery>
+                <Battery><Id>Removable</Id><DesignCapacity>48000</DesignCapacity><FullChargeCapacity>24000</FullChargeCapacity><CycleCount>600</CycleCount></Battery>
+              </Batteries>
+            </BatteryReport>
+            """;
+        var info = PowerX.Core.Diagnostics.BatteryHealth.ParseReport(xml);
+        info.DesignCapacityMwh.Should().Be(72000);
+        info.FullChargeCapacityMwh.Should().Be(47000);
+        info.WearPercent.Should().Be(35, "the worn second battery must not be hidden behind the healthy first one");
+        info.CycleCount.Should().Be(600);
+        info.Name.Should().Be("Internal + Removable");
+    }
+
+    [Fact]
+    public void A_second_battery_with_an_unknown_capacity_makes_the_total_unknown()
+    {
+        const string xml = """
+            <BatteryReport>
+              <Batteries>
+                <Battery><DesignCapacity>24000</DesignCapacity><FullChargeCapacity>23000</FullChargeCapacity></Battery>
+                <Battery><DesignCapacity></DesignCapacity><FullChargeCapacity>20000</FullChargeCapacity></Battery>
+              </Batteries>
+            </BatteryReport>
+            """;
+        var info = PowerX.Core.Diagnostics.BatteryHealth.ParseReport(xml);
+        info.DesignCapacityMwh.Should().Be(0);
+        info.Health.Should().Be("unknown");
+    }
+}

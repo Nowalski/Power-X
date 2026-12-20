@@ -120,13 +120,23 @@ public static class BatteryHealth
         catch { return new BatteryInfo { HasBattery = true, Error = "The battery report could not be parsed." }; }
 
         XNamespace ns = doc.Root?.Name.Namespace ?? XNamespace.None;
-        var battery = doc.Descendants(ns + "Battery").FirstOrDefault();
+        var batteries = doc.Descendants(ns + "Battery").ToList();
+        var battery = batteries.FirstOrDefault();
 
         long L(XElement? e, string name) => long.TryParse((string?)e?.Element(ns + name), out var v) ? v : 0;
         int I(XElement? e, string name) => int.TryParse((string?)e?.Element(ns + name), out var v) ? v : 0;
 
-        long design = L(battery, "DesignCapacity");
-        long full = L(battery, "FullChargeCapacity");
+        // A laptop with two batteries (many ThinkPads) lists both. Reading only the first gave
+        // the health of half the pack: the wear is the pack's, so add the capacities up. One
+        // battery with an unknown capacity makes the total unknown rather than too small.
+        long Total(string name)
+        {
+            if (batteries.Count <= 1) return L(battery, name);
+            var each = batteries.Select(b => L(b, name)).ToList();
+            return each.Any(v => v <= 0) ? 0 : each.Sum();
+        }
+        long design = Total("DesignCapacity");
+        long full = Total("FullChargeCapacity");
 
         // The report's runtime estimates carry an ActiveRuntime as an ISO-8601 duration
         // ("PT4H49M0S") or a clock string ("4:49:00"). Take the most recent non-empty one.
@@ -139,12 +149,14 @@ public static class BatteryHealth
         return new BatteryInfo
         {
             HasBattery = true,
-            Name = (string?)battery?.Element(ns + "Id"),
+            Name = batteries.Count > 1
+                ? string.Join(" + ", batteries.Select(b => ((string?)b.Element(ns + "Id"))?.Trim()).Where(n => !string.IsNullOrEmpty(n)))
+                : (string?)battery?.Element(ns + "Id"),
             Manufacturer = (string?)battery?.Element(ns + "Manufacturer"),
             Chemistry = (string?)battery?.Element(ns + "Chemistry"),
             DesignCapacityMwh = design,
             FullChargeCapacityMwh = full,
-            CycleCount = I(battery, "CycleCount"),
+            CycleCount = batteries.Count == 0 ? 0 : batteries.Max(b => I(b, "CycleCount")),
             FullChargeRuntime = atFull,
         };
     }
