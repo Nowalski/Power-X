@@ -8,7 +8,7 @@
             <StackPanel Style="{StaticResource PageHeaderStyle}">
                 <TextBlock Text="Tools" Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                           Text="Power plans, Windows Update, battery health, disks, restore points, environment variables and shortcuts to the Windows consoles you would otherwise dig for. Disk cleanup is on the Cleanup page." />
+                           Text="Power plans, Windows Update, battery health, sleep and wake, disks, restore points, environment variables and shortcuts to the Windows consoles you would otherwise dig for. Disk cleanup is on the Cleanup page." />
             </StackPanel>
 
             <InfoBar x:Name="RebootBar" IsOpen="False" IsClosable="False" Severity="Warning"
@@ -84,6 +84,27 @@
                         <Button Content="Full battery report" Click="BatteryReport_Click" />
                         <Button Content="Refresh" Click="BatteryRefresh_Click" />
                     </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Sleep and wake" Style="{StaticResource SectionHeaderStyle}" />
+                            <ctl:InfoButton Title="Sleep and wake"
+                                            Body="Why the PC will not go to sleep, and what woke it up. Programs and drivers can ask Windows to keep the screen on or the PC awake (a video playing, a download, an audio stream). Wake timers are scheduled tasks allowed to wake a sleeping PC, and some devices (a keyboard, mouse or network adapter) are allowed to wake it too. The recent wakes come from the System event log. This card only reads: it changes no setting." />
+                        </StackPanel>
+                        <Button x:Name="SleepRefresh" Grid.Column="1" Content="Refresh" Click="SleepRefresh_Click"
+                                ToolTipService.ToolTip="Read power requests, wake timers and the wake history again" />
+                    </Grid>
+                    <Border Style="{StaticResource CardDividerStyle}" />
+                    <TextBlock x:Name="SleepStatus" Style="{StaticResource MutedStyle}" Text="Checking…" TextWrapping="Wrap" />
+                    <StackPanel x:Name="SleepSections" Spacing="12" />
                 </StackPanel>
             </Border>
 

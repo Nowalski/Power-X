@@ -536,6 +536,48 @@ internal static class DemoData
         FullChargeRuntime = TimeSpan.FromMinutes(305),
     };
 
+    /// <summary>Tools' Sleep and wake card: a browser holding the screen on, one wake timer from
+    /// Windows Update, two wake-armed devices and a week of wakes.</summary>
+    public static SleepWakeReport SleepWake()
+    {
+        var now = DateTimeOffset.Now;
+        WakeEvent Wake(double daysAgo, double hoursAsleep, string? source, string? task = null) => new()
+        {
+            WokeAt = now.AddDays(-daysAgo),
+            SleptAt = now.AddDays(-daysAgo).AddHours(-hoursAsleep),
+            Source = source,
+            TaskPath = task,
+        };
+        return new SleepWakeReport
+        {
+            RequestsRead = true,
+            Requests =
+            [
+                new PowerRequest { Category = "DISPLAY", Kind = PowerRequesterKind.Process,
+                    Requester = @"\Device\HarddiskVolume3\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", Reason = "Video Wake Lock" },
+                new PowerRequest { Category = "SYSTEM", Kind = PowerRequesterKind.Driver,
+                    Requester = @"Realtek High Definition Audio (HDAUDIO\FUNC_01&VEN_10EC&DEV_0897)", Reason = "An audio stream is currently in use." },
+            ],
+            WakeTimers =
+            [
+                new WakeTimer { Kind = PowerRequesterKind.Service, Requester = @"\Device\HarddiskVolume3\Windows\System32\svchost.exe (SystemEventsBroker)",
+                    Expires = $"expires at {now.Date.AddDays(1).AddHours(3):g}",
+                    Reason = @"Windows will execute 'NT TASK\Microsoft\Windows\UpdateOrchestrator\Universal Orchestrator Start' scheduled task that requested waking the computer.",
+                    TaskPath = @"\Microsoft\Windows\UpdateOrchestrator\Universal Orchestrator Start" },
+            ],
+            WakeArmedDevices = ["HID Keyboard Device", "Intel(R) Ethernet Connection (17) I219-V"],
+            RecentWakes =
+            [
+                Wake(0.3, 7.5, "Power Button"),
+                Wake(1.2, 0.8, "Device -HID Keyboard Device"),
+                Wake(1.6, 2.0, "Windows will execute 'NT TASK\\Microsoft\\Windows\\UpdateOrchestrator\\Universal Orchestrator Start' scheduled task that requested waking the computer.",
+                    @"\Microsoft\Windows\UpdateOrchestrator\Universal Orchestrator Start"),
+                Wake(3.4, 9.1, "Power Button"),
+                Wake(5.0, 1.3, null),
+            ],
+        };
+    }
+
     // ---- what changed ----------------------------------------------
 
     public static SnapshotDiff SnapshotDiff()

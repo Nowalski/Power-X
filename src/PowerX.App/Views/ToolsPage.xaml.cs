@@ -34,6 +34,10 @@ public sealed partial class ToolsPage : Page
         Guard("environment variables", LoadEnv);
         Guard("pending restart", RefreshRebootState);
 
+        // Three powercfg runs and an event-log query, a few seconds in all: started now and
+        // left to finish on its own, so it never holds up the cards below.
+        _ = RefreshSleepAsync();
+
         // process spawn + WMI — off the UI thread so navigating to Tools stays snappy
         try { await RefreshPowerAsync(); } catch (Exception ex) { App.Log("Tools.Power", ex); }
         try { await BuildDisksAsync(); } catch (Exception ex) { App.Log("Tools.Disks", ex); }
@@ -152,6 +156,152 @@ public sealed partial class ToolsPage : Page
         {
             if (button is not null) button.IsEnabled = true;
         }
+    }
+
+    // ---------------------------------------------------------------- sleep and wake
+
+    private const int SleepDays = 7;
+    private int _sleepGen;
+
+    private void SleepRefresh_Click(object sender, RoutedEventArgs e) => _ = RefreshSleepAsync();
+
+    /// <summary>
+    /// What keeps the PC awake, what may wake it and what did, read off the UI thread. A newer
+    /// refresh supersedes an older one still running (its result is dropped), and the button is
+    /// off while a read runs so a double click does not start two.
+    /// </summary>
+    private async Task RefreshSleepAsync()
+    {
+        int gen = ++_sleepGen;
+        SleepRefresh.IsEnabled = false;
+        SleepStatus.Text = "Reading power requests, wake timers and the wake history…";
+        SleepSections.Children.Clear();
+        SleepWakeReport report;
+        try
+        {
+            report = Services.DemoData.Active
+                ? Services.DemoData.SleepWake()
+                : await Task.Run(() => SleepWake.Collect(SleepDays));
+        }
+        catch (Exception ex)
+        {
+            App.Log("Tools.SleepWake", ex);
+            if (gen != _sleepGen) return;
+            SleepRefresh.IsEnabled = true;
+            SleepStatus.Text = "PowerX could not read the sleep and wake information. Press Refresh to try again.";
+            SleepSections.Children.Add(new Expander
+            {
+                Header = "View technical details",
+                Content = new TextBlock { Text = ex.ToString(), FontSize = 11, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            });
+            return;
+        }
+        if (gen != _sleepGen) return;
+        SleepRefresh.IsEnabled = true;
+        RenderSleep(report);
+    }
+
+    private void RenderSleep(SleepWakeReport report)
+    {
+        var blockers = report.SleepBlockers.ToList();
+        var summary = new List<string>();
+        if (!report.RequestsRead) summary.Add("Power requests need administrator rights");
+        else summary.Add(blockers.Count == 0
+            ? "Nothing is keeping this PC awake"
+            : $"{blockers.Count} thing{Fmt.S(blockers.Count)} keeping this PC awake");
+        summary.Add($"{report.WakeTimers.Count} wake timer{Fmt.S(report.WakeTimers.Count)}");
+        summary.Add($"{report.RecentWakes.Count} wake{Fmt.S(report.RecentWakes.Count)} in the last {SleepDays} days");
+        SleepStatus.Text = string.Join(" · ", summary) + ".";
+
+        SleepSections.Children.Clear();
+
+        // Keeping the PC awake now
+        var now = SleepSection("Keeping the PC awake now");
+        if (!report.RequestsRead)
+            now.Children.Add(SleepNote(PrivilegeCheck.IsElevated()
+                ? "Windows did not list the active power requests (powercfg /requests failed)."
+                : "Windows only lists the active power requests to an app running as administrator. Restart PowerX as administrator to see them."));
+        else if (blockers.Count == 0)
+            now.Children.Add(SleepNote("Nothing is keeping this PC awake. Windows is free to sleep when it is idle."));
+        foreach (var r in blockers)
+            now.Children.Add(SleepRow(r.DisplayName, CategoryText(r.Category) + (r.Reason is { } why ? $" · {why}" : ""), r.Requester));
+
+        // Wake timers
+        var timers = SleepSection("Wake timers");
+        if (report.WakeTimers.Count == 0)
+            timers.Children.Add(SleepNote("No wake timers are set. No scheduled task will wake this PC."));
+        foreach (var t in report.WakeTimers)
+            timers.Children.Add(SleepRow(
+                t.TaskPath is { } task ? $"Scheduled task {task}" : t.DisplayName,
+                t.Expires ?? (t.TaskPath is null ? "" : t.DisplayName),
+                t.Reason ?? t.Requester));
+
+        // Devices allowed to wake the PC
+        var devices = SleepSection("Devices allowed to wake the PC");
+        if (report.WakeArmedDevices.Count == 0)
+            devices.Children.Add(SleepNote("No device may wake this PC."));
+        foreach (var d in report.WakeArmedDevices)
+            devices.Children.Add(SleepRow(d, null, d));
+
+        // Recent wakes
+        var wakes = SleepSection($"Recent wakes (last {SleepDays} days)");
+        if (report.RecentWakes.Count == 0)
+            wakes.Children.Add(SleepNote($"This PC has not slept or hibernated in the last {SleepDays} days."));
+        foreach (var w in report.RecentWakes)
+        {
+            string source = w.TaskPath is { } task ? $"Scheduled task {task}" : w.Source ?? "Source not recorded by Windows";
+            string when = $"{w.WokeAt.LocalDateTime:g}" + (w.Asleep is { } asleep ? $" · after {Fmt.Duration(asleep)} asleep" : "");
+            wakes.Children.Add(SleepRow(source, when, w.Source ?? source));
+        }
+
+        // Why a part came back empty. The administrator note is already said in its own section.
+        foreach (var n in report.Notes)
+        {
+            if (!report.RequestsRead && n.Contains("/requests", StringComparison.Ordinal)) continue;
+            SleepSections.Children.Add(SleepNote(n));
+        }
+    }
+
+    private static string CategoryText(string category) => category switch
+    {
+        "DISPLAY" => "keeps the screen on",
+        "SYSTEM" => "keeps the PC awake",
+        "AWAYMODE" => "away mode (awake with the screen off)",
+        "EXECUTION" => "keeps a program running",
+        _ => category.ToLowerInvariant(),
+    };
+
+    /// <summary>A titled group in the card: the title in the secondary colour, its rows below.</summary>
+    private StackPanel SleepSection(string title)
+    {
+        var rows = new StackPanel { Spacing = 4 };
+        SleepSections.Children.Add(new StackPanel
+        {
+            Spacing = 4,
+            Children =
+            {
+                new TextBlock { Text = title, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle") },
+                rows,
+            },
+        });
+        return rows;
+    }
+
+    private static TextBlock SleepNote(string text) =>
+        new() { Text = text, Style = (Style)AppResources.Get("MutedStyle"), TextWrapping = TextWrapping.Wrap };
+
+    /// <summary>One line: a name that trims at narrow widths, a muted detail under it, and the
+    /// full text (a device path, a timer's reason) on hover.</summary>
+    private static StackPanel SleepRow(string name, string? detail, string tip)
+    {
+        var title = new TextBlock { Text = name, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
+        ToolTipService.SetToolTip(title, tip);
+        var row = new StackPanel { Spacing = 0, Children = { title } };
+        if (!string.IsNullOrEmpty(detail))
+            row.Children.Add(new TextBlock { Text = detail, Style = (Style)AppResources.Get("MutedStyle"), TextWrapping = TextWrapping.Wrap });
+        return row;
     }
 
     private static void Guard(string what, Action step)
