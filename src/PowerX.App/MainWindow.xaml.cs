@@ -66,6 +66,8 @@ public sealed partial class MainWindow : Window
         };
 
         AppWindow.Closing += AppWindow_Closing;
+        ContentFrame.AddHandler(UIElement.KeyDownEvent,
+            new Microsoft.UI.Xaml.Input.KeyEventHandler(ContentFrame_KeyDown), handledEventsToo: true);
 
         // QA helpers: POWERX_WINDOW_SIZE=1900x1100 opens the window at that size;
         // POWERX_START_PAGE=network lands on that page instead of Home.

@@ -222,12 +222,27 @@ public sealed partial class MainWindow
         for (int i = 0; i < n; i++)
         {
             var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
-            if (child is TextBox { IsEnabled: true, Visibility: Visibility.Visible } tb &&
-                (tb.Name.EndsWith("Filter", StringComparison.Ordinal) || tb.Name == "Search"))
+            if (child is TextBox { IsEnabled: true, Visibility: Visibility.Visible } tb && IsFilterBox(tb))
                 return tb;
             if (FindFilterBox(child) is { } found) return found;
         }
         return null;
+    }
+
+    private static bool IsFilterBox(TextBox tb) =>
+        tb.Name.EndsWith("Filter", StringComparison.Ordinal) || tb.Name == "Search";
+
+    /// <summary>Escape in a page's search or filter box clears it, the way Explorer's search box
+    /// does, for every page at once. Hooked on the frame, so the palette (a sibling overlay) and
+    /// dialogs (popups) never route their keys through here; an empty box lets the key go on.
+    /// Registered with handledEventsToo, as a TextBox may mark keys it has seen as handled.</summary>
+    private void ContentFrame_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Escape) return;
+        if (PaletteOverlay.Visibility == Visibility.Visible) return;
+        if (e.OriginalSource is not TextBox { IsReadOnly: false } tb || !IsFilterBox(tb) || tb.Text.Length == 0) return;
+        tb.Text = "";   // raises TextChanged, so the page re-filters through its usual handler
+        e.Handled = true;
     }
 
     /// <summary>F5: the page's own Refresh or Rescan button, the way Explorer and browsers
