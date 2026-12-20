@@ -111,7 +111,15 @@ public sealed partial class TweaksPage : Page
             Text = toneText.ToUpperInvariant(),
             FontSize = 10,
             CharacterSpacing = 60,
-            Foreground = toneBrush,
+            // 10 px text: the theme's status colour for the tone, not the badge hue, which was
+            // too pale to read on a light card. The badge keeps the hue.
+            Foreground = AppResources.Brush(profile.Tone switch
+            {
+                ProfileTone.Conservative => "SystemFillColorSuccessBrush",
+                ProfileTone.Balanced => "AccentTextFillColorPrimaryBrush",
+                ProfileTone.Aggressive => "SystemFillColorCautionBrush",
+                _ => "TextFillColorSecondaryBrush",
+            }),
         };
         var titleText = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
         titleText.Children.Add(name);
