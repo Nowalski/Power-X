@@ -155,13 +155,18 @@ public sealed partial class ChangesPage : Page
         };
 
         var text = new StackPanel { Spacing = 1 };
-        text.Children.Add(new TextBlock
+        var label = new TextBlock
         {
             Text = c.Label,
             Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
+            TextWrapping = TextWrapping.NoWrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
-        });
-        text.Children.Add(new TextBlock
+        };
+        ToolTipService.SetToolTip(label, c.Label);
+        text.Children.Add(label);
+        // Before and after are often full command lines or install paths: one trimmed line,
+        // the whole value on hover, instead of a line cut off at the card edge.
+        var detail = new TextBlock
         {
             Text = c.Kind switch
             {
@@ -170,8 +175,11 @@ public sealed partial class ChangesPage : Page
                 _ => $"{c.Before}  to  {c.After}",
             },
             FontSize = 12,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
-        });
+        };
+        ToolTipService.SetToolTip(detail, detail.Text);
+        text.Children.Add(detail);
 
         var icon = new FontIcon
         {
@@ -229,6 +237,7 @@ public sealed partial class ChangesPage : Page
         catch (Exception ex)
         {
             App.Log("Changes.Snap", ex);
+            Summary.Text = "Could not take a snapshot: " + ex.Message;
         }
         finally
         {
