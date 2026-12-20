@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using PowerX.Core.Diagnostics;
+using PowerX.Core.Diagnostics.Storage;
 using PowerX.Core.Processes;
 using PowerX.Core.Startup;
 using PowerX.Core.Telemetry;
@@ -318,6 +319,103 @@ internal static class CliJson
             w.WriteString("title", i.Title);
             w.WriteString("detail", i.Detail);
             StringOrNull(w, "page", i.NavigateTag);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
+
+    private static void StorageHeader(Utf8JsonWriter w, StorageTree tree)
+    {
+        var root = tree.Folder(StorageTree.Root);
+        w.WriteString("path", tree.RootPath);
+        w.WriteString("scannedAt", tree.ScannedAt);
+        w.WriteBoolean("complete", tree.Complete);
+        w.WriteNumber("elapsedSeconds", Finite(tree.Elapsed.TotalSeconds, 2));
+        w.WriteNumber("sizeBytes", root.Size);
+        w.WriteNumber("allocatedBytes", root.Allocated);
+        w.WriteNumber("onlineOnlyBytes", root.OnlineOnly);
+        w.WriteNumber("files", root.Files);
+        w.WriteNumber("folders", root.Folders);
+        w.WriteNumber("deniedFolders", tree.DeniedFolders);
+        w.WriteNumber("skippedLinks", tree.SkippedLinks);
+    }
+
+    private static void StorageEntry(Utf8JsonWriter w, StorageTree tree, StorageItem e, long parentSize)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", e.Name);
+        w.WriteString("path", tree.PathOf(e));
+        w.WriteString("kind", e.IsDirectory ? "folder" : "file");
+        w.WriteNumber("sizeBytes", e.Size);
+        w.WriteNumber("allocatedBytes", e.Allocated);
+        if (e.OnlineOnly > 0) w.WriteNumber("onlineOnlyBytes", e.OnlineOnly);
+        if (parentSize > 0) w.WriteNumber("percent", Finite(100.0 * e.Size / parentSize));
+        if (e.IsDirectory) { w.WriteNumber("files", e.Files); w.WriteNumber("folders", e.Folders); }
+        else w.WriteString("type", Camel(e.Category.ToString()));
+        if (e.LastWriteUtc > DateTime.MinValue) w.WriteString("modified", e.LastWriteUtc);
+        if (e.Denied) w.WriteBoolean("denied", true);
+        w.WriteEndObject();
+    }
+
+    public static string StorageChildren(StorageTree tree, int dir, IEnumerable<StorageItem> children) => Write(w =>
+    {
+        w.WriteStartObject();
+        StorageHeader(w, tree);
+        long size = tree.Folder(dir).Size;
+        w.WriteStartArray("items");
+        foreach (var e in children) StorageEntry(w, tree, e, size);
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
+
+    public static string StorageFiles(StorageTree tree, IEnumerable<StorageItem> files, int? olderThanDays) => Write(w =>
+    {
+        w.WriteStartObject();
+        StorageHeader(w, tree);
+        if (olderThanDays is { } d) w.WriteNumber("notModifiedForDays", d);
+        w.WriteStartArray("files");
+        foreach (var e in files) StorageEntry(w, tree, e, 0);
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
+
+    public static string StorageTypes(StorageTree tree, IEnumerable<CategoryTotal> types) => Write(w =>
+    {
+        w.WriteStartObject();
+        StorageHeader(w, tree);
+        long size = tree.Folder(StorageTree.Root).Size;
+        w.WriteStartArray("types");
+        foreach (var c in types)
+        {
+            w.WriteStartObject();
+            w.WriteString("type", Camel(c.Category.ToString()));
+            w.WriteString("label", c.Label);
+            w.WriteNumber("sizeBytes", c.Bytes);
+            w.WriteNumber("files", c.Files);
+            w.WriteNumber("percent", size > 0 ? Finite(100.0 * c.Bytes / size) : 0);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
+
+    public static string StorageDuplicates(StorageTree tree, DuplicateResult result, int top) => Write(w =>
+    {
+        w.WriteStartObject();
+        StorageHeader(w, tree);
+        w.WriteBoolean("duplicatesComplete", result.Complete);
+        w.WriteNumber("reclaimableBytes", result.Reclaimable);
+        w.WriteNumber("unreadableFiles", result.Unreadable);
+        w.WriteStartArray("groups");
+        foreach (var g in result.Groups.Take(top))
+        {
+            w.WriteStartObject();
+            w.WriteNumber("sizeBytes", g.Size);
+            w.WriteNumber("reclaimableBytes", g.Reclaimable);
+            w.WriteStartArray("paths");
+            foreach (var p in g.Paths) w.WriteStringValue(p);
+            w.WriteEndArray();
             w.WriteEndObject();
         }
         w.WriteEndArray();

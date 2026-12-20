@@ -328,6 +328,31 @@ public sealed class StorageScanTests : IDisposable
         result.Groups.Should().ContainSingle().Which.Paths.Should().HaveCount(2);
     }
 
+    [Fact]
+    public void Cli_json_lists_children_types_and_duplicates_as_valid_json()
+    {
+        var b = new StorageTree.Builder(@"C:\Data");
+        var when = new DateTime(2025, 1, 2, 3, 4, 0, DateTimeKind.Utc);
+        var ids = b.SetContent(StorageTree.Root, [("Movies \"2024\"", when)], [("a.zip", 1000, when)]);
+        b.SetContent(ids[0], [], [("film.mkv", 3000, when)]);
+        var tree = b.Build();
+
+        using var children = System.Text.Json.JsonDocument.Parse(PowerX.Cli.CliJson.StorageChildren(tree, StorageTree.Root, tree.Children(StorageTree.Root)));
+        var items = children.RootElement.GetProperty("items");
+        items[0].GetProperty("name").GetString().Should().Be("Movies \"2024\"");
+        items[0].GetProperty("path").GetString().Should().Be(@"C:\Data\Movies ""2024""");
+        items[0].GetProperty("percent").GetDouble().Should().Be(75);
+        items[1].GetProperty("type").GetString().Should().Be("archives");
+        children.RootElement.GetProperty("sizeBytes").GetInt64().Should().Be(4000);
+
+        using var types = System.Text.Json.JsonDocument.Parse(PowerX.Cli.CliJson.StorageTypes(tree, tree.Categories(StorageTree.Root)));
+        types.RootElement.GetProperty("types")[0].GetProperty("type").GetString().Should().Be("videos");
+
+        var dup = new DuplicateResult([new DuplicateGroup(3000, [@"C:\a", @"C:\b"])], true, 0, 6000);
+        using var dups = System.Text.Json.JsonDocument.Parse(PowerX.Cli.CliJson.StorageDuplicates(tree, dup, 10));
+        dups.RootElement.GetProperty("reclaimableBytes").GetInt64().Should().Be(3000);
+    }
+
     // ---- safety -------------------------------------------------------------------------------
 
     [Fact]
