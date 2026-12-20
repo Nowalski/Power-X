@@ -5,7 +5,10 @@ using PowerX.Core.Diagnostics.Storage;
 
 namespace PowerX.App.Controls;
 
-public sealed record TreemapItem(string Label, string Detail, double Value, Brush Fill, object Tag);
+/// <summary>One block. <paramref name="Tooltip"/> replaces the default "label, detail" tooltip
+/// when given (the full path and figures, say). <paramref name="Tag"/> is handed back on click;
+/// null for a block that only shows (the live map during a scan).</summary>
+public sealed record TreemapItem(string Label, string Detail, double Value, Brush Fill, object? Tag, string? Tooltip = null);
 
 /// <summary>
 /// A squarified treemap (<see cref="TreemapLayout"/>): one rectangle per item, area proportional
@@ -42,6 +45,7 @@ public sealed class Treemap : Grid
 
         var rects = TreemapLayout.Squarify(_items.Select(i => i.Value).ToList(), 0, 0, w + Gap, h + Gap);
         var white = new SolidColorBrush(Microsoft.UI.Colors.White);
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         for (int i = 0; i < rects.Length; i++)
         {
             var r = rects[i];
@@ -51,14 +55,19 @@ public sealed class Treemap : Grid
             {
                 Width = r.Width - Gap,
                 Height = r.Height - Gap,
-                Background = item.Fill,
+                Background = Readable(item.Fill),
                 CornerRadius = new CornerRadius(4),
+                // The hover ring is drawn in a border that is always there (transparent until
+                // hovered), so the label does not move. Hover used to fade the cell instead, which
+                // in the light theme let the pale page show through and washed out the white text.
+                BorderThickness = new Thickness(2),
+                BorderBrush = clear,
             };
             Canvas.SetLeft(cell, r.X);
             Canvas.SetTop(cell, r.Y);
             if (cell.Width >= 64 && cell.Height >= 34)
             {
-                var label = new StackPanel { Padding = new Thickness(8, 5, 6, 4), Spacing = 0 };
+                var label = new StackPanel { Padding = new Thickness(6, 3, 4, 2), Spacing = 0 };
                 label.Children.Add(new TextBlock
                 {
                     Text = item.Label, Foreground = white, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
@@ -67,17 +76,44 @@ public sealed class Treemap : Grid
                 if (cell.Height >= 50)
                     label.Children.Add(new TextBlock
                     {
-                        Text = item.Detail, Foreground = white, Opacity = 0.85, FontSize = 11,
+                        Text = item.Detail, Foreground = white, FontSize = 11,
                         TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap,
                     });
                 cell.Child = label;
             }
-            ToolTipService.SetToolTip(cell, $"{item.Label}\n{item.Detail}");
+            ToolTipService.SetToolTip(cell, item.Tooltip ?? $"{item.Label}\n{item.Detail}");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cell, $"{item.Label}, {item.Detail}");
-            cell.PointerEntered += (_, _) => cell.Opacity = 0.82;
-            cell.PointerExited += (_, _) => cell.Opacity = 1;
+            cell.PointerEntered += (_, _) => cell.BorderBrush = white;
+            cell.PointerExited += (_, _) => cell.BorderBrush = clear;
             cell.Tapped += (_, _) => ItemInvoked?.Invoke(this, item);
             _canvas.Children.Add(cell);
         }
+    }
+
+    private static readonly Dictionary<Windows.UI.Color, Brush> Darkened = new();
+
+    /// <summary>
+    /// The fill, darkened just enough for white text to reach 4.5:1 (the design system's text
+    /// contrast). The labels sit on the fill, not on the page, so this holds in both themes. Only
+    /// solid colours are adjusted; anything else is drawn as given.
+    /// </summary>
+    private static Brush Readable(Brush fill)
+    {
+        if (fill is not SolidColorBrush { Color: var c }) return fill;
+        if (Darkened.TryGetValue(c, out var cached)) return cached;
+        Brush result = fill;
+        double factor = 1;
+        while (ContrastWithWhite(c, factor) < 4.5 && factor > 0.3) factor -= 0.04;
+        if (factor < 1)
+            result = new SolidColorBrush(Windows.UI.Color.FromArgb(c.A, (byte)(c.R * factor), (byte)(c.G * factor), (byte)(c.B * factor)));
+        Darkened[c] = result;
+        return result;
+    }
+
+    internal static double ContrastWithWhite(Windows.UI.Color c, double factor = 1)
+    {
+        static double Lin(double v) => v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        double l = 0.2126 * Lin(c.R * factor / 255) + 0.7152 * Lin(c.G * factor / 255) + 0.0722 * Lin(c.B * factor / 255);
+        return 1.05 / (l + 0.05);
     }
 }
