@@ -21,7 +21,10 @@
             <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Loading snapshots…" />
         </StackPanel>
 
-        <Grid Grid.Row="1" ColumnSpacing="10">
+        <InfoBar Grid.Row="1" IsOpen="True" Severity="Informational" IsClosable="False"
+                 Message="PowerX takes a configuration snapshot in the background about once a day. It compares startup entries, scheduled tasks, auto-start services, installed programs, signed drivers and applied tweaks. Everything stays on this PC." />
+
+        <Grid Grid.Row="2" ColumnSpacing="10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -36,9 +39,6 @@
             <Button x:Name="SnapButton" Grid.Column="3" Content="Take snapshot now" VerticalAlignment="Bottom"
                     Click="Snap_Click" />
         </Grid>
-
-        <InfoBar Grid.Row="2" IsOpen="True" Severity="Informational" IsClosable="False"
-                 Message="PowerX takes a configuration snapshot in the background about once a day. It compares startup entries, scheduled tasks, auto-start services, installed programs, signed drivers and applied tweaks. Everything stays on this PC." />
 
         <ScrollViewer Grid.Row="3" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
             <StackPanel x:Name="List" Spacing="8" Padding="0,0,0,16" />
