@@ -326,6 +326,10 @@
              selected process re-ranks, scrolled the list after it (see ProcessesPage).
              While the pointer is over the list the order is held (values still update), so the
              line under the cursor does not change between pointing at it and clicking it. -->
+        <!-- Empty state: a filter that matches nothing must not leave a blank panel. -->
+        <TextBlock x:Name="EmptyText" Grid.Row="4" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                   VerticalAlignment="Top" Margin="2,4,0,0" Visibility="Collapsed" />
+
         <ListView Grid.Row="4" Grid.ColumnSpan="2" Padding="0,0,16,0" x:Name="List" SelectionMode="None"
                   IsItemClickEnabled="True" ItemClick="List_ItemClick" GotFocus="List_GotFocus"
                   ShowsScrollingPlaceholders="False"

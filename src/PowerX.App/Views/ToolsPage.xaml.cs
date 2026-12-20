@@ -220,18 +220,18 @@ public sealed partial class ToolsPage : Page
         // Keeping the PC awake now
         var now = SleepSection("Keeping the PC awake now");
         if (!report.RequestsRead)
-            now.Children.Add(SleepNote(PrivilegeCheck.IsElevated()
+            now.Children.Add(MutedLine(PrivilegeCheck.IsElevated()
                 ? "Windows did not list the active power requests (powercfg /requests failed)."
                 : "Windows only lists the active power requests to an app running as administrator. Restart PowerX as administrator to see them."));
         else if (blockers.Count == 0)
-            now.Children.Add(SleepNote("Nothing is keeping this PC awake. Windows is free to sleep when it is idle."));
+            now.Children.Add(MutedLine("Nothing is keeping this PC awake. Windows is free to sleep when it is idle."));
         foreach (var r in blockers)
             now.Children.Add(SleepRow(r.DisplayName, CategoryText(r.Category) + (r.Reason is { } why ? $" · {why}" : ""), r.Requester));
 
         // Wake timers
         var timers = SleepSection("Wake timers");
         if (report.WakeTimers.Count == 0)
-            timers.Children.Add(SleepNote("No wake timers are set. No scheduled task will wake this PC."));
+            timers.Children.Add(MutedLine("No wake timers are set. No scheduled task will wake this PC."));
         foreach (var t in report.WakeTimers)
             timers.Children.Add(SleepRow(
                 t.TaskPath is { } task ? $"Scheduled task {task}" : t.DisplayName,
@@ -241,14 +241,14 @@ public sealed partial class ToolsPage : Page
         // Devices allowed to wake the PC
         var devices = SleepSection("Devices allowed to wake the PC");
         if (report.WakeArmedDevices.Count == 0)
-            devices.Children.Add(SleepNote("No device may wake this PC."));
+            devices.Children.Add(MutedLine("No device may wake this PC."));
         foreach (var d in report.WakeArmedDevices)
             devices.Children.Add(SleepRow(d, null, d));
 
         // Recent wakes
         var wakes = SleepSection($"Recent wakes (last {SleepDays} days)");
         if (report.RecentWakes.Count == 0)
-            wakes.Children.Add(SleepNote($"This PC has not slept or hibernated in the last {SleepDays} days."));
+            wakes.Children.Add(MutedLine($"This PC has not slept or hibernated in the last {SleepDays} days."));
         foreach (var w in report.RecentWakes)
         {
             string source = w.TaskPath is { } task ? $"Scheduled task {task}" : w.Source ?? "Source not recorded by Windows";
@@ -260,7 +260,7 @@ public sealed partial class ToolsPage : Page
         foreach (var n in report.Notes)
         {
             if (!report.RequestsRead && n.Contains("/requests", StringComparison.Ordinal)) continue;
-            SleepSections.Children.Add(SleepNote(n));
+            SleepSections.Children.Add(MutedLine(n));
         }
     }
 
@@ -289,7 +289,7 @@ public sealed partial class ToolsPage : Page
         return rows;
     }
 
-    private static TextBlock SleepNote(string text) =>
+    private static TextBlock MutedLine(string text) =>
         new() { Text = text, Style = (Style)AppResources.Get("MutedStyle"), TextWrapping = TextWrapping.Wrap };
 
     /// <summary>One line: a name that trims at narrow widths, a muted detail under it, and the
@@ -489,6 +489,8 @@ public sealed partial class ToolsPage : Page
             grid.Children.Add(scope); grid.Children.Add(name); grid.Children.Add(val); grid.Children.Add(edit);
             items.Add(grid);
         }
+        if (items.Count == 0)
+            items.Add(MutedLine(Fmt.NoMatch("variables", _envFilter, _env.Count)));
         EnvList.ItemsSource = items;
     }
 

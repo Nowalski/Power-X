@@ -385,6 +385,11 @@ public sealed partial class ProcessesPage : Page
         // One that is only hidden by the filter stays selected for when the filter is cleared.
         if (_selectedKey.Length > 0 && !aliveKeys.Contains(_selectedKey)) _selectedKey = "";
 
+        // A filter that matches nothing must not leave a blank list.
+        bool none = shown.Count == 0 && filter.Length > 0;
+        if (none) EmptyText.Text = Fmt.NoMatch("processes", filter, snap.Processes.Count(p => p.Pid > 0));
+        EmptyText.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
+
         _lineByKey.Clear();
         _ranks.Clear();
         for (int i = 0; i < _lines.Count; i++)
