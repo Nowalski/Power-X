@@ -147,10 +147,44 @@ public sealed class AreaChart : Grid
     private Point[] _pts = [];
     private readonly RectangleGeometry _clip = new();
 
+    // What each pooled bezier segment was last given (index-aligned with _lineBez/_fillBez, which
+    // always hold the same values). Every property write is a WinRT call, and a 300-sample chart
+    // has ~1,800 of them per frame, so a segment whose points did not move is not written again —
+    // flat stretches (idle network, an idle GPU) then cost nothing. Rendering is unchanged.
+    private Point[] _segC1 = [], _segC2 = [], _segP3 = [];
+
+    // Inputs of the last full redraw: an identical call (same samples, scale, size, label) is a no-op.
+    private double[] _drawnData = [];
+    private double _drawnMax = double.NaN, _drawnW = double.NaN, _drawnH = double.NaN;
+    private int _drawnSlots = -1;
+    private string? _drawnLabel;
+
+    private bool SameAsLastDraw(double w, double h)
+    {
+        if (w != _drawnW || h != _drawnH || _max != _drawnMax || Slots != _drawnSlots
+            || !string.Equals(MaxLabel, _drawnLabel, StringComparison.Ordinal)
+            || _data.Length != _drawnData.Length)
+            return false;
+        for (int i = 0; i < _data.Length; i++)
+            if (!_data[i].Equals(_drawnData[i])) return false;
+        return true;
+    }
+
+    private void RememberDraw(double w, double h)
+    {
+        _drawnW = w; _drawnH = h; _drawnMax = _max; _drawnSlots = Slots; _drawnLabel = MaxLabel;
+        if (_drawnData.Length != _data.Length) _drawnData = new double[_data.Length];
+        Array.Copy(_data, _drawnData, _data.Length);
+    }
+
+    private static bool SamePoint(Point a, Point b) => a.X == b.X && a.Y == b.Y;
+
     private void Redraw()
     {
         double w = ActualWidth, h = ActualHeight;
         if (w <= 0 || h <= 0) return;
+        if (SameAsLastDraw(w, h)) return;
+        RememberDraw(w, h);
 
         // Keep the clip exactly on the current bounds every frame — never stale.
         _clip.Rect = new Rect(0, 0, w, h);
@@ -190,6 +224,7 @@ public sealed class AreaChart : Grid
         int curves = n - 1;
         SyncBezier(_lineBez, curves);
         SyncBezier(_fillBez, curves);
+        GrowSegmentCache(_lineBez.Count);
 
         // line figure: [bez × curves]
         if (_lineFig.Segments.Count != curves)
@@ -217,13 +252,26 @@ public sealed class AreaChart : Grid
             Point p0 = _pts[Math.Max(0, i - 1)], p1 = _pts[i], p2 = _pts[i + 1], p3 = _pts[Math.Min(n - 1, i + 2)];
             var c1 = new Point(p1.X + (p2.X - p0.X) * t, p1.Y + (p2.Y - p0.Y) * t);
             var c2 = new Point(p2.X - (p3.X - p1.X) * t, p2.Y - (p3.Y - p1.Y) * t);
-            _lineBez[i].Point1 = c1; _lineBez[i].Point2 = c2; _lineBez[i].Point3 = p2;
-            _fillBez[i].Point1 = c1; _fillBez[i].Point2 = c2; _fillBez[i].Point3 = p2;
+            if (!SamePoint(c1, _segC1[i])) { _lineBez[i].Point1 = c1; _fillBez[i].Point1 = c1; _segC1[i] = c1; }
+            if (!SamePoint(c2, _segC2[i])) { _lineBez[i].Point2 = c2; _fillBez[i].Point2 = c2; _segC2[i] = c2; }
+            if (!SamePoint(p2, _segP3[i])) { _lineBez[i].Point3 = p2; _fillBez[i].Point3 = p2; _segP3[i] = p2; }
         }
 
         _dot.Visibility = Visibility.Visible;
         Canvas.SetLeft(_dot, Math.Clamp(_pts[^1].X - _dot.Width / 2, 0, Math.Max(0, w - _dot.Width)));
         Canvas.SetTop(_dot, Math.Clamp(_pts[^1].Y - _dot.Height / 2, 0, Math.Max(0, h - _dot.Height)));
+    }
+
+    private void GrowSegmentCache(int count)
+    {
+        int old = _segC1.Length;
+        if (old >= count) return;
+        Array.Resize(ref _segC1, count);
+        Array.Resize(ref _segC2, count);
+        Array.Resize(ref _segP3, count);
+        // A fresh segment has not been written yet: NaN never compares equal, so it is.
+        var unset = new Point(double.NaN, double.NaN);
+        for (int i = old; i < count; i++) { _segC1[i] = unset; _segC2[i] = unset; _segP3[i] = unset; }
     }
 
     private static void SyncBezier(List<BezierSegment> pool, int need)
