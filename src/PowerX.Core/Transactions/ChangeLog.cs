@@ -72,6 +72,7 @@ public sealed class ChangeLog
     // Write the trimmed copy to a temp file and swap it in, so a crash mid-rotate can't lose the log.
     private void RotateIfLarge()
     {
+        string? tmp = null;
         try
         {
             var info = new FileInfo(_path);
@@ -84,11 +85,19 @@ public sealed class ChangeLog
                 if (keep.Count == 2000) keep.Dequeue();
                 keep.Enqueue(line);
             }
-            string tmp = Diagnostics.SafeFile.WriteNewTemp(_path, string.Join(Environment.NewLine, keep) + Environment.NewLine);
+            tmp = Diagnostics.SafeFile.WriteNewTemp(_path, string.Join(Environment.NewLine, keep) + Environment.NewLine);
             File.Replace(tmp, _path, null, ignoreMetadataErrors: true);
+            tmp = null;
         }
         catch (IOException) { /* append succeeded; retry rotation on a later append */ }
         catch (UnauthorizedAccessException) { /* append succeeded; retry rotation on a later append */ }
+        finally
+        {
+            // A swap that failed (the file held open by a scanner, say) left its half-megabyte
+            // temp copy behind, and every later append over the limit tried again and left one more.
+            if (tmp is not null)
+                try { File.Delete(tmp); } catch (Exception) { /* left for the next rotation attempt */ }
+        }
     }
 
     public IReadOnlyList<ChangeRecord> ReadAll()
