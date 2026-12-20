@@ -37,7 +37,7 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
         int applied = 0, def = 0;
         foreach (var v in _values)
         {
-            object? live = ReadValue(v);
+            var (live, liveKind) = ReadValue(v);
 
             // An absent value means "Windows' shipped behaviour" — i.e. the default — unless
             // this tweak's *applied* state is itself "value absent" (AppliedValue == null).
@@ -48,8 +48,8 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
                 continue;
             }
 
-            if (ValueEquals(live, v.AppliedValue)) applied++;
-            else if (ValueEquals(live, v.DefaultValue)) def++;
+            if (ValueEquals(live, liveKind, v.AppliedValue, v.Kind)) applied++;
+            else if (ValueEquals(live, liveKind, v.DefaultValue, v.Kind)) def++;
         }
         if (applied == _values.Length) return TweakState.Applied;
         if (def == _values.Length) return TweakState.Default;
@@ -243,13 +243,15 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
     private sealed record WriteSnapshot(CapturedValue Original, ExpectedValue Expected, bool Attempted);
     private sealed record ExpectedValue(bool KeyAbsent, bool ValueExists, object? Value, RegistryValueKind? Kind);
 
-    private static object? ReadValue(RegistryValueSpec v)
+    private static (object? Value, RegistryValueKind Kind) ReadValue(RegistryValueSpec v)
     {
         try
         {
             using var root = OpenRoot(v.Hive);
             using var key = root.OpenSubKey(v.SubKey);
-            return key?.GetValue(v.Name);
+            // Unexpanded, so a REG_EXPAND_SZ compares as written, not as this account expands it.
+            object? value = key?.GetValue(v.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            return value is null ? (null, RegistryValueKind.Unknown) : (value, key!.GetValueKind(v.Name));
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException)
         {
@@ -261,7 +263,7 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
         catch (Exception)
         {
             // Any other unexpected failure: treat the value as absent rather than crash detection.
-            return null;
+            return (null, RegistryValueKind.Unknown);
         }
     }
 
@@ -274,10 +276,53 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
         _ => throw new ArgumentOutOfRangeException(nameof(hive)),
     };
 
-    private static bool ValueEquals(object? live, object? expected)
+    /// <summary>
+    /// Whether a live value is the one a spec expects. The kind matters: Windows reads a DWORD
+    /// policy as a DWORD, so a REG_SZ "0" written by another tool is not the DWORD 0 and must not
+    /// show as Applied. REG_SZ and REG_EXPAND_SZ count as the same kind. Binary and multi-string
+    /// values compare by content; text compares without regard to case, as Windows reads it.
+    /// </summary>
+    internal static bool ValueEquals(object? live, RegistryValueKind liveKind, object? expected, RegistryValueKind expectedKind)
     {
         if (live is null || expected is null) return live is null && expected is null;
-        if (live is int li && expected is int ei) return li == ei;
-        return string.Equals(Convert.ToString(live), Convert.ToString(expected), StringComparison.OrdinalIgnoreCase);
+        if (!SameKind(liveKind, expectedKind)) return false;
+        switch (expectedKind)
+        {
+            case RegistryValueKind.DWord:
+                return AsUInt32(live) is { } l32 && AsUInt32(expected) is { } e32 && l32 == e32;
+            case RegistryValueKind.QWord:
+                return AsUInt64(live) is { } l64 && AsUInt64(expected) is { } e64 && l64 == e64;
+            case RegistryValueKind.String or RegistryValueKind.ExpandString:
+                return live is string ls && expected is string es && string.Equals(ls, es, StringComparison.OrdinalIgnoreCase);
+            case RegistryValueKind.MultiString:
+                return live is string[] lm && expected is string[] em && lm.SequenceEqual(em, StringComparer.OrdinalIgnoreCase);
+            case RegistryValueKind.Binary:
+                return live is byte[] lb && expected is byte[] eb && lb.AsSpan().SequenceEqual(eb);
+            default:
+                return ExactValueEquals(live, expected);
+        }
     }
+
+    private static bool SameKind(RegistryValueKind a, RegistryValueKind b) =>
+        a == b || (IsText(a) && IsText(b));
+
+    private static bool IsText(RegistryValueKind k) => k is RegistryValueKind.String or RegistryValueKind.ExpandString;
+
+    // A DWORD reads back as int; a spec may give it as int or uint (e.g. 0xFFFFFFFF).
+    private static uint? AsUInt32(object value) => value switch
+    {
+        int i => unchecked((uint)i),
+        uint u => u,
+        long l when l is >= int.MinValue and <= uint.MaxValue => unchecked((uint)l),
+        _ => null,
+    };
+
+    private static ulong? AsUInt64(object value) => value switch
+    {
+        long l => unchecked((ulong)l),
+        ulong u => u,
+        int i => unchecked((ulong)(long)i),
+        uint u => u,
+        _ => null,
+    };
 }
