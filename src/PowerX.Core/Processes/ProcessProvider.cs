@@ -14,7 +14,16 @@ public sealed class ProcessProvider
 {
     private readonly ILogger _log;
     private readonly int _logicalCount;
-    private Dictionary<int, Sample> _prev = new();
+    // Per-PID state carried from one pass to the next. Besides the counters behind the rates it
+    // keeps the name string and the start time made last pass, so a process that is still there
+    // (almost all of them, every tick) reuses them: that saves ~400 strings and ~400 local-time
+    // conversions (DateTimeOffset.FromFileTime) a second. Two dictionaries are swapped each pass
+    // rather than a new one allocated.
+    private Dictionary<int, PrevEntry> _prev = new(400);
+    private Dictionary<int, PrevEntry> _next = new(400);
+
+    private readonly record struct PrevEntry(
+        long Cpu100Ns, long IoBytes, DateTimeOffset At, long CreateTime, string Name, DateTimeOffset? StartTime);
 
     /// <summary>What one pass saw of a process, for the next pass's rates. The creation time tells
     /// a reused PID apart from the process that had it before.</summary>
@@ -65,7 +74,8 @@ public sealed class ProcessProvider
             }
 
             var list = new List<ProcessInfo>(400);
-            var next = new Dictionary<int, Sample>(400);
+            var next = _next;
+            next.Clear();
             byte* p = (byte*)buffer;
             int totalThreads = 0;
 
@@ -86,13 +96,19 @@ public sealed class ProcessProvider
                 long cpu100Ns = e.KernelTime + e.UserTime;
                 long ioBytes = e.ReadTransferCount + e.WriteTransferCount + e.OtherTransferCount;
 
-                var sample = new Sample(cpu100Ns, ioBytes, e.CreateTime, now);
-                var (cpuPercent, ioRate) = Rates(_prev.TryGetValue(pid, out var prev) ? prev : null, sample, _logicalCount);
-                next[pid] = sample;
-
+                bool hasPrev = _prev.TryGetValue(pid, out var prev);
+                var (cpuPercent, ioRate) = Rates(
+                    hasPrev ? new Sample(prev.Cpu100Ns, prev.IoBytes, prev.CreateTime, prev.At) : null,
+                    new Sample(cpu100Ns, ioBytes, e.CreateTime, now), _logicalCount);
+                // The same PID with the same creation time is the same process as last pass.
+                bool same = hasPrev && prev.CreateTime == e.CreateTime;
                 string name = e.ImageNameLength > 0 && e.ImageNameBuffer != 0
-                    ? new string((char*)e.ImageNameBuffer, 0, e.ImageNameLength / 2)
+                    ? ReuseName(same ? prev.Name : null, new ReadOnlySpan<char>((char*)e.ImageNameBuffer, e.ImageNameLength / 2))
                     : pid == 0 ? "System Idle Process" : "System";
+                DateTimeOffset? startTime = same
+                    ? prev.StartTime
+                    : e.CreateTime > 0 ? DateTimeOffset.FromFileTime(e.CreateTime) : null;
+                next[pid] = new PrevEntry(cpu100Ns, ioBytes, now, e.CreateTime, name, startTime);
 
                 totalThreads += (int)e.NumberOfThreads;
 
@@ -110,9 +126,7 @@ public sealed class ProcessProvider
                     PrivateBytes = e.PrivatePageCount,
                     IoBytesPerSec = ioRate,
                     HardFaultDelta = e.HardFaultCount,
-                    StartTime = e.CreateTime > 0
-                        ? DateTimeOffset.FromFileTime(e.CreateTime)
-                        : null,
+                    StartTime = startTime,
                     TotalProcessorTime = TimeSpan.FromTicks(cpu100Ns),
                 });
 
@@ -120,6 +134,7 @@ public sealed class ProcessProvider
                 p += e.NextEntryOffset;
             }
 
+            _next = _prev;
             _prev = next;
             return new ProcessSnapshot(list, now, list.Count, totalThreads);
         }
@@ -147,6 +162,10 @@ public sealed class ProcessProvider
         double io = Math.Max(0, (now.IoBytes - p.IoBytes) / secs);
         return (cpu, io);
     }
+
+    /// <summary>The previous pass's name when the characters are unchanged, else a new string.</summary>
+    internal static string ReuseName(string? previous, ReadOnlySpan<char> chars) =>
+        previous is not null && chars.SequenceEqual(previous) ? previous : new string(chars);
 
     /// <summary>Build a parent→children map for tree views. Roots are entries whose parent is absent.</summary>
     public static IReadOnlyDictionary<int, List<ProcessInfo>> BuildTree(ProcessSnapshot snapshot)
