@@ -15,6 +15,10 @@ public sealed class ProgramVm
         (string.IsNullOrWhiteSpace(Program.Version) ? "" : $"v{Program.Version}   ") +
         (Program.InstalledOn is { } d ? $"installed {d:yyyy-MM-dd}   " : "") +
         Program.Scope;
+    /// <summary>Publisher and meta on one line, for the hover text of the trimmed line.</summary>
+    public string Detail => $"{Publisher}   {Meta}";
+    /// <summary>What a screen reader announces for the row's button: every row has one.</summary>
+    public string UninstallLabel => $"Uninstall {Name}";
 }
 
 public sealed partial class ProgramsPage : Page
