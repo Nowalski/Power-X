@@ -47,6 +47,11 @@ public sealed class AppSettings
     public List<string> HiddenHomeCards { get; set; } = [];
     /// <summary>True once the first-run welcome has been shown or dismissed.</summary>
     public bool WelcomeDone { get; set; }
+    /// <summary>Storage explorer: the drive or folder last scanned, offered (and scanned) first on
+    /// the next visit. Empty for the first root in the list.</summary>
+    public string StorageRoot { get; set; } = "";
+    /// <summary>Storage explorer: the view last picked (Folders, LargestFiles, FileTypes, OldFiles, Duplicates).</summary>
+    public string StorageView { get; set; } = "Folders";
 
     // Main window placement in physical pixels (AppWindow coordinates), as it was when PowerX
     // last closed. Width 0 = never saved. X/Y/Width/Height are the restored (not maximized)
@@ -79,6 +84,8 @@ public sealed class AppSettings
                     s.RecentCommands ??= new List<string>();
                     s.HiddenHomeCards ??= new List<string>();
                     s.ProcessColumnWidths ??= "";
+                    s.StorageRoot ??= "";
+                    s.StorageView ??= "Folders";
                     return s;
                 }
             }

@@ -921,6 +921,29 @@ internal static class DemoData
         return b.Build();
     }
 
+    /// <summary>What a scan of the demo drive would report at <paramref name="fraction"/> of the way:
+    /// the top-level folders fill in one after another, as the real depth-first scan does.</summary>
+    public static StorageScanProgress StorageProgress(StorageTree tree, double fraction, TimeSpan elapsed)
+    {
+        var all = tree.Children(StorageTree.Root, StorageSort.Name);
+        var folders = all.Where(c => c.IsDirectory).ToList();
+        var files = all.Where(c => !c.IsDirectory).ToList();
+        int n = Math.Max(1, folders.Count);
+        var live = new List<StorageLiveFolder>();
+        string current = tree.RootPath;
+        for (int i = 0; i < folders.Count; i++)
+        {
+            double f = Math.Clamp(fraction * n - i, 0, 1);
+            if (f > 0 && f < 1) current = System.IO.Path.Combine(tree.RootPath, folders[i].Name);
+            live.Add(new StorageLiveFolder(folders[i].Name, (long)(folders[i].Size * f), (long)(folders[i].Files * f)));
+        }
+        live.Sort((a, b) => b.Bytes.CompareTo(a.Bytes));
+        long rootBytes = files.Sum(f => f.Size), rootFiles = files.Count;
+        var root = tree.Folder(StorageTree.Root);
+        return new StorageScanProgress(live.Sum(l => l.Files) + rootFiles, (long)(root.Folders * fraction),
+            live.Sum(l => l.Bytes) + rootBytes, current, elapsed, new StorageLiveTotals(live, folders.Count, rootBytes, rootFiles));
+    }
+
     public static DuplicateResult Duplicates(string root)
     {
         string P(params string[] parts) => System.IO.Path.Combine([root, .. parts]);
