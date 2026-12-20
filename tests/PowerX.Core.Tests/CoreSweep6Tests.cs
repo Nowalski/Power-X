@@ -1,6 +1,8 @@
 using FluentAssertions;
 using PowerX.Core.Processes;
+using PowerX.Core.Programs;
 using PowerX.Core.Services;
+using PowerX.Core.Startup;
 using Xunit;
 
 namespace PowerX.Core.Tests;
@@ -76,5 +78,26 @@ public class CoreSweep6Tests
         ServiceProvider.ResolveIndirect($"@x{Guid.NewGuid():N}.dll,-1", _ => throw new DllNotFoundException())
             .Should().BeEmpty("a raw DLL reference must never reach the screen");
         ServiceProvider.ResolveIndirect("Plain text", _ => "never asked").Should().Be("Plain text");
+    }
+
+    [Theory]
+    [InlineData(typeof(System.Security.SecurityException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(DirectoryNotFoundException))]
+    public void One_unreadable_startup_location_does_not_fail_the_whole_list(Type exceptionType)
+    {
+        var after = false;
+        StartupProvider.Tolerant(() => throw (Exception)Activator.CreateInstance(exceptionType)!);
+        StartupProvider.Tolerant(() => after = true);
+        after.Should().BeTrue();
+        InstalledPrograms.IsUnreadable((Exception)Activator.CreateInstance(exceptionType)!).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_programming_error_while_reading_startup_entries_is_not_swallowed()
+    {
+        var act = () => StartupProvider.Tolerant(() => throw new NullReferenceException());
+        act.Should().Throw<NullReferenceException>();
     }
 }

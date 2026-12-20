@@ -77,38 +77,54 @@ public static class InstalledPrograms
 
         foreach (var name in root.GetSubKeyNames())
         {
-            using var key = root.OpenSubKey(name);
-            if (key is null) continue;
-
-            string? display = key.GetValue("DisplayName") as string;
-            if (string.IsNullOrWhiteSpace(display)) continue;
-            if (key.GetValue("SystemComponent") is 1) continue;
-            if (key.GetValue("ParentKeyName") is string) continue;             // component of another product
-            string releaseType = key.GetValue("ReleaseType") as string ?? "";
-            if (releaseType is "Update" or "Hotfix" or "Security Update") continue;
-            if (display.StartsWith("KB", StringComparison.OrdinalIgnoreCase) &&
-                display.Length > 2 && char.IsDigit(display[2])) continue;
-            if (display.StartsWith("Update for ", StringComparison.OrdinalIgnoreCase)) continue;
-
-            string uninstall = key.GetValue("UninstallString") as string ?? "";
-            string quiet = key.GetValue("QuietUninstallString") as string ?? "";
-            if (uninstall.Length == 0 && quiet.Length == 0) continue;
-
-            long sizeKb = key.GetValue("EstimatedSize") is int s ? s : 0;
-
-            into.Add(new InstalledProgram
+            try { ReadOne(root, name, scope, into); }
+            catch (Exception ex) when (IsUnreadable(ex))
             {
-                Name = display.Trim(),
-                Version = (key.GetValue("DisplayVersion") as string ?? "").Trim(),
-                Publisher = (key.GetValue("Publisher") as string ?? "").Trim(),
-                InstalledOn = ParseInstallDate(key.GetValue("InstallDate") as string),
-                EstimatedSizeBytes = sizeKb * 1024L,
-                UninstallCommand = uninstall.Length > 0 ? uninstall : quiet,
-                QuietUninstallCommand = quiet.Length > 0 ? quiet : null,
-                IsMsi = uninstall.Contains("msiexec", StringComparison.OrdinalIgnoreCase),
-                Scope = scope,
-            });
+                // One entry locked down by its installer (some security products deny reading
+                // their own Uninstall key) used to throw out of Enumerate, and the Programs page
+                // showed "Could not read installed programs" instead of every other program.
+            }
         }
+    }
+
+    /// <summary>A registry or file read that failed because of its permissions or because the
+    /// key or file went away meanwhile: skip that one item, keep the rest of the list.</summary>
+    internal static bool IsUnreadable(Exception ex) =>
+        ex is System.Security.SecurityException or UnauthorizedAccessException or IOException;
+
+    private static void ReadOne(RegistryKey root, string name, string scope, List<InstalledProgram> into)
+    {
+        using var key = root.OpenSubKey(name);
+        if (key is null) return;
+
+        string? display = key.GetValue("DisplayName") as string;
+        if (string.IsNullOrWhiteSpace(display)) return;
+        if (key.GetValue("SystemComponent") is 1) return;
+        if (key.GetValue("ParentKeyName") is string) return;             // component of another product
+        string releaseType = key.GetValue("ReleaseType") as string ?? "";
+        if (releaseType is "Update" or "Hotfix" or "Security Update") return;
+        if (display.StartsWith("KB", StringComparison.OrdinalIgnoreCase) &&
+            display.Length > 2 && char.IsDigit(display[2])) return;
+        if (display.StartsWith("Update for ", StringComparison.OrdinalIgnoreCase)) return;
+
+        string uninstall = key.GetValue("UninstallString") as string ?? "";
+        string quiet = key.GetValue("QuietUninstallString") as string ?? "";
+        if (uninstall.Length == 0 && quiet.Length == 0) return;
+
+        long sizeKb = key.GetValue("EstimatedSize") is int s ? s : 0;
+
+        into.Add(new InstalledProgram
+        {
+            Name = display.Trim(),
+            Version = (key.GetValue("DisplayVersion") as string ?? "").Trim(),
+            Publisher = (key.GetValue("Publisher") as string ?? "").Trim(),
+            InstalledOn = ParseInstallDate(key.GetValue("InstallDate") as string),
+            EstimatedSizeBytes = sizeKb * 1024L,
+            UninstallCommand = uninstall.Length > 0 ? uninstall : quiet,
+            QuietUninstallCommand = quiet.Length > 0 ? quiet : null,
+            IsMsi = uninstall.Contains("msiexec", StringComparison.OrdinalIgnoreCase),
+            Scope = scope,
+        });
     }
 
     private static DateTimeOffset? ParseInstallDate(string? s) =>

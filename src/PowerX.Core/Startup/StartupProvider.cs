@@ -91,14 +91,17 @@ public static class StartupProvider
     public static IReadOnlyList<StartupEntry> Enumerate()
     {
         var list = new List<StartupEntry>();
-        ReadRun(list, Registry.CurrentUser, RunKey, StartupSource.RunUser, ApprovedRun, Registry.CurrentUser);
-        ReadRun(list, Registry.LocalMachine, RunKey, StartupSource.RunMachine, ApprovedRun, Registry.LocalMachine);
-        ReadRun(list, Registry.LocalMachine, RunKey32, StartupSource.RunMachine32, ApprovedRun32, Registry.LocalMachine);
-        ReadRun(list, Registry.CurrentUser, RunOnceKey, StartupSource.RunOnceUser, null, null);
-        ReadRun(list, Registry.LocalMachine, RunOnceKey, StartupSource.RunOnceMachine, null, null);
-        ReadRun(list, Registry.LocalMachine, RunOnceKey32, StartupSource.RunOnceMachine32, null, null);
-        ReadFolder(list, UserStartupFolder, StartupSource.StartupFolderUser, Registry.CurrentUser);
-        ReadFolder(list, CommonStartupFolder, StartupSource.StartupFolderCommon, Registry.LocalMachine);
+        // Each location on its own: one that cannot be read (a Run key or Startup folder whose
+        // permissions were tightened by some security tool) used to throw out of Enumerate, and
+        // the Startup page showed an error instead of every entry it could read.
+        Tolerant(() => ReadRun(list, Registry.CurrentUser, RunKey, StartupSource.RunUser, ApprovedRun, Registry.CurrentUser));
+        Tolerant(() => ReadRun(list, Registry.LocalMachine, RunKey, StartupSource.RunMachine, ApprovedRun, Registry.LocalMachine));
+        Tolerant(() => ReadRun(list, Registry.LocalMachine, RunKey32, StartupSource.RunMachine32, ApprovedRun32, Registry.LocalMachine));
+        Tolerant(() => ReadRun(list, Registry.CurrentUser, RunOnceKey, StartupSource.RunOnceUser, null, null));
+        Tolerant(() => ReadRun(list, Registry.LocalMachine, RunOnceKey, StartupSource.RunOnceMachine, null, null));
+        Tolerant(() => ReadRun(list, Registry.LocalMachine, RunOnceKey32, StartupSource.RunOnceMachine32, null, null));
+        Tolerant(() => ReadFolder(list, UserStartupFolder, StartupSource.StartupFolderUser, Registry.CurrentUser));
+        Tolerant(() => ReadFolder(list, CommonStartupFolder, StartupSource.StartupFolderCommon, Registry.LocalMachine));
 
         foreach (var task in ScheduledTasks.Enumerate())
         {
@@ -115,6 +118,14 @@ public static class StartupProvider
         }
 
         return list.OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Runs one read; a permission or I/O failure skips that location (see
+    /// <see cref="InstalledPrograms.IsUnreadable"/>) instead of failing the whole list.</summary>
+    internal static void Tolerant(Action read)
+    {
+        try { read(); }
+        catch (Exception ex) when (InstalledPrograms.IsUnreadable(ex)) { }
     }
 
     /// <summary>True when <see cref="SetEnabled"/> can actually change this entry's state.</summary>
