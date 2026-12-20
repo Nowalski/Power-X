@@ -51,7 +51,8 @@ internal static class StartupCommand
             string impact = BootPerformance.MatchEntry(bootItems, e) is { Impact: not StartupImpact.NotMeasured } b
                 ? $"{Colour(b.Impact)} +{b.DegradationMs / 1000.0:0.0}s"
                 : "";
-            string note = e.Broken ? "[red]program missing[/]" : "";
+            string note = e.Broken ? "[red]program missing[/]"
+                : e.Unavailable ? "[yellow]drive or share not connected[/]" : "";
             table.AddRow(state, Markup.Escape(Trunc(e.Name, 36)), Markup.Escape(e.SourceLabel), impact, note);
         }
         AnsiConsole.Write(table);

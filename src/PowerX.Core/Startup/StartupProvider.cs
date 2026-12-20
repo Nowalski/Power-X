@@ -41,6 +41,12 @@ public sealed record StartupEntry
     /// uninstalled without cleaning up after itself. Safe to remove.</summary>
     public bool Broken { get; init; }
 
+    /// <summary>The command names a program on a drive or network share that is not reachable
+    /// right now (an unplugged USB drive, a share that is offline), so PowerX could not check
+    /// whether the program is still there. Never <see cref="Broken"/> at the same time: the
+    /// entry may work fine the next time the drive is connected, so it is not offered for removal.</summary>
+    public bool Unavailable { get; init; }
+
     public string SourceLabel => Source switch
     {
         StartupSource.RunUser => "Registry · this user",
@@ -284,7 +290,7 @@ public static class StartupProvider
         {
             if (string.IsNullOrEmpty(name)) continue;
             string command = key.GetValue(name)?.ToString() ?? "";
-            var (exe, broken) = ResolveExe(command);
+            var (exe, broken, unavailable) = ResolveExe(command, wow32: source is StartupSource.RunMachine32 or StartupSource.RunOnceMachine32);
             list.Add(new StartupEntry
             {
                 Name = name,
@@ -293,6 +299,7 @@ public static class StartupProvider
                 Enabled = IsApproved(approved, name),
                 ExecutablePath = exe,
                 Broken = broken,
+                Unavailable = unavailable,
                 Publisher = exe is not null ? SafeCompany(exe) : null,
             });
         }
@@ -307,7 +314,7 @@ public static class StartupProvider
             if (file.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
             string name = Path.GetFileName(file);
             string? exe = null;
-            bool broken = false;
+            bool broken = false, unavailable = false;
             if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             {
                 exe = file;
@@ -316,7 +323,10 @@ public static class StartupProvider
             {
                 string? target = Interop.ShellLink.ResolveTarget(file);
                 if (target is not null && File.Exists(target)) exe = target;
-                else if (target is not null) broken = true;   // shortcut resolves, but the target is gone
+                // The shortcut resolves, but the target is not there: gone, unless it is on a
+                // drive or share that is simply not connected right now.
+                else if (target is not null && !RootAvailable(target)) unavailable = true;
+                else if (target is not null) broken = true;
             }
             list.Add(new StartupEntry
             {
@@ -326,6 +336,7 @@ public static class StartupProvider
                 Enabled = IsApproved(approved, name),
                 ExecutablePath = exe,
                 Broken = broken,
+                Unavailable = unavailable,
                 Publisher = exe is not null ? SafeCompany(exe) : null,
             });
         }
@@ -340,24 +351,88 @@ public static class StartupProvider
     /// <summary>Resolves a Run-key command to the program file it points at. When the file cannot
     /// be found, <c>Broken</c> says whether the command actually named a specific path (so it is a
     /// leftover worth flagging) as opposed to a bare command name PowerX did not try to search
-    /// PATH for.</summary>
-    private static (string? Exe, bool Broken) ResolveExe(string command)
+    /// PATH for, and <c>Unavailable</c> that the path is on a drive or share that is not
+    /// reachable now, so it could not be checked either way.</summary>
+    /// <param name="wow32">The entry comes from a WOW6432Node key.</param>
+    internal static (string? Exe, bool Broken, bool Unavailable) ResolveExe(string command, bool wow32 = false)
+        => ResolveExe(command, wow32, File.Exists, RootAvailable, Environment.GetEnvironmentVariable);
+
+    /// <summary><see cref="ResolveExe(string, bool)"/> with the file system and environment passed
+    /// in, so the decision can be tested without real drives.</summary>
+    internal static (string? Exe, bool Broken, bool Unavailable) ResolveExe(string command, bool wow32,
+        Func<string, bool> fileExists, Func<string, bool> rootAvailable, Func<string, string?> env)
     {
         command = command.Trim();
-        if (command.Length == 0) return (null, false);
+        if (command.Length == 0) return (null, false, false);
 
         // Handles a quoted path, and an unquoted path that itself contains spaces
         // (e.g. C:\Program Files\App\app.exe --flag), by splitting at the .exe boundary.
-        string path = InstalledPrograms.SplitCommand(command).File;
+        string raw = InstalledPrograms.SplitCommand(command).File;
 
         try
         {
-            path = Environment.ExpandEnvironmentVariables(path);
-            if (File.Exists(path)) return (Path.GetFullPath(path), false);
+            string path = Expand(raw, env);
+            if (fileExists(path)) return (FullPath(path), false, false);
+
             bool looksLikeASpecificPath = path.Length > 2 && (path[1] == ':' || path.StartsWith(@"\\", StringComparison.Ordinal));
-            return (null, looksLikeASpecificPath);
+            if (!looksLikeASpecificPath) return (null, false, false);
+
+            // A program on an unplugged USB drive or an offline network share is not missing,
+            // it is out of reach: flagging it Broken offered a working entry for removal.
+            if (PathRoot(path) is { } root && !rootAvailable(root)) return (null, false, true);
+            return (null, true, false);
         }
-        catch { return (null, false); }
+        catch { return (null, false, false); }
+    }
+
+    private static string FullPath(string path)
+    {
+        try { return Path.GetFullPath(path); } catch { return path; }
+    }
+
+    /// <summary>Expands %NAME% references the way ExpandEnvironmentStrings does: a name with no
+    /// value is left as written.</summary>
+    internal static string Expand(string text, Func<string, string?> env)
+    {
+        if (text.IndexOf('%') < 0) return text;
+        var sb = new System.Text.StringBuilder(text.Length);
+        int i = 0;
+        while (i < text.Length)
+        {
+            int open = text.IndexOf('%', i);
+            int close = open < 0 ? -1 : text.IndexOf('%', open + 1);
+            if (close < 0) { sb.Append(text, i, text.Length - i); break; }
+            sb.Append(text, i, open - i);
+            string name = text[(open + 1)..close];
+            if (name.Length > 0 && env(name) is { } value) { sb.Append(value); i = close + 1; }
+            else { sb.Append('%').Append(name); i = close; }   // the closing % may open the next name
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>The drive (<c>E:\</c>) or share (<c>\\server\share\</c>) a path lives on, or null
+    /// for anything else (a relative path, a <c>\\?\</c> device path).</summary>
+    internal static string? PathRoot(string path)
+    {
+        if (path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/')
+            return path[..2] + "\\";
+        if (!path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith(@"\\?\", StringComparison.Ordinal)
+            || path.StartsWith(@"\\.\", StringComparison.Ordinal))
+            return null;
+        int server = path.IndexOf('\\', 2);
+        if (server <= 2) return null;
+        int share = path.IndexOf('\\', server + 1);
+        if (share < 0) share = path.Length;
+        if (share == server + 1) return null;
+        return path[..share] + "\\";
+    }
+
+    /// <summary>The drive or share the path is on is there (or the path has no such root). Only
+    /// asked after the file itself was not found, so a reachable drive costs nothing extra.</summary>
+    private static bool RootAvailable(string path)
+    {
+        try { return PathRoot(path) is not { } root || Directory.Exists(root); }
+        catch { return true; }
     }
 
     private static string? SafeCompany(string exe)
