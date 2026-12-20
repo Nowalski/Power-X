@@ -66,15 +66,36 @@ public static class ProcessDetailsProvider
         if (h == 0) return null;
         try
         {
-            Span<char> buf = stackalloc char[1024];
-            uint size = (uint)buf.Length;
-            return Kernel32.QueryFullProcessImageNameW(h, 0, buf, ref size)
-                ? new string(buf[..(int)size])
-                : null;
+            return ReadGrowing((Span<char> buf, ref uint size) => Kernel32.QueryFullProcessImageNameW(h, 0, buf, ref size),
+                Marshal.GetLastPInvokeError);
         }
         finally
         {
             ProcessNative.CloseHandle(h);
+        }
+    }
+
+    internal delegate bool BufferQuery(Span<char> buffer, ref uint size);
+
+    private const int ERROR_INSUFFICIENT_BUFFER = 122;
+
+    /// <summary>The longest path Windows can hand back (UNICODE_STRING's limit, in characters).</summary>
+    internal const int MaxPathChars = 32767;
+
+    /// <summary>
+    /// Runs a "fill this buffer, set size to the length" query such as QueryFullProcessImageName,
+    /// doubling the buffer while it answers ERROR_INSUFFICIENT_BUFFER. A fixed 1024-character
+    /// buffer gave no path at all for a program deeper than that (long paths are allowed when
+    /// LongPathsEnabled is on), so its file location, signature and details went missing.
+    /// </summary>
+    internal static string? ReadGrowing(BufferQuery query, Func<int> lastError, int initial = 1024)
+    {
+        for (int length = initial; ; length = Math.Min(length * 2, MaxPathChars + 1))
+        {
+            var buf = new char[length];
+            uint size = (uint)length;
+            if (query(buf, ref size)) return new string(buf, 0, (int)Math.Min(size, (uint)length));
+            if (lastError() != ERROR_INSUFFICIENT_BUFFER || length > MaxPathChars) return null;
         }
     }
 
