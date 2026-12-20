@@ -414,6 +414,17 @@ public sealed class StorageScanTests : IDisposable
     }
 
     [Fact]
+    public void Other_profiles_in_the_users_folder_are_protected_but_their_contents_are_not()
+    {
+        string users = Path.Combine(_root, "Users");
+        var folders = new ProtectedFolders([], [users], [users]);
+        StorageSafety.WhyNotRemovable(Path.Combine(users, "alice"), folders).Should().Contain("profile");
+        StorageSafety.WhyNotRemovable(Path.Combine(users, "Public") + Path.DirectorySeparatorChar, folders).Should().NotBeNull();
+        StorageSafety.WhyNotRemovable(Path.Combine(users, "alice", "Downloads", "big.iso"), folders).Should().BeNull();
+        StorageSafety.WhyNotRemovable(Path.Combine(_root, "UsersBackup"), folders).Should().BeNull();
+    }
+
+    [Fact]
     public void The_live_protected_list_includes_the_profile_and_never_permits_it()
     {
         var current = ProtectedFolders.Current();

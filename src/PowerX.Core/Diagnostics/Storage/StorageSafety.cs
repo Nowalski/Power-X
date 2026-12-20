@@ -5,10 +5,12 @@ namespace PowerX.Core.Diagnostics.Storage;
 /// <summary>The folders the Storage explorer will not offer to send to the Recycle Bin.</summary>
 public sealed record ProtectedFolders(
     IReadOnlyList<string> Subtrees,   // nothing inside these, nor the folder itself
-    IReadOnlyList<string> Exact)      // these folders themselves (their content is the user's)
+    IReadOnlyList<string> Exact,      // these folders themselves (their content is the user's)
+    IReadOnlyList<string>? ExactChildrenOf = null)   // every folder directly inside these (each profile in Users)
 {
-    /// <summary>This PC's: Windows, Program Files (both), ProgramData, the Users folder, the
-    /// current user's profile root and its well-known folders (Desktop, Documents, Downloads, ...).</summary>
+    /// <summary>This PC's: Windows, Program Files (both), ProgramData (and its Microsoft folder),
+    /// the Users folder and every profile in it (other accounts, Public, Default), the current
+    /// user's profile root and its well-known folders (Desktop, Documents, Downloads, OneDrive, ...).</summary>
     public static ProtectedFolders Current()
     {
         var subtrees = new List<string>();
@@ -20,26 +22,36 @@ public sealed record ProtectedFolders(
         Add(subtrees, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86));
         Add(subtrees, Environment.GetEnvironmentVariable("ProgramW6432"));
         Add(subtrees, Environment.SystemDirectory);
+        string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        if (!string.IsNullOrEmpty(programData)) Add(subtrees, Path.Combine(programData, "Microsoft"));
 
+        var children = new List<string>();
         string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Add(exact, profile);
-        Add(exact, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
-        if (!string.IsNullOrEmpty(profile) && Path.GetDirectoryName(profile.TrimEnd('\\', '/')) is { } users) Add(exact, users);
+        Add(exact, programData);
+        if (!string.IsNullOrEmpty(profile) && Path.GetDirectoryName(profile.TrimEnd('\\', '/')) is { } users)
+        {
+            Add(exact, users);
+            Add(children, users);   // another account's profile is not this user's to throw away
+        }
         foreach (var f in new[]
                  {
                      Environment.SpecialFolder.Desktop, Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.MyMusic,
                      Environment.SpecialFolder.MyPictures, Environment.SpecialFolder.MyVideos, Environment.SpecialFolder.ApplicationData,
                      Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.Favorites,
+                     Environment.SpecialFolder.CommonDesktopDirectory, Environment.SpecialFolder.CommonDocuments,
                  })
             Add(exact, Environment.GetFolderPath(f));
+        try { Add(exact, SafeFolder.KnownFolder(SafeFolder.FolderIdDownloads)); } catch (Exception) { }
+        foreach (var v in new[] { "OneDrive", "OneDriveConsumer", "OneDriveCommercial" })
+            Add(exact, Environment.GetEnvironmentVariable(v));
         if (!string.IsNullOrEmpty(profile))
         {
-            Add(exact, Path.Combine(profile, "Downloads"));
-            Add(exact, Path.Combine(profile, "OneDrive"));
-            Add(exact, Path.Combine(profile, "AppData"));
+            foreach (var name in new[] { "Downloads", "OneDrive", "AppData", "Saved Games", "Contacts", "Links", "Searches", "3D Objects" })
+                Add(exact, Path.Combine(profile, name));
             Add(exact, Path.Combine(profile, "AppData", "LocalLow"));
         }
-        return new ProtectedFolders(subtrees, exact);
+        return new ProtectedFolders(subtrees, exact, children);
     }
 }
 
@@ -50,7 +62,8 @@ public sealed record ProtectedFolders(
 public static partial class StorageSafety
 {
     private static readonly string[] RootSystemNames =
-        ["pagefile.sys", "hiberfil.sys", "swapfile.sys", "$Recycle.Bin", "System Volume Information", "Recovery", "Boot", "bootmgr", "$WinREAgent"];
+        ["pagefile.sys", "hiberfil.sys", "swapfile.sys", "$Recycle.Bin", "System Volume Information", "Recovery", "Boot", "bootmgr", "$WinREAgent",
+         "Documents and Settings", "Config.Msi", "DumpStack.log.tmp", "BOOTNXT", "EFI"];
 
     /// <summary>Why <paramref name="path"/> may not be sent to the Recycle Bin, or null when it may.</summary>
     public static string? WhyNotRemovable(string path, ProtectedFolders folders)
@@ -80,6 +93,11 @@ public static partial class StorageSafety
         foreach (var e in folders.Exact)
             if (norm.Equals(Norm(e), StringComparison.OrdinalIgnoreCase))
                 return "Windows and your user profile rely on this folder. Its contents can go, the folder itself stays.";
+        int cut = norm.LastIndexOf('\\');
+        if (folders.ExactChildrenOf is { } parents && cut > 0)
+            foreach (var c in parents)
+                if (Norm(c).Length > 0 && norm[..cut].Equals(Norm(c), StringComparison.OrdinalIgnoreCase))
+                    return "This is a user profile. Remove accounts from Settings > Accounts.";
         return null;
     }
 
@@ -96,16 +114,44 @@ public static partial class StorageSafety
         if (WhyNotRemovable(path, folders) is { } why) return why;
         if (!OperatingSystem.IsWindows()) return "The Recycle Bin is only available on Windows.";
         if (!File.Exists(path) && !Directory.Exists(path)) return "It is no longer there.";
+        // The checks above read the path as text. Ask Windows where the item really is (the
+        // item itself, never what it links to): a folder above it that is a junction, or an 8.3
+        // short name (C:\PROGRA~1), would otherwise lead the elevated shell somewhere the text
+        // check never saw. Only the real path is accepted, and it is what the shell is given.
+        if (RealPath(path) is not { } real) return "Windows could not say where it is, so it was left alone.";
+        if (!real.Equals(Norm(Path.GetFullPath(path)), StringComparison.OrdinalIgnoreCase))
+            return $"It is reached through a link or a short name; it really is {real}. Open that folder and remove it from there.";
+        if (WhyNotRemovable(real, folders) is { } whyReal) return whyReal;
         var op = new SHFILEOPSTRUCTW
         {
             wFunc = FO_DELETE,
-            pFrom = Path.GetFullPath(path) + "\0\0",
+            pFrom = real + "\0\0",
             fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOERRORUI,
         };
         int rc = SHFileOperationW(ref op);
         if (op.fAnyOperationsAborted) return "Cancelled.";
         if (rc != 0) return $"Windows could not move it to the Recycle Bin (code 0x{rc:X}). It may be in use.";
         return File.Exists(path) || Directory.Exists(path) ? "Part of it could not be moved (in use, or access denied)." : null;
+    }
+
+    /// <summary>The item's final path, as Windows resolves its handle (opened without following
+    /// the item's own link), as an ordinary X:\ or \\server path; null when it cannot be told.</summary>
+    private static string? RealPath(string path)
+    {
+        try
+        {
+            using var h = SafeFolder.OpenNoFollow(path, 0);
+            if (h.IsInvalid) return null;
+            string? final = SafeFolder.FinalPath(h);
+            if (final is null) return null;
+            string plain = SafeFolder.StripDevicePrefix(final);
+            // A volume without a drive letter comes back as Volume{guid}\...: not checkable.
+            if (!(plain.Length >= 3 && char.IsAsciiLetter(plain[0]) && plain[1] == ':' && plain[2] == '\\')
+                && !plain.StartsWith(@"\\", StringComparison.Ordinal))
+                return null;
+            return Norm(plain);
+        }
+        catch (Exception) { return null; }
     }
 
     private const uint FO_DELETE = 3;
