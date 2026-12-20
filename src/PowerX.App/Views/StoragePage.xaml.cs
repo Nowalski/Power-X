@@ -259,6 +259,7 @@ public sealed partial class StoragePage : Page
 
             var open = new Button { Content = "Open", VerticalAlignment = VerticalAlignment.Center, Tag = entry.Path };
             open.Click += Open_Click;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, $"Open {entry.Name}");
 
             var grid = new Grid { ColumnSpacing = 12 };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

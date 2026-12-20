@@ -141,6 +141,9 @@ public sealed partial class DebloatPage : Page
         var check = new CheckBox { IsChecked = vm.Selected, IsEnabled = vm.CanRemove && !_busy, VerticalAlignment = VerticalAlignment.Center, MinWidth = 32 };
         check.Checked += (_, _) => vm.Selected = true;
         check.Unchecked += (_, _) => vm.Selected = false;
+        // Row controls name their app: a screen reader otherwise hears 80 unnamed check boxes
+        // and 80 buttons all called "Remove".
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(check, $"Select {vm.DisplayName}");
 
         // A WrapPanel, not a horizontal StackPanel: a StackPanel measures at infinite width, so a
         // long name next to both chips ran past the card edge and was clipped. Here the chips move
@@ -163,6 +166,8 @@ public sealed partial class DebloatPage : Page
 
         var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center, IsEnabled = vm.CanRemove && !_busy };
         remove.Click += async (_, _) => await RemoveOne(vm);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, $"Remove {vm.DisplayName}");
+        ToolTipService.SetToolTip(remove, $"Remove {vm.DisplayName}");
         _rowControls.Add((vm, check, remove));
 
         var grid = new Grid { ColumnSpacing = 10 };
