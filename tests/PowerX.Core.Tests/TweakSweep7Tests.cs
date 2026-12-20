@@ -133,3 +133,51 @@ public class GpuAggregationTests
         kept.Select(k => k.Name).Should().Equal("RTX 4090", "RTX 4090 (2)");
     }
 }
+
+public class ReliabilityLanguageTests
+{
+    [Fact]
+    public void A_german_crash_record_still_names_the_faulting_module()
+    {
+        var crash = new PowerX.Core.Diagnostics.ReliabilityRecord
+        {
+            When = DateTimeOffset.Now, Category = PowerX.Core.Diagnostics.ReliabilityCategory.AppFailure,
+            Source = "Application Error", EventId = 1000,
+            Message = "Name der fehlerhaften Anwendung: game.exe, Version: 1.0.0.0\r\nName des fehlerhaften Moduls: nvwgf2umx.dll\r\nAusnahmecode: 0xc0000005",
+            InsertionStrings = ["game.exe", "1.0.0.0", "65f0", "nvwgf2umx.dll", "32.0", "65f1", "c0000005", "0000000000012345"],
+        };
+        PowerX.Core.Diagnostics.ReliabilityHistory.Summarize(crash).Should().Be("Crashed in nvwgf2umx.dll (0xc0000005)");
+    }
+
+    [Fact]
+    public void A_localized_update_failure_keeps_its_error_code()
+    {
+        var update = new PowerX.Core.Diagnostics.ReliabilityRecord
+        {
+            When = DateTimeOffset.Now, Category = PowerX.Core.Diagnostics.ReliabilityCategory.Update,
+            Source = "Microsoft-Windows-WindowsUpdateClient", EventId = 20, Failed = true,
+            Message = "Installationsfehler: Fehler 0x80073D02 beim Installieren des folgenden Updates: X.",
+        };
+        PowerX.Core.Diagnostics.ReliabilityHistory.Summarize(update).Should().StartWith("Failed with error 0x80073D02: the app was in use");
+        PowerX.Core.Diagnostics.ReliabilityHistory.Summarize(update with { Message = "x", InsertionStrings = ["0x80070103", "Driver"] })
+            .Should().StartWith("Failed with error 0x80070103: the same or a newer driver");
+    }
+
+    [Theory]
+    [InlineData("1603", true)]
+    [InlineData("0", false)]
+    [InlineData("3010", false)]
+    public void MsiFailed_reads_the_status_insertion_string_in_any_language(string status, bool failed) =>
+        PowerX.Core.Diagnostics.ReliabilityHistory.MsiFailed("MsiInstaller",
+            "Windows Installer hat das Produkt installiert. Erfolgs- oder Fehlerstatus der Installation: " + status + ".",
+            ["Produkt", "1.0", "1031", status, "Hersteller"], 1033).Should().Be(failed);
+
+    [Theory]
+    [InlineData("c0000005", "0xc0000005")]
+    [InlineData("0x80070643", "0x80070643")]
+    [InlineData("-1073741819", "0xc0000005")]
+    [InlineData("5", null)]
+    [InlineData("", null)]
+    public void HexCode_normalizes_codes(string raw, string? expected) =>
+        PowerX.Core.Diagnostics.ReliabilityHistory.HexCode(raw).Should().Be(expected);
+}

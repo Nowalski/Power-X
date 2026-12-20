@@ -50,6 +50,9 @@ public sealed record ReliabilityRecord
     public string Message { get; init; } = "";
     /// <summary>True for an install or update that failed rather than succeeded.</summary>
     public bool Failed { get; init; }
+    /// <summary>The event's raw insertion strings (Win32_ReliabilityRecords.InsertionStrings): the
+    /// same data in every display language, unlike <see cref="Message"/>.</summary>
+    public IReadOnlyList<string> InsertionStrings { get; init; } = [];
 }
 
 /// <summary>Reliability Monitor's daily 1-10 score.</summary>
@@ -203,7 +206,7 @@ public static class ReliabilityHistory
         {
             string dmtf = ManagementDateTimeConverter.ToDmtfDateTime(since.LocalDateTime);
             using var s = new ManagementObjectSearcher(@"root\cimv2",
-                "SELECT TimeGenerated, SourceName, EventIdentifier, ProductName, Message FROM Win32_ReliabilityRecords " +
+                "SELECT TimeGenerated, SourceName, EventIdentifier, ProductName, Message, InsertionStrings FROM Win32_ReliabilityRecords " +
                 $"WHERE TimeGenerated >= '{dmtf}'");
             s.Options.Timeout = TimeSpan.FromSeconds(20);
             foreach (ManagementObject o in s.Get())
@@ -217,8 +220,9 @@ public static class ReliabilityHistory
                         int id = o["EventIdentifier"] is { } v ? Convert.ToInt32(v, CultureInfo.InvariantCulture) : 0;
                         string product = TidyProduct(o["ProductName"]?.ToString()?.Trim() ?? "");
                         string message = o["Message"]?.ToString()?.Trim() ?? "";
+                        string[] inserts = o["InsertionStrings"] as string[] ?? [];
                         var (cat, failed) = Classify(source, id);
-                        failed |= MsiFailed(source, message);
+                        failed |= MsiFailed(source, message, inserts, id);
                         list.Add(new ReliabilityRecord
                         {
                             When = new DateTimeOffset(ManagementDateTimeConverter.ToDateTime(tg)),
@@ -228,6 +232,7 @@ public static class ReliabilityHistory
                             Product = product,
                             Message = message.Length > 600 ? message[..600] + "…" : message,
                             Failed = failed,
+                            InsertionStrings = inserts,
                         });
                     }
                     catch (Exception) { /* one malformed record */ }
@@ -251,21 +256,56 @@ public static class ReliabilityHistory
     /// message starts by repeating the program name and version; what tells you something is the
     /// module that faulted and the exception code. Update failures keep their error code.
     /// </summary>
+    /// <para>
+    /// The message is in the PC's display language, so the fields come from the event's insertion
+    /// strings where their position is fixed (Application Error 1000: 3 faulting module, 6
+    /// exception code; Windows Update 20: 0 error code), and from the English text only as a
+    /// fallback.
+    /// </para>
+    /// </summary>
     public static string Summarize(ReliabilityRecord r)
     {
         string m = r.Message;
+        var ins = r.InsertionStrings;
         if (r.Category == ReliabilityCategory.AppFailure)
         {
+            if (r.Source == "Application Error" && r.EventId == 1000 && ins.Count > 3 && !string.IsNullOrWhiteSpace(ins[3]))
+            {
+                string? exception = ins.Count > 6 ? HexCode(ins[6]) : null;
+                return $"Crashed in {ins[3].Trim()}" + (exception is null ? "" : $" ({exception})");
+            }
             var module = System.Text.RegularExpressions.Regex.Match(m, @"Faulting module name: ([^,\r\n]+)");
             var code = System.Text.RegularExpressions.Regex.Match(m, @"Exception code: (0x[0-9a-fA-F]+)");
             if (module.Success)
                 return $"Crashed in {module.Groups[1].Value.Trim()}" + (code.Success ? $" ({code.Groups[1].Value})" : "");
             if (r.Source == "Application Hang") return "Stopped responding and was closed";
         }
-        var error = System.Text.RegularExpressions.Regex.Match(m, @"error (0x[0-9a-fA-F]{8})");
-        if (r.Failed && error.Success) return "Failed with error " + error.Groups[1].Value + Hint(error.Groups[1].Value);
+        if (r.Failed)
+        {
+            string? err = r.Source == "Microsoft-Windows-WindowsUpdateClient" && r.EventId == 20 && ins.Count > 0
+                ? HexCode(ins[0]) : null;
+            // Any language: the update and Store failure texts carry the code as 0x and 8 digits.
+            if (err is null && System.Text.RegularExpressions.Regex.Match(m, @"\b(0x[0-9a-fA-F]{8})\b") is { Success: true } hex)
+                err = hex.Groups[1].Value;
+            if (err is not null) return "Failed with error " + err + Hint(err);
+        }
         int i = m.IndexOfAny(['\r', '\n']);
         return i < 0 ? m : m[..i];
+    }
+
+    /// <summary>"c0000005", "0xC0000005" or "-1073741819" as "0x" and 8 hex digits, keeping the
+    /// digits' case; null when it is not a 32-bit code. Public to tests.</summary>
+    internal static string? HexCode(string raw)
+    {
+        string t = raw.Trim();
+        string digits = t.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? t[2..] : t;
+        bool prefixed = digits.Length != t.Length;
+        // Without "0x" only a full 8 digits counts, so a short decimal is not mistaken for hex.
+        if ((prefixed ? digits.Length is > 0 and <= 8 : digits.Length == 8) && digits.All(char.IsAsciiHexDigit))
+            return "0x" + digits.PadLeft(8, '0');
+        if (int.TryParse(t, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int i) && i < 0)
+            return "0x" + unchecked((uint)i).ToString("x8", CultureInfo.InvariantCulture);
+        return null;
     }
 
     private static string Hint(string code) => code.ToLowerInvariant() switch
@@ -290,13 +330,18 @@ public static class ReliabilityHistory
     /// Windows Installer logs installs (1033) and removals (1034) with "... success or error
     /// status: N." in the message rather than as separate failure events, so a failed install
     /// (1603, say) only shows there. 0 is success and 3010 is success with a restart needed.
-    /// Public for tests.
+    /// The status is insertion string 3 of 1033 and 1034 in every language; the English message
+    /// is the fallback. Public for tests.
     /// </summary>
-    public static bool MsiFailed(string source, string message)
+    public static bool MsiFailed(string source, string message, IReadOnlyList<string>? insertionStrings = null, int eventId = 0)
     {
         if (source != "MsiInstaller") return false;
-        var m = System.Text.RegularExpressions.Regex.Match(message, @"status:\s*(\d+)");
-        return m.Success && m.Groups[1].Value is not ("0" or "3010");
+        string? status = null;
+        if (eventId is 1033 or 1034 && insertionStrings is { Count: > 3 } ins && ins[3].Trim() is { Length: > 0 } s3 && s3.All(char.IsAsciiDigit))
+            status = s3;
+        if (status is null && System.Text.RegularExpressions.Regex.Match(message, @"status:\s*(\d+)") is { Success: true } m)
+            status = m.Groups[1].Value;
+        return status is not null and not ("0" or "3010");
     }
 
     /// <summary>Group a reliability record the way Reliability Monitor's rows do. Public for tests.</summary>
