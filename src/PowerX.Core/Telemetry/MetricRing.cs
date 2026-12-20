@@ -42,6 +42,17 @@ public sealed class MetricRing(int capacity)
         return result;
     }
 
+    /// <summary>The newest <paramref name="maxCount"/> samples (or all, if fewer), oldest → newest.
+    /// Same as slicing the end of <see cref="ToArray()"/> without copying the whole ring first.</summary>
+    public double[] ToArray(int maxCount)
+    {
+        int n = Math.Clamp(maxCount, 0, _count);
+        var result = new double[n];
+        int skip = _count - n;
+        for (int i = 0; i < n; i++) result[i] = _buf[(_start + skip + i) % _buf.Length];
+        return result;
+    }
+
     public double Max()
     {
         double m = 0;

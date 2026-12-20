@@ -273,13 +273,13 @@ public sealed partial class ProcessesPage : Page
         DiskValue.Text = Fmt.Rate(disk);
         NetValue.Text = double.IsNaN(net) ? "—" : Fmt.Rate(net);
 
-        CpuSpark.SetData(Tail(hub.CpuHistory.ToArray()), 100);
-        MemSpark.SetData(Tail(hub.MemHistory.ToArray()), 100);
-        GpuSpark.SetData(Tail(hub.GpuHistory.ToArray()), 100);
+        CpuSpark.SetData(hub.CpuHistory.ToArray(SparkSamples), 100);
+        MemSpark.SetData(hub.MemHistory.ToArray(SparkSamples), 100);
+        GpuSpark.SetData(hub.GpuHistory.ToArray(SparkSamples), 100);
         var diskData = _diskRing.ToArray();
         DiskSpark.SetData(diskData, Math.Max(1024 * 1024, diskData.DefaultIfEmpty(0).Max() * 1.15));
-        var down = Tail(hub.NetDownHistory.ToArray());
-        var up = Tail(hub.NetUpHistory.ToArray());
+        var down = hub.NetDownHistory.ToArray(SparkSamples);
+        var up = hub.NetUpHistory.ToArray(SparkSamples);
         var netData = new double[Math.Min(down.Length, up.Length)];
         for (int i = 0; i < netData.Length; i++) netData[i] = down[down.Length - netData.Length + i] + up[up.Length - netData.Length + i];
         NetSpark.SetData(netData, Math.Max(64 * 1024, netData.DefaultIfEmpty(0).Max() * 1.15));
@@ -292,9 +292,6 @@ public sealed partial class ProcessesPage : Page
         _totals["cpu"].Foreground = cpu >= 70 ? Design.LoadBrush(cpu) : _defaultTotalBrush;
         _totals["mem"].Foreground = mem >= 70 ? Design.LoadBrush(mem) : _defaultTotalBrush;
     }
-
-    private static double[] Tail(double[] data) =>
-        data.Length <= SparkSamples ? data : data[^SparkSamples..];
 
     private readonly Dictionary<string, TextBlock> _totals = [];
     private readonly Dictionary<string, TextBlock> _labels = [];

@@ -74,3 +74,25 @@ public class NetworkInterfaceInfoCacheTests
         }
     }
 }
+
+public class MetricRingTailTests
+{
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(9)]
+    public void ToArray_with_a_count_equals_the_tail_of_the_full_array(int added)
+    {
+        var ring = new PowerX.Core.Telemetry.MetricRing(5);
+        for (int i = 1; i <= added; i++) ring.Add(i);
+        var all = ring.ToArray();
+        foreach (int take in new[] { 0, 1, 2, 5, 60 })
+        {
+            var expected = all.Length <= take ? all : all[^take..];
+            ring.ToArray(take).Should().Equal(expected);
+        }
+        ring.ToArray(-1).Should().BeEmpty();
+    }
+}
