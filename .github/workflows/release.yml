@@ -34,11 +34,12 @@ env:
 jobs:
   prepare:
     name: Check version, notes and CI
-    if: github.repository_id == '1356072777' && github.actor_id == '21989757' && github.ref == 'refs/heads/main'
+    # triggering_actor too: a re-run keeps the original actor, whoever presses Re-run.
+    if: github.repository_id == '1356072777' && github.actor_id == '21989757' && github.triggering_actor == github.actor && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: write   # draft releases are only visible with write access
+      contents: read    # look up the tag
       actions: read     # read the CI result for this commit
     outputs:
       version: ${{ steps.check.outputs.version }}
@@ -84,7 +85,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       - name: Install WiX 5.0.2
@@ -106,7 +107,9 @@ jobs:
           exit $LASTEXITCODE
       - name: Build the MSI
         shell: pwsh
-        run: ./installer/build.ps1 -Version '${{ needs.prepare.outputs.version }}'
+        env:
+          PX_VERSION: ${{ needs.prepare.outputs.version }}
+        run: ./installer/build.ps1 -Version $env:PX_VERSION
       - id: pkg
         name: Portable zip and checksums
         shell: pwsh
@@ -169,7 +172,10 @@ jobs:
           zip="PowerX-$VERSION-portable-win-x64.zip"
           test "$(sha256sum "$msi" | cut -d' ' -f1)" = "$MSI_SHA256"
           sha256sum -c SHA256SUMS.txt
-          { cat "../docs/releases/$VERSION.md"; echo; echo "Built on GitHub Actions from \`$GITHUB_SHA\`. Check downloads against SHA256SUMS.txt, or verify with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."; } > ../notes.md
+          # The notes of the dispatched commit: main may have moved on since the run started.
+          git -C .. fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git -C .. show "$GITHUB_SHA:docs/releases/$VERSION.md" > ../release-notes.md
+          { cat ../release-notes.md; echo; echo "Built on GitHub Actions from \`$GITHUB_SHA\`. Check downloads against SHA256SUMS.txt, or verify with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."; } > ../notes.md
           # Keep one draft per version: replace an older one.
           old="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq ".[] | select(.draft and .tag_name == \"v$VERSION\") | .id")"
@@ -194,7 +200,7 @@ jobs:
           v = os.environ["VERSION"]
           summary = os.environ.get("SUMMARY", "").strip()
           if not summary:
-              for line in open(f"docs/releases/{v}.md", encoding="utf-8"):
+              for line in open("release-notes.md", encoding="utf-8"):
                   line = line.strip()
                   if line and not re.match(r"^(#|-|\*|\|)", line):
                       summary = re.sub(r"[*`]", "", line); break
