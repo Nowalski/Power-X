@@ -141,7 +141,10 @@ public static class BootPerformance
                     AddItem(items, D("Name"), D("Path"), BootItemKind.Driver, V("TotalTime"), V("DegradationTime"), when);
                     break;
                 case 103 when bootsSeen <= recentBoots:
-                    AddItem(items, D("Name"), null, BootItemKind.Service, V("Duration"), V("DegradationTime"), when);
+                    // Service events carry TotalTime like the app and driver ones; "Duration" is
+                    // still read first in case a Windows build names it that way.
+                    AddItem(items, D("Name"), null, BootItemKind.Service,
+                        V("Duration") is > 0 and var d ? d : V("TotalTime"), V("DegradationTime"), when);
                     break;
             }
         }

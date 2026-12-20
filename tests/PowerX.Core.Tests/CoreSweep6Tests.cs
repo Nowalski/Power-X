@@ -133,4 +133,18 @@ public class CoreSweep6Tests
         InstalledPrograms.SizeBytes("123").Should().Be(0);
         InstalledPrograms.SizeBytes(null).Should().Be(0);
     }
+
+    [Fact]
+    public void A_slow_service_at_boot_keeps_its_total_time()
+    {
+        const string ns = "http://schemas.microsoft.com/win/2004/08/events/event";
+        string ev100 = $"<Event xmlns='{ns}'><EventData><Data Name='BootTime'>40000</Data></EventData></Event>";
+        string ev103 = $"<Event xmlns='{ns}'><EventData><Data Name='Name'>Spooler</Data>" +
+                       "<Data Name='TotalTime'>2500</Data><Data Name='DegradationTime'>1200</Data></EventData></Event>";
+        var t0 = new DateTimeOffset(2026, 1, 1, 8, 0, 0, TimeSpan.Zero);
+
+        var (_, items) = BootPerformance.Parse([(103, ev103, t0.AddSeconds(5)), (100, ev100, t0)], 12);
+
+        items.Should().ContainSingle().Which.TotalMs.Should().Be(2500);
+    }
 }
