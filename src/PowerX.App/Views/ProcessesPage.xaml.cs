@@ -413,8 +413,15 @@ public sealed partial class ProcessesPage : Page
                     break;
             }
             row.SelectionOpacity = line.Key == _selectedKey ? 1 : 0;
-            if (List.ContainerFromIndex(i) is ListViewItem c) c.IsHitTestVisible = line.Kind != ProcessRowKind.Section;
         }
+        // A row object can change kind in place (a process slot becomes a section title), which
+        // raises no ContainerContentChanging, so the realized containers are brought up to date
+        // here. Only those: asking ContainerFromIndex for every row cost a WinRT call per process.
+        ForEachRealized(c =>
+        {
+            if (List.ItemFromContainer(c) is ProcessRow r) { c.IsHitTestVisible = !r.IsSection; return true; }
+            return false;
+        });
         UpdateCommandBar();
     }
 
@@ -788,11 +795,26 @@ public sealed partial class ProcessesPage : Page
         ApplyRows();
     }
 
-    private void ApplyRows()
+    private void ApplyRows() => ForEachRealized(c =>
     {
-        for (int i = 0; i < _rows.Count; i++)
-            if (List.ContainerFromIndex(i) is ListViewItem { ContentTemplateRoot: Grid g })
-                ApplyColumns(g);
+        if (c.ContentTemplateRoot is Grid g) ApplyColumns(g);
+        return true;
+    });
+
+    // Containers the list has realized and not put back in its recycle queue, kept up to date by
+    // ContainerContentChanging. Only these can be on screen, so per-tick work touches ~a screenful
+    // of rows instead of every process.
+    private readonly HashSet<SelectorItem> _realized = [];
+    private readonly List<SelectorItem> _staleRealized = [];
+
+    /// <summary>Runs <paramref name="apply"/> on every realized container. A container it returns
+    /// false for no longer holds a row and is forgotten until the list realizes it again.</summary>
+    private void ForEachRealized(Func<SelectorItem, bool> apply)
+    {
+        foreach (var c in _realized)
+            if (!apply(c)) _staleRealized.Add(c);
+        foreach (var c in _staleRealized) _realized.Remove(c);
+        _staleRealized.Clear();
     }
 
     private Controls.ResizeGrid[] Grips => _grips ??= [Grip0, Grip1, Grip2, Grip3, Grip4];
@@ -829,6 +851,11 @@ public sealed partial class ProcessesPage : Page
 
     private void List_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
+        if (args.ItemContainer is { } item)
+        {
+            if (args.InRecycleQueue) _realized.Remove(item);
+            else _realized.Add(item);
+        }
         if (args.ItemContainer?.ContentTemplateRoot is Grid g) ApplyColumns(g);
         // A section title is not a row you can select, open a menu on or hover-highlight.
         if (args.ItemContainer is { } c && args.Item is ProcessRow r) c.IsHitTestVisible = !r.IsSection;
