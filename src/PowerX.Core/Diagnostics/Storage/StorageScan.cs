@@ -13,10 +13,23 @@ public sealed record StorageScanOptions
 
     /// <summary>Cluster size for the size-on-disk estimate; 0 asks the volume (4096 if it cannot).</summary>
     public int ClusterSize { get; init; }
+
+    /// <summary><see cref="StorageScanMethod.Auto"/>: the fast MFT scan for the root of a local
+    /// NTFS drive when elevated, else folder by folder. <see cref="StorageScanMethod.Mft"/> also
+    /// uses it for a folder (the whole drive is read and the folder shown).
+    /// <see cref="StorageScanMethod.Walk"/> never uses it. Any failure falls back to the walk.</summary>
+    public StorageScanMethod Method { get; init; } = StorageScanMethod.Auto;
 }
 
-/// <summary>A progress report: how far the scan has got. Sent a few times a second, not per file.</summary>
-public sealed record StorageScanProgress(long Files, long Folders, long Bytes, string CurrentFolder, TimeSpan Elapsed);
+/// <summary>A progress report: how far the scan has got. Sent a few times a second, not per file.
+/// A fast (MFT) scan also tells how many of the drive's file records it has read
+/// (<paramref name="RecordsDone"/> of <paramref name="RecordsTotal"/>); a walk leaves them 0.</summary>
+public sealed record StorageScanProgress(long Files, long Folders, long Bytes, string CurrentFolder, TimeSpan Elapsed,
+                                         long RecordsDone = 0, long RecordsTotal = 0)
+{
+    /// <summary>0 to 1 when the scan knows how far it is (a fast scan), otherwise null.</summary>
+    public double? Fraction => RecordsTotal > 0 ? Math.Clamp((double)RecordsDone / RecordsTotal, 0, 1) : null;
+}
 
 /// <summary>
 /// The Storage explorer's scan: lists every folder under a root exactly once, in parallel, into a
@@ -82,6 +95,37 @@ public static partial class StorageScan
     {
         var sw = Stopwatch.StartNew();
         string full = System.IO.Path.GetFullPath(root);
+        string? fallback = null;
+        if (options.Method != StorageScanMethod.Walk)
+        {
+            fallback = MftScan.WhyNot(full, wholeDriveOnly: options.Method == StorageScanMethod.Auto, out string volume);
+            if (fallback is null && Directory.Exists(full))
+            {
+                try
+                {
+                    var fast = MftScan.Run(full, volume, progress, sw, ct);
+                    fast.Method = StorageScanMethod.Mft;
+                    fast.ScannedAt = DateTimeOffset.Now;
+                    fast.Elapsed = sw.Elapsed;
+                    return fast;
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    // Anything at all (a locked or odd volume, a record layout this parser does not
+                    // know, stopping during the tree build): the walk below still gives an answer.
+                    if (ct.IsCancellationRequested) fallback = "Stopped.";
+                    else fallback = "The fast scan failed: " + ex.Message;
+                    sw.Restart();
+                }
+            }
+        }
+        var walked = Walk(full, progress, options, sw, ct);
+        walked.FallbackReason = fallback;
+        return walked;
+    }
+
+    private static StorageTree Walk(string full, IProgress<StorageScanProgress>? progress, StorageScanOptions options, Stopwatch sw, CancellationToken ct)
+    {
         var tree = new StorageTree(full) { ScannedAt = DateTimeOffset.Now };
         int cluster = options.ClusterSize > 0 ? options.ClusterSize : ClusterSizeOf(full);
         tree.ClusterSize = cluster;
