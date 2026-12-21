@@ -23,6 +23,7 @@ public sealed partial class NetworkPage : Page
     private bool _refreshingConnections;
     private bool _resolve;
     private CancellationTokenSource? _resolveCts;
+    private Task? _resolving;
 
     public NetworkPage()
     {
@@ -320,13 +321,17 @@ public sealed partial class NetworkPage : Page
             .Take(60)
             .ToList();
         if (targets.Count == 0) return;
+        // Every connection refresh asks. Restarting a running loop cut off the lookup it was
+        // waiting on, and a cut-off lookup is not remembered: with refreshes closer together than
+        // the 3 s lookup limit, one address without an answer kept every later one unresolved.
+        if (_resolveCts is { IsCancellationRequested: false } && _resolving is { IsCompleted: false }) return;
 
         // A superseded resolve loop just stops; the CTS carries no timer so GC handles it.
         _resolveCts?.Cancel();
         var cts = new CancellationTokenSource();
         _resolveCts = cts;
 
-        _ = Task.Run(async () =>
+        _resolving = Task.Run(async () =>
         {
             foreach (var ip in targets)
             {
@@ -506,9 +511,10 @@ public sealed partial class NetworkPage : Page
     {
         // The card contents (name, IP, state, link speed) rarely change tick to tick; only the
         // throughput numbers do. Skip the full teardown-and-rebuild unless the set of interfaces
-        // or their addresses actually changed — just refresh the throughput line in place.
+        // or their addresses, gateways or DNS servers actually changed — just refresh the throughput line in place.
         string sig = string.Join("|", net.Interfaces.Select(i =>
-            $"{i.Name};{i.IsUp};{i.LinkSpeedBps};{string.Join(",", i.IpAddresses)}"));
+            $"{i.Name};{i.Type};{i.IsUp};{i.LinkSpeedBps};{i.MacAddress};{string.Join(",", i.IpAddresses)};" +
+            $"{string.Join(",", i.Gateways)};{string.Join(",", i.DnsServers)}"));
         if (sig == _interfaceSig && _ifaceThroughput.Count == net.Interfaces.Count)
         {
             // The totals move with the traffic too: they were only written when the cards were
