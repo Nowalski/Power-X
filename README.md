@@ -26,7 +26,7 @@
 > **Status: 0.1.34, an early milestone build.** Working today on real Windows data: `PowerX.Core` (telemetry, a declarative tweak engine, debloat / startup / services inventories, cleanup and repair engines, crash insights, reliability history, a system report, an append-only change history), the `powerx` CLI, and a WinUI 3 desktop app with live dashboards, one-click **profiles**, a network view with listening ports, a Security page and a diagnostics runner. Version 0.1.34 is a bug-fix and polish release: about 60 fixes across cleanup, storage, elevated launches and system readings, and a second look at every page. Version 0.1.33 rebuilt the Storage explorer (a fast whole-drive scan from the NTFS Master File Table, otherwise one parallel scan browsed instantly from memory, a treemap, largest files, file types, old files, duplicates, size on disk, OneDrive measured without downloading, Send to Recycle Bin) and reorganised Cleanup (groups with totals, caches of Teams, Discord, Slack, Spotify, Zoom, VS Code, Steam and driver installers, an opt-in developer group, Windows.old and other large items explained, recent and in-use files left alone).
 
 <p align="center">
-  <img src="site/assets/shot-home.png" width="49%" alt="Overview: live CPU, memory and GPU with a top-processes list and recommendations" />
+  <img src="site/assets/shot-home.png" width="49%" alt="Home: live CPU, memory and GPU with a top-processes list and recommendations" />
   <img src="site/assets/shot-processes.png" width="49%" alt="Processes: a dense table with resource-heat shading and a process tree" />
 </p>
 <p align="center">

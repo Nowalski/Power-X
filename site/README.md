@@ -10,7 +10,15 @@ step and no dependencies: `index.html` carries its own CSS, everything else is i
 | `assets/mark.png`, `mark-180.png` | Logo mark (512 and 180 px) |
 | `assets/wordmark.png` | Logo plus wordmark |
 | `assets/favicon.ico`, `favicon.png` | Favicons |
-| `assets/shot-*.png` | App screenshots. Regenerate from a real run when the UI changes. |
+| `assets/<page>-dark.webp`, `<page>-light.webp` | App screenshots for the page, 1584x991. Visitors get the one that matches their system theme. |
+| `assets/shot-*.png` | The four screenshots in the main README. `shot-home.png` is also the link preview. |
+
+Take the screenshots in demo mode (`POWERX_DEMO=1`, `POWERX_THEME=Dark` or `Light`,
+`POWERX_WINDOW_SIZE=1600x1000`) and replace both themes when a page changes.
+
+The page follows the visitor's light or dark setting. The "Look around the app" menu is built by
+the inline script from the `data-group` and `data-title` attributes; without JavaScript all pages
+are simply listed.
 
 `404.html` is what GitHub Pages serves for a missing path, at any depth, so it links everything
 with absolute `https://nowalski.github.io/Power-X/` URLs. `robots.txt` and `sitemap.xml` list the

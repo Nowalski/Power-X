@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -10,8 +10,8 @@
 <link rel="icon" type="image/png" href="assets/favicon.png" />
 <link rel="apple-touch-icon" href="assets/mark-180.png" />
 <link rel="preconnect" href="https://api.github.com" crossorigin />
-<meta name="theme-color" content="#0b0c0e" />
-<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#0a3fd1" />
+<meta name="color-scheme" content="light dark" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="PowerX" />
 <meta property="og:locale" content="en_US" />
@@ -20,14 +20,14 @@
 <meta property="og:description" content="Monitor, diagnose, optimize, configure, clean and repair Windows from one native app. Live monitoring, reliability history, an evidence-backed tweak engine, a labelled cleanup and a repair runner, honest about safety." />
 <meta property="og:image" content="https://nowalski.github.io/Power-X/assets/shot-home.png" />
 <meta property="og:image:type" content="image/png" />
-<meta property="og:image:width" content="1600" />
-<meta property="og:image:height" content="1000" />
-<meta property="og:image:alt" content="The PowerX Overview page: live CPU, memory and GPU charts, quick actions, top processes and recommendations." />
+<meta property="og:image:width" content="1584" />
+<meta property="og:image:height" content="991" />
+<meta property="og:image:alt" content="The PowerX Home page: live CPU, memory and GPU charts, quick actions, top processes and recommendations." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="PowerX, a native Windows control center" />
 <meta name="twitter:description" content="Monitor, diagnose, optimize, configure, clean and repair Windows from one native app. Live monitoring, reliability history, an evidence-backed tweak engine, a labelled cleanup and a repair runner, honest about safety." />
 <meta name="twitter:image" content="https://nowalski.github.io/Power-X/assets/shot-home.png" />
-<meta name="twitter:image:alt" content="The PowerX Overview page: live CPU, memory and GPU charts, quick actions, top processes and recommendations." />
+<meta name="twitter:image:alt" content="The PowerX Home page: live CPU, memory and GPU charts, quick actions, top processes and recommendations." />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -47,1205 +47,473 @@
 }
 </script>
 <style>
-  /* ---------- tokens ---------- */
+  /* The colours are the logo's: cyan at the top of the X, deep blue at its foot. */
   :root{
-    color-scheme:dark;
-    /* 8px spacing scale */
-    --s1:.5rem; --s2:.75rem; --s3:1rem; --s4:1.5rem; --s5:2rem; --s6:3rem;
-    --s7:4.5rem; --s8:6.5rem; --s9:9rem;
-
-    --bg:#0b0c0e; --bg-2:#0e1014; --panel:#131519; --panel-2:#171a20;
-    --line:#212530; --line-soft:#1a1d25;
-    /* --ink-3 is the darkest text colour: 5.1:1 on --bg, 5.0:1 on --bg-2, 4.8:1 on --panel (WCAG AA) */
-    --ink:#f0f2f6; --ink-2:#a7b0be; --ink-3:#7a8392;
-    --accent:#4c8bf5; --accent-2:#84acf9;
-    /* fill behind white button text: 4.9:1 at rest, 4.6:1 on hover (--accent itself is 3.3:1) */
-    --accent-fill:#2d6cdd; --accent-fill-hover:#3171e3;
-    --c-cpu:#4c8bf5; --c-mem:#a96bf0; --c-net:#33b0a6; --c-ok:#3fb950; --c-warn:#e09b3a;
-    --radius:16px; --radius-sm:11px;
-    --glass:rgba(23,26,32,.62); --glass-line:rgba(255,255,255,.07);
-    --brand-grad:linear-gradient(120deg,#4c8bf5,#a96bf0);
-
-    --measure:60ch;
-    --tap:44px;
-    --dur:.5s; --dur-fast:.2s;
-    --ease:cubic-bezier(.22,.61,.36,1);
-
-    --font:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+    color-scheme:light dark;
+    --bg:#ffffff; --soft:#f1f5fb; --ink:#0c1424; --ink-2:#4a5568; --line:#dbe2ec; --card:#ffffff;
+    --blue:#0a4fe0; --link:#0a4fe0; --field:#0a3fd1; --cyan:#46e6f2; --sel:#e3ecfd;
+    --font:"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+    --display:"Segoe UI Variable Display","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
     --mono:"Cascadia Code",ui-monospace,"SF Mono",Consolas,monospace;
   }
-
-  /* ---------- reset ---------- */
+  @media(prefers-color-scheme:dark){:root{
+    --bg:#0b0f17; --soft:#111722; --ink:#eef3fb; --ink-2:#a9b4c6; --line:#232c3b; --card:#151c28;
+    --blue:#2b6cf6; --link:#7fb0ff; --field:#0a35b0; --sel:#1b2a47;
+  }}
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;min-width:0}
-  html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-  body{
-    background:var(--bg);color:var(--ink);font-family:var(--font);line-height:1.65;
-    -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow-x:clip;
-  }
+  html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px}
+  body{background:var(--bg);color:var(--ink);font:1rem/1.6 var(--font);overflow-x:clip;-webkit-font-smoothing:antialiased}
   img{display:block;max-width:100%;height:auto}
-  a{color:inherit;text-decoration:none}
-  h1,h2,h3,p,li{overflow-wrap:break-word}
-  code{overflow-wrap:anywhere;font-family:var(--mono);font-size:.9em}
-  :focus-visible{outline:2px solid var(--accent-2);outline-offset:3px;border-radius:4px}
-  ::selection{background:rgba(76,139,245,.32)}
+  a{color:var(--link);text-underline-offset:3px}
+  code,pre{font-family:var(--mono);font-size:.9em}
+  code{overflow-wrap:anywhere}
+  h1,h2,h3{font-family:var(--display);line-height:1.1;text-wrap:balance}
+  h1{font-size:clamp(2.3rem,5.4vw,3.9rem);font-weight:700;letter-spacing:-.025em}
+  h2{font-size:clamp(1.8rem,3.6vw,2.7rem);font-weight:700;letter-spacing:-.02em}
+  h3{font-size:1.2rem;font-weight:650;letter-spacing:-.005em}
+  p{text-wrap:pretty}
+  :focus-visible{outline:2px solid var(--link);outline-offset:3px;border-radius:4px}
   [hidden]{display:none!important}
-  .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
-    clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
-  /* links inside running text must look like links */
-  main p a,main li a{color:var(--accent-2);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
-  main p a:hover,main li a:hover{color:var(--ink)}
-  kbd{font-family:var(--mono);font-size:.8em;padding:1px 6px;border:1px solid var(--line);border-bottom-width:2px;
-    border-radius:6px;background:var(--panel);color:var(--ink);white-space:nowrap}
-
-  .shell{max-width:1120px;margin:0 auto;padding-inline:clamp(16px,5vw,40px)}
-  .prose{max-width:min(var(--measure),100%)}
-
-  /* ---------- skip link ---------- */
-  .skip{position:absolute;left:12px;top:-60px;z-index:100;background:var(--panel);
-    border:1px solid var(--line);padding:10px 16px;border-radius:10px;transition:top .2s var(--ease)}
+  .wrap{width:min(1240px,100%);margin-inline:auto;padding-inline:clamp(16px,4vw,40px)}
+  .band{padding-block:clamp(56px,8vw,112px)}
+  .soft{background:var(--soft)}
+  .lead{font-size:1.12rem;color:var(--ink-2);max-width:62ch;margin-top:16px}
+  .skip{position:absolute;left:12px;top:-60px;z-index:100;background:#fff;color:#0c1424;padding:10px 16px;border-radius:8px}
   .skip:focus{top:12px}
 
-  /* ---------- ambient light ---------- */
-  .aura{position:fixed;inset:0;z-index:-1;pointer-events:none;
-    background:
-      radial-gradient(860px 500px at 78% -12%, rgba(76,139,245,.19), transparent 62%),
-      radial-gradient(620px 420px at 8% 0%, rgba(169,107,240,.12), transparent 62%),
-      radial-gradient(520px 340px at 50% 30%, rgba(51,176,166,.05), transparent 70%);}
-  .grid-tex{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.4;
-    background-image:linear-gradient(var(--line-soft) 1px,transparent 1px),linear-gradient(90deg,var(--line-soft) 1px,transparent 1px);
-    background-size:64px 64px;
-    -webkit-mask-image:radial-gradient(680px 440px at 76% 0%, #000 0%, transparent 72%);
-            mask-image:radial-gradient(680px 440px at 76% 0%, #000 0%, transparent 72%);}
+  /* header and hero share one blue field */
+  header{position:sticky;top:0;z-index:40;background:var(--field);color:#fff}
+  .bar{display:flex;align-items:center;gap:28px;height:64px}
+  .brand{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:650;font-size:1.05rem;color:inherit;text-decoration:none;margin-right:auto}
+  header .brand img{background:#fff;border-radius:7px;padding:2px;width:28px;height:28px}
+  header nav{display:flex;align-items:center;gap:4px}
+  header nav a{color:#fff;text-decoration:none;font-size:.95rem;padding:10px 12px;border-radius:6px;white-space:nowrap}
+  header nav a:hover{background:rgba(255,255,255,.14)}
+  header :focus-visible,.hero :focus-visible,.get :focus-visible{outline-color:#fff}
+  @media(max-width:760px){.bar{gap:8px} header nav .opt{display:none}}
 
-  /* ---------- header ---------- */
-  header{position:sticky;top:0;z-index:40;
-    background:rgba(11,12,14,.82);
-    background:color-mix(in srgb, var(--bg) 82%, transparent);
-    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
-    border-bottom:1px solid transparent;transition:border-color .3s}
-  header.scrolled{border-bottom-color:var(--line)}
-  .bar{display:flex;align-items:center;justify-content:space-between;height:64px}
-  .brand{display:flex;align-items:center;gap:10px;min-height:var(--tap);font-weight:640;letter-spacing:.2px;font-size:1.02rem}
-  .brand img{width:24px;height:24px}
-  nav.primary{display:flex;align-items:center;gap:clamp(var(--s3),2.4vw,var(--s5))}
-  nav.primary a{color:var(--ink-2);font-size:.9rem;position:relative;padding-block:6px;white-space:nowrap;transition:color .2s var(--ease)}
-  nav.primary a:hover{color:var(--ink)}
-  nav.primary a.active{color:var(--ink)}
-  nav.primary a.active::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px;
-    background:var(--accent);border-radius:2px}
-  nav.primary a.ghost{color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 15px}
-  nav.primary a.ghost:hover{background:var(--panel);border-color:var(--line)}
-  .menu-btn{display:none;width:var(--tap);height:var(--tap);align-items:center;justify-content:center;
-    border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);cursor:pointer}
-  .menu-btn svg{width:20px;height:20px}
+  .hero{position:relative;background:var(--field);color:#fff;overflow:hidden;padding-top:clamp(36px,6vw,84px)}
+  .hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:clamp(70px,13vw,190px);background:var(--bg)}
+  .hero .x{position:absolute;right:-13%;top:-14%;width:min(900px,86vw);height:auto}
+  .hero .wrap{position:relative;z-index:1}
+  @media(max-width:1200px){.hero .x{width:58vw;right:-8%;top:-4%}}
+  @media(max-width:760px){.hero .x{width:86vw;opacity:.35}}
+  .hero h1{max-width:15ch}
+  .hero .lead{color:#e2ebff;max-width:54ch;font-size:clamp(1.05rem,1.6vw,1.25rem);margin-top:20px}
+  .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+  .btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:12px 22px;border-radius:8px;font-weight:600;text-decoration:none;
+    border:1px solid var(--line);background:var(--card);color:var(--ink);transition:background .15s,border-color .15s}
+  .btn:hover{border-color:var(--link)}
+  .btn svg{width:18px;height:18px;flex:none}
+  .btn.main{background:var(--blue);border-color:var(--blue);color:#fff}
+  .btn.main:hover{background:#0a45c4}
+  .hero .btn,.get .btn{border-color:rgba(255,255,255,.55);background:transparent;color:#fff}
+  .hero .btn:hover,.get .btn:hover{background:rgba(255,255,255,.14)}
+  .hero .btn.main,.get .btn.main{background:#fff;border-color:#fff;color:#0a3fd1}
+  .hero .btn.main:hover,.get .btn.main:hover{background:#dfe9ff}
+  .fine{font-size:.9rem;color:#d3e0ff;margin-top:18px;max-width:56ch}
+  .screen{position:relative;z-index:1;margin-top:clamp(36px,5vw,64px);border-radius:10px;overflow:hidden;box-shadow:0 2px 6px rgba(4,14,46,.3),0 30px 70px -18px rgba(4,14,46,.55)}
+  .screen img,.shot img{width:100%}
 
-  /* mobile sheet */
-  #mnav{display:none}
-  @media(max-width:880px){
-    nav.primary{display:none}
-    .menu-btn{display:flex}
-    #mnav[data-open]{display:block}
-    #mnav{border-bottom:1px solid var(--line);background:var(--bg-2)}
-    #mnav a{display:flex;align-items:center;min-height:var(--tap);padding:10px 0;color:var(--ink-2);
-      border-top:1px solid var(--line-soft);font-size:.95rem}
-    #mnav a:hover{color:var(--ink)}
-    #mnav a:first-child{border-top:0}
-    #mnav .shell{padding-block:8px 16px}
-    /* without JavaScript the menu button cannot work: show the links in place instead */
-    html:not(.js) .menu-btn{display:none}
-    html:not(.js) header{position:relative}
-    html:not(.js) #mnav{display:block}
+  .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;padding-block:36px 0;list-style:none}
+  .facts b{display:block;font:700 clamp(1.7rem,3vw,2.4rem)/1.1 var(--display);letter-spacing:-.02em}
+  .facts span{color:var(--ink-2);font-size:.95rem}
+  @media(max-width:700px){.facts{grid-template-columns:1fr 1fr}}
+
+  /* the page browser: laid out like the app, its navigation pane on the left */
+  .browser{margin-top:36px;display:grid;gap:56px}
+  .say{display:grid;gap:8px;margin-bottom:20px}
+  .say h3{font-size:clamp(1.35rem,2.2vw,1.7rem)}
+  .say p{color:var(--ink-2);max-width:72ch}
+  .shot{border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+  .group,.pages{display:grid;gap:56px}
+  .rail{display:none}
+  .js .browser{grid-template-columns:212px minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+  .js .rail{display:block;padding:14px 8px;background:var(--soft);border-right:1px solid var(--line)}
+  .js .pages{display:block;padding:clamp(16px,2.4vw,32px)}
+  .js .group{display:contents}
+  .js .page{display:none}
+  .js .page.on{display:block}
+  .js .page.on .say{min-height:6.6em;align-content:start}
+  .rail p{font-size:.85rem;font-weight:600;color:var(--ink-2);padding:14px 12px 4px}
+  .rail button{all:unset;box-sizing:border-box;position:relative;display:block;width:100%;padding:7px 12px;border-radius:5px;cursor:pointer;font-size:.95rem;line-height:1.4}
+  .rail button:hover{background:var(--sel)}
+  .rail button:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+  .rail button[aria-selected=true]{background:var(--sel);font-weight:600}
+  .rail button[aria-selected=true]::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--link)}
+  @media(max-width:820px){
+    .js .browser{grid-template-columns:minmax(0,1fr)}
+    .js .rail{display:flex;overflow-x:auto;gap:4px;padding:8px;border-right:0;border-bottom:1px solid var(--line);scrollbar-width:thin}
+    .rail p{display:none}
+    .rail button{flex:none;width:auto;padding:11px 14px;white-space:nowrap}
+    .rail button[aria-selected=true]::before{left:12px;right:12px;top:auto;bottom:3px;width:auto;height:3px}
+    .js .page.on .say{min-height:0}
   }
 
-  /* ---------- buttons ---------- */
-  .btn{display:inline-flex;align-items:center;gap:9px;min-height:var(--tap);padding:11px 20px;border-radius:11px;
-    font-weight:560;font-size:.92rem;border:1px solid var(--line);color:var(--ink);
-    transition:transform var(--dur-fast) var(--ease),background var(--dur-fast),border-color var(--dur-fast),box-shadow var(--dur-fast)}
-  .btn:hover{background:var(--panel);transform:translateY(-1px)}
-  .btn:active{transform:translateY(0)}
-  .btn.primary{background:var(--accent-fill);border-color:var(--accent-fill);color:#fff;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 8px 24px -14px rgba(76,139,245,.9)}
-  .btn.primary:hover{background:var(--accent-fill-hover);border-color:var(--accent-fill-hover);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 14px 34px -14px rgba(76,139,245,.95)}
-  .btn.lg{min-height:50px;padding:13px 24px;font-size:.98rem;border-radius:13px}
-  .btn:not(.primary){background:rgba(255,255,255,.02)}
-  .btn:not(.primary):hover{background:var(--panel);border-color:#2c3240}
-  .btn svg{width:16px;height:16px;flex:none}
+  .three{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(24px,4vw,56px);margin-top:40px}
+  .three p{color:var(--ink-2);margin-top:10px}
+  .more{margin-top:32px}
+  .two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,80px);align-items:start}
+  .rules{list-style:none;border-top:1px solid var(--line)}
+  .rules li{padding:16px 0;border-bottom:1px solid var(--line);color:var(--ink-2)}
+  .rules b{display:block;color:var(--ink);font-weight:650}
+  pre{background:#0c111b;color:#d5deee;border-radius:10px;padding:22px 24px;overflow-x:auto;line-height:1.85;border:1px solid var(--line)}
+  pre i{font-style:normal;color:#5fd9ea}
+  pre s{text-decoration:none;color:#8a96ab}
+  @media(max-width:860px){.three,.two{grid-template-columns:minmax(0,1fr)}}
 
-  /* ---------- section rhythm ---------- */
-  main > section{padding-block:var(--s8)}
-  main > section + section{border-top:1px solid var(--line-soft);
-    border-image:linear-gradient(90deg,transparent,var(--line) 20%,var(--line) 80%,transparent) 1}
-  @media(max-width:640px){ main > section{padding-block:var(--s7)} }
+  .get{position:relative;background:var(--field);color:#fff;overflow:hidden}
+  .get .wrap{position:relative;z-index:1}
+  .get .x{position:absolute;left:max(76%,calc(50% + 320px));top:14%;width:640px;height:auto}
+  @media(max-width:1000px){.get .x{display:none}}
+  .get .lead{color:#e2ebff}
+  .files{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,4vw,48px);margin-top:36px;max-width:860px}
+  .files p{color:#dbe6ff;margin-top:8px}
+  .files .btn{margin-top:18px}
+  .files .name{font:.85rem var(--mono);overflow-wrap:anywhere;color:#d3e0ff;margin-top:12px}
+  .get a:not(.btn){color:#fff}
+  .meta{margin-top:28px;font-size:.92rem;color:#dbe6ff}
+  .links{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:20px}
+  .steps{padding-left:0;list-style:none;counter-reset:s;border-top:1px solid var(--line)}
+  .steps li{counter-increment:s;position:relative;padding:18px 0 18px 52px;border-bottom:1px solid var(--line);color:var(--ink-2)}
+  .steps li::before{content:counter(s);position:absolute;left:4px;top:14px;font:700 1.6rem/1.3 var(--display);color:var(--link)}
+  .steps b{color:var(--ink)}
+  .cmd{display:block;margin-block:10px;padding:12px 14px;border-radius:8px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
+  @media(max-width:700px){.files{grid-template-columns:minmax(0,1fr)}}
 
-  .eyebrow{display:inline-flex;align-items:center;gap:10px;font-size:.74rem;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-2);font-weight:640}
-  .eyebrow::before{content:"";width:18px;height:2px;border-radius:2px;background:var(--brand-grad);flex:none}
-  .hero .eyebrow::before{display:none}
-  .new{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;border:1px solid rgba(63,185,80,.45);
-    color:#7ee08b;font-size:.66rem;letter-spacing:.12em;vertical-align:1px;background:rgba(63,185,80,.08)}
-  .eyebrow .new{margin-left:0}
-  h1{font-size:clamp(2.2rem,6vw,3.6rem);line-height:1.06;letter-spacing:-.02em;font-weight:660}
-  h2{font-size:clamp(1.65rem,3.6vw,2.2rem);line-height:1.12;letter-spacing:-.015em;font-weight:620;margin-top:var(--s3);text-wrap:balance}
-  h3{font-size:1.02rem;font-weight:620;letter-spacing:-.005em}
-  /* feature titles are h3 under the Features h2, but keep the section-title look */
-  .feature h3{font-size:clamp(1.5rem,3.4vw,2.2rem);line-height:1.12;letter-spacing:-.015em;font-weight:620;margin-top:var(--s3);text-wrap:balance}
-  .lead{font-size:clamp(1.05rem,1.6vw,1.18rem);color:var(--ink-2)}
-  .section-lead{margin-top:var(--s3)}
-  [id]{scroll-margin-top:88px}
+  footer{padding-block:36px;border-top:1px solid var(--line);color:var(--ink-2);font-size:.92rem}
+  footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center}
+  footer .brand{color:var(--ink)}
+  footer a:not(.brand){color:inherit;display:inline-flex;align-items:center;min-height:44px}
+  footer small{flex-basis:100%;font-size:.86rem}
 
-  /* ---------- hero ---------- */
-  .hero{position:relative;padding-top:var(--s7);padding-bottom:0;text-align:center;overflow:hidden}
-  .badge{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:6px 15px;
-    border:1px solid transparent;border-radius:999px;font-size:.79rem;color:var(--ink-2);text-wrap:balance;
-    background:linear-gradient(var(--bg-2),var(--bg-2)) padding-box,
-               linear-gradient(120deg,rgba(76,139,245,.55),rgba(169,107,240,.45),rgba(51,176,166,.35)) border-box}
-  .badge b{width:6px;height:6px;border-radius:50%;background:var(--c-ok);flex:none;
-    box-shadow:0 0 0 3px rgba(63,185,80,.16)}
-  .hero h1{margin-top:var(--s5);margin-inline:auto;max-width:min(19ch,100%);text-wrap:balance}
-  .hero h1 .em{background:linear-gradient(100deg,#fff 10%,#9fc0ff 45%,var(--c-mem) 85%);
-    -webkit-background-clip:text;background-clip:text;color:transparent}
-  .hero .lead{margin:var(--s4) auto 0;max-width:min(58ch,100%)}
-  .hero .actions{display:flex;gap:var(--s2);justify-content:center;flex-wrap:wrap;margin-top:var(--s5)}
-  .hero .fine{margin-top:var(--s3);font-size:.8rem;color:var(--ink-3)}
-
-  /* the hero screenshot sits in a glass frame, tilted back slightly until the page scrolls */
-  .stage{margin-top:var(--s7);position:relative;perspective:2200px}
-  .stage::before,.stage::after{content:"";position:absolute;z-index:0;pointer-events:none;filter:blur(40px)}
-  .stage::before{left:50%;top:6%;width:86%;height:80%;transform:translateX(-50%);
-    background:radial-gradient(closest-side, rgba(76,139,245,.34), transparent 72%)}
-  .stage::after{left:58%;top:30%;width:46%;height:60%;
-    background:radial-gradient(closest-side, rgba(169,107,240,.22), transparent 72%)}
-  .screen{position:relative;z-index:1;margin-inline:auto;max-width:1040px;padding:clamp(5px,.9vw,10px);
-    border:1px solid var(--glass-line);border-radius:20px;
-    background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.015));
-    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
-    box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 60px 120px -50px rgba(0,0,0,.95),0 40px 100px -60px rgba(76,139,245,.55);
-    transform-origin:50% 0;transition:transform 1.1s var(--ease)}
-  .screen::before{content:"";position:absolute;left:12%;right:12%;top:-1px;height:1px;
-    background:linear-gradient(90deg,transparent,rgba(132,172,249,.8),rgba(169,107,240,.7),transparent)}
-  .js .screen{transform:rotateX(9deg) scale(.965)}
-  .js .screen.flat,.js .screen:hover{transform:none}
-  .screen img{width:100%;display:block;border-radius:12px;border:1px solid rgba(0,0,0,.5)}
-  @media(max-width:640px){ .hero{padding-top:var(--s6)} .stage{margin-top:var(--s6)} .screen{border-radius:14px} .screen img{border-radius:9px} }
-
-  /* ---------- spec strip ---------- */
-  .specs{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s3);margin-top:var(--s7)}
-  .specs div{text-align:center;padding:var(--s4) var(--s3);border:1px solid var(--line-soft);border-radius:var(--radius);
-    background:linear-gradient(180deg,rgba(23,26,32,.75),rgba(19,21,25,.35))}
-  .specs b{display:block;font-size:clamp(1.6rem,3vw,2.1rem);line-height:1.15;font-weight:680;letter-spacing:-.03em;
-    font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#fff 30%,#9fb2d4);
-    -webkit-background-clip:text;background-clip:text;color:transparent}
-  .specs span{display:block;margin-top:4px;font-size:.8rem;color:var(--ink-3)}
-  @media(max-width:640px){ .specs{grid-template-columns:repeat(2,1fr);gap:var(--s2);margin-top:var(--s6)} }
-
-  /* ---------- pillars ---------- */
-  .pillars{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3);margin-top:var(--s6)}
-  .pillar{--c:var(--accent);position:relative;overflow:hidden;padding:var(--s4);border:1px solid var(--line);
-    border-radius:var(--radius);background:var(--panel);
-    transition:translate var(--dur-fast) var(--ease),border-color var(--dur-fast),box-shadow var(--dur-fast)}
-  .pillar::before{content:"";position:absolute;inset:0;pointer-events:none;
-    background:radial-gradient(420px 170px at 0% 0%, color-mix(in srgb,var(--c) 13%,transparent), transparent 70%)}
-  .pillar:hover{translate:0 -3px;border-color:color-mix(in srgb,var(--c) 38%,var(--line));
-    box-shadow:0 26px 50px -32px color-mix(in srgb,var(--c) 70%,transparent)}
-  .ico{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-sm);
-    color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent);border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
-  .ico svg{width:20px;height:20px}
-  .pillar h3{position:relative;margin-top:var(--s3);font-size:1.08rem}
-  .pillar p{position:relative;color:var(--ink-2);font-size:.92rem;margin-top:6px}
-  @media(max-width:960px){ .pillars{grid-template-columns:repeat(2,1fr)} }
-  @media(max-width:600px){ .pillars{grid-template-columns:1fr} }
-
-  /* ---------- what's new ---------- */
-  .spotlight{position:relative;display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr);gap:var(--s5);align-items:center;
-    margin-top:var(--s6);padding:clamp(20px,3.4vw,40px);border-radius:22px;border:1px solid transparent;overflow:hidden;
-    background:radial-gradient(600px 300px at 100% 0%, rgba(76,139,245,.16), transparent 70%) padding-box,
-               radial-gradient(500px 300px at 0% 100%, rgba(169,107,240,.12), transparent 70%) padding-box,
-               linear-gradient(var(--panel),var(--panel)) padding-box,
-               linear-gradient(135deg,rgba(76,139,245,.6),rgba(169,107,240,.35) 45%,rgba(51,176,166,.3)) border-box;
-    box-shadow:0 50px 100px -60px rgba(76,139,245,.6)}
-  .spotlight h3{font-size:clamp(1.5rem,3vw,2rem);line-height:1.12;letter-spacing:-.015em;font-weight:640;margin-top:var(--s2);text-wrap:balance}
-  .spotlight .copy > p:not(.eyebrow){color:var(--ink-2);margin-top:var(--s2)}
-  .points{list-style:none;display:grid;gap:var(--s2);margin-top:var(--s4)}
-  .points li{--c:var(--accent);position:relative;padding-left:30px;color:var(--ink-2);font-size:.93rem}
-  .points li::before{content:"";position:absolute;left:0;top:4px;width:18px;height:18px;border-radius:6px;
-    background:color-mix(in srgb,var(--c) 18%,transparent);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
-  .points li::after{content:"";position:absolute;left:6px;top:8px;width:6px;height:9px;transform:rotate(40deg);
-    border:solid var(--c);border-width:0 2px 2px 0}
-  .points b{color:var(--ink);font-weight:600}
-  .spotlight .shot{box-shadow:0 40px 80px -40px rgba(0,0,0,.9)}
-  @media(max-width:900px){ .spotlight{grid-template-columns:1fr;gap:var(--s5)} }
-
-  .news{list-style:none;display:grid;grid-template-columns:repeat(2,1fr);gap:var(--s3);margin-top:var(--s4)}
-  .news li{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:var(--s4);
-    display:flex;flex-direction:column;gap:var(--s1);
-    transition:translate var(--dur-fast) var(--ease),border-color var(--dur-fast)}
-  .news li::before{content:"";position:absolute;left:0;top:0;right:0;height:2px;
-    background:linear-gradient(90deg,var(--dot,var(--accent)),transparent 70%);opacity:.8}
-  .news li:hover{translate:0 -2px;border-color:#2c3240}
-  .news h3{display:flex;align-items:center;gap:10px}
-  .news h3::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dot,var(--accent));flex:none;
-    box-shadow:0 0 0 3px color-mix(in srgb,var(--dot,var(--accent)) 18%,transparent)}
-  .news p{color:var(--ink-2);font-size:.9rem}
-  .news .more{margin-top:auto;padding-top:var(--s1);font-size:.86rem}
-  .news .more a{display:inline-flex;align-items:center;min-height:32px}
-  @media(max-width:640px){ .news{grid-template-columns:1fr} }
-
-  /* ---------- feature rows ---------- */
-  .feature{display:grid;grid-template-columns:minmax(0,42ch) 1fr;gap:var(--s7);align-items:center;margin-top:var(--s6)}
-  .feature:first-of-type{margin-top:0}
-  .feature.flip{grid-template-columns:1fr minmax(0,42ch)}
-  .feature.flip .copy{order:2}
-  .feature + .feature{margin-top:var(--s8)}
-  .feature .copy p:not(.eyebrow){color:var(--ink-2);margin-top:var(--s3)}
-  .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:var(--s4)}
-  .tag{font-size:.78rem;padding:5px 11px;border-radius:999px;border:1px solid var(--line);color:var(--ink-2);
-    background:rgba(255,255,255,.025)}
-  /* screenshots: a thin glass frame, a lift on hover, and (with JS) a button that opens the viewer */
-  .shot{position:relative;padding:6px;border:1px solid var(--glass-line);border-radius:var(--radius);
-    background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.012));
-    box-shadow:0 30px 70px -44px rgba(0,0,0,.8);
-    transition:translate var(--dur) var(--ease),box-shadow var(--dur) var(--ease),border-color var(--dur) var(--ease)}
-  .shot:hover{translate:0 -4px;border-color:rgba(132,172,249,.22);box-shadow:0 44px 90px -44px rgba(0,0,0,.9),0 30px 70px -50px rgba(76,139,245,.45)}
-  .js .shot.reveal{transition:opacity var(--dur) var(--ease),transform var(--dur) var(--ease),translate var(--dur) var(--ease),box-shadow var(--dur) var(--ease),border-color var(--dur) var(--ease)}
-  .shot img{width:100%;display:block;border-radius:11px}
-  .zoom{all:unset;box-sizing:border-box;display:block;width:100%;position:relative;cursor:zoom-in;border-radius:11px}
-  .zoom:focus-visible{outline:2px solid var(--accent-2);outline-offset:3px}
-  .zoom::after{content:"";position:absolute;right:12px;bottom:12px;width:34px;height:34px;border-radius:10px;
-    background:rgba(11,12,14,.72) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0f2f6' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'/%3E%3C/svg%3E") center/16px no-repeat;
-    border:1px solid rgba(255,255,255,.12);opacity:0;transform:scale(.9);transition:opacity var(--dur-fast),transform var(--dur-fast) var(--ease)}
-  .zoom:hover::after,.zoom:focus-visible::after{opacity:1;transform:none}
-  @media(max-width:860px){
-    .feature,.feature.flip{grid-template-columns:1fr;gap:var(--s4)}
-    .feature.flip .copy{order:0}
-    .feature + .feature{margin-top:var(--s7)}
-  }
-
-  /* ---------- download ---------- */
-  .download{position:relative;background:
-    radial-gradient(800px 360px at 50% 0%, rgba(76,139,245,.10), transparent 70%),var(--bg-2)}
-  .dl-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--s4);margin-top:var(--s6)}
-  .dl-card{position:relative;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:var(--s5) var(--s4) var(--s4);
-    display:flex;flex-direction:column;gap:var(--s2);transition:translate var(--dur-fast) var(--ease),box-shadow var(--dur-fast)}
-  .dl-card.featured{border-color:transparent;
-    background:radial-gradient(420px 200px at 0% 0%, rgba(76,139,245,.16), transparent 70%) padding-box,
-               linear-gradient(var(--panel),var(--panel)) padding-box,
-               linear-gradient(135deg,rgba(76,139,245,.75),rgba(169,107,240,.5) 60%,rgba(51,176,166,.35)) border-box;
-    box-shadow:0 40px 90px -50px rgba(76,139,245,.7)}
-  .dl-card:hover{translate:0 -2px}
-  .dl-card .ico{--c:var(--accent)}
-  .dl-card:not(.featured) .ico{--c:var(--c-net)}
-  .dl-card h3{font-size:1.12rem;margin-top:var(--s1)}
-  .dl-card p{color:var(--ink-2);font-size:.9rem;flex:1}
-  .dl-card .btn{align-self:flex-start;margin-top:var(--s2);max-width:100%}
-  .dl-card .dl-file{flex:none;font-family:var(--mono);font-size:.78rem;color:var(--ink-3)}
-  .dl-meta{font-size:.84rem;color:var(--ink-3);font-variant-numeric:tabular-nums;margin-top:var(--s4)}
-  .dl-meta code{font-family:var(--mono);font-size:.92em;color:var(--ink-2);word-break:break-all}
-  .dl-all{margin-top:var(--s4);font-size:.9rem;display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4)}
-  .install{margin-top:var(--s6)}
-  .install h3{font-size:1.2rem}
-  .steps{list-style:none;counter-reset:step;margin-top:var(--s4);display:grid;gap:var(--s3);max-width:min(72ch,100%)}
-  .steps li{counter-increment:step;position:relative;padding-left:44px;color:var(--ink-2);font-size:.94rem}
-  .steps li::before{content:counter(step);position:absolute;left:0;top:-1px;width:28px;height:28px;border-radius:50%;
-    border:1px solid transparent;color:var(--ink);font-size:.8rem;font-weight:620;
-    background:linear-gradient(var(--panel),var(--panel)) padding-box,var(--brand-grad) border-box;
-    display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
-  .steps b{color:var(--ink);font-weight:600}
-  .steps code,.dl-card code{font-family:var(--mono);font-size:.86em;color:var(--ink)}
-  .cmd{display:block;margin-top:var(--s1);background:#0c0d11;border:1px solid var(--line);border-radius:10px;
-    padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono);font-size:.82rem;color:#ccd4e2}
-  @media(max-width:720px){ .dl-grid{grid-template-columns:1fr} }
-
-  /* ---------- CLI ---------- */
-  .term{margin-top:var(--s5);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:#0c0d11;
-    box-shadow:0 40px 90px -60px rgba(0,0,0,.9),0 30px 80px -60px rgba(76,139,245,.4)}
-  .term-bar{display:flex;align-items:center;gap:7px;height:38px;padding-inline:16px;border-bottom:1px solid var(--line-soft);
-    background:linear-gradient(180deg,#15181e,#111318)}
-  .term-bar i{width:10px;height:10px;border-radius:50%;background:#2a2f3a;flex:none}
-  .term-bar span{margin-left:8px;font-family:var(--mono);font-size:.74rem;color:var(--ink-3)}
-  .cli pre{padding:var(--s4) var(--s5);overflow-x:auto;font-family:var(--mono);font-size:.85rem;line-height:1.95;color:#ccd4e2}
-  .cli pre:focus-visible{outline-offset:-3px}
-  .cli .c{color:var(--ink-3)} .cli .k{color:var(--accent-2)}
-  @media(max-width:640px){ .cli pre{padding:var(--s3);font-size:.8rem} }
-
-  /* ---------- safety ---------- */
-  .safety{background:radial-gradient(700px 300px at 0% 0%, rgba(63,185,80,.06), transparent 70%),var(--bg-2)}
-  .rules{list-style:none;margin-top:var(--s6);display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
-  .rules li{position:relative;padding:var(--s3) var(--s3) var(--s3) 52px;color:var(--ink-2);font-size:.93rem;
-    border:1px solid var(--line-soft);border-radius:14px;background:rgba(19,21,25,.6)}
-  .rules li::before{content:"";position:absolute;left:16px;top:17px;width:22px;height:22px;border-radius:7px;
-    background:rgba(63,185,80,.12) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233fb950' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/13px no-repeat;
-    border:1px solid rgba(63,185,80,.35)}
-  @media(max-width:720px){ .rules{grid-template-columns:1fr} }
-
-  /* ---------- gallery ---------- */
-  .gallery .head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s4);flex-wrap:wrap}
-  .g-nav{display:flex;gap:8px}
-  .g-nav button{display:grid;place-items:center;width:var(--tap);height:var(--tap);border-radius:12px;cursor:pointer;
-    border:1px solid var(--line);background:var(--panel);color:var(--ink);transition:background var(--dur-fast),border-color var(--dur-fast)}
-  .g-nav button:hover{background:var(--panel-2);border-color:#2c3240}
-  .g-nav button:disabled{opacity:.4;cursor:default}
-  .g-nav svg{width:18px;height:18px}
-  .g-track{--pad:max(clamp(16px,5vw,40px),calc((100% - 1120px) / 2 + 40px));
-    list-style:none;display:flex;gap:var(--s3);margin-top:var(--s5);padding:8px var(--pad) 20px;
-    overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:var(--pad);overscroll-behavior-x:contain;
-    scrollbar-width:thin;scrollbar-color:var(--line) transparent}
-  .g-track:focus-visible{outline-offset:-2px}
-  .g-track li{flex:0 0 clamp(260px,40vw,500px);scroll-snap-align:start}
-  .g-item{all:unset;box-sizing:border-box;display:block;width:100%;cursor:zoom-in;border-radius:var(--radius);
-    padding:6px;border:1px solid var(--glass-line);background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.01));
-    transition:translate var(--dur-fast) var(--ease),border-color var(--dur-fast),box-shadow var(--dur-fast)}
-  .g-item:hover{translate:0 -3px;border-color:rgba(132,172,249,.25);box-shadow:0 30px 60px -40px rgba(76,139,245,.6)}
-  .g-item:focus-visible{outline:2px solid var(--accent-2);outline-offset:3px}
-  .g-item img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:11px;background:var(--bg-2)}
-  .g-item span{display:flex;align-items:center;gap:8px;padding:10px 6px 4px;font-size:.88rem;color:var(--ink-2)}
-  .g-item span::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--c,var(--accent));flex:none}
-  .g-item:hover span{color:var(--ink)}
-
-  /* ---------- lightbox ---------- */
-  .lb{margin:auto;padding:0;border:0;background:transparent;color:var(--ink);max-width:none;max-height:none;
-    width:100vw;height:100dvh;overflow:hidden}
-  .lb::backdrop{background:rgba(5,6,8,.86);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-  .lb[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;animation:lbIn .25s var(--ease)}
-  @keyframes lbIn{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:none}}
-  .lb figure{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:min(1400px,94vw)}
-  .lb img{max-width:100%;max-height:calc(100dvh - 140px);width:auto;height:auto;border-radius:12px;
-    border:1px solid var(--line);box-shadow:0 40px 120px -30px rgba(0,0,0,.9)}
-  .lb figcaption{font-size:.9rem;color:var(--ink-2);text-align:center;padding-inline:60px}
-  .lb button{position:absolute;display:grid;place-items:center;width:var(--tap);height:var(--tap);border-radius:12px;cursor:pointer;
-    border:1px solid var(--line);background:rgba(19,21,25,.85);color:var(--ink)}
-  .lb button:hover{background:var(--panel-2)}
-  .lb button svg{width:18px;height:18px}
-  .lb-close{top:16px;right:16px}
-  .lb-prev{left:16px;top:50%;translate:0 -50%}
-  .lb-next{right:16px;top:50%;translate:0 -50%}
-  @media(max-width:640px){ .lb-prev,.lb-next{top:auto;bottom:16px;translate:none} .lb img{max-height:calc(100dvh - 180px)} }
-
-  /* ---------- closing ---------- */
-  .closing{text-align:center}
-  .cta{position:relative;overflow:hidden;padding:clamp(36px,6vw,72px) clamp(20px,4vw,48px);border-radius:24px;border:1px solid transparent;
-    background:radial-gradient(500px 260px at 50% 0%, rgba(76,139,245,.22), transparent 70%) padding-box,
-               radial-gradient(420px 240px at 100% 100%, rgba(169,107,240,.16), transparent 70%) padding-box,
-               linear-gradient(var(--panel),var(--panel)) padding-box,
-               linear-gradient(135deg,rgba(76,139,245,.55),rgba(169,107,240,.35),rgba(51,176,166,.3)) border-box}
-  .cta img{width:64px;height:64px;margin:0 auto var(--s3);filter:drop-shadow(0 10px 24px rgba(76,139,245,.45))}
-  .closing h2{margin-top:0}
-  .closing .lead{margin:var(--s3) auto var(--s5);max-width:min(52ch,100%)}
-  .closing .actions{display:flex;gap:var(--s2);justify-content:center;flex-wrap:wrap}
-
-  footer{border-top:1px solid var(--line-soft);padding-block:var(--s5) var(--s5);background:var(--bg)}
-  .foot{display:grid;grid-template-columns:1fr auto;gap:var(--s2) var(--s5);align-items:center;color:var(--ink-3);font-size:.83rem}
-  .foot-brand{display:flex;flex-direction:column;gap:4px}
-  .foot-brand .brand{color:var(--ink);align-self:flex-start}
-  .foot-links{display:flex;flex-wrap:wrap;gap:0 var(--s4)}
-  .foot-links a{display:inline-flex;align-items:center;min-height:var(--tap);color:var(--ink-2);
-    transition:color var(--dur-fast) var(--ease)}
-  .foot-links a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
-  .foot-fine{grid-column:1 / -1;padding-top:var(--s3);border-top:1px solid var(--line-soft)}
-  @media(max-width:720px){ .foot{grid-template-columns:1fr} }
-
-  /* ---------- motion ----------
-     Hero: pure-CSS entrance that runs on load and always ends visible (works with no JS).
-     Below the fold: JS adds .seen on scroll; only hidden first when .js is present. */
-  @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-
-  .hero .r{animation:rise .6s var(--ease) both}
-  .hero .r1{animation-delay:.02s}.hero .r2{animation-delay:.10s}.hero .r3{animation-delay:.18s}
-  .hero .r4{animation-delay:.26s}.hero .r5{animation-delay:.36s}.hero .r6{animation-delay:.46s}
-
-  .js .reveal{opacity:0;transform:translateY(16px);transition:opacity var(--dur) var(--ease),transform var(--dur) var(--ease)}
-  .js .reveal.seen{opacity:1;transform:none}
-  /* staggered groups animate (rather than transition) in, so the cards' own hover transitions stay instant */
-  .js .stagger > *{opacity:0}
-  .js .stagger.seen > *{animation:rise var(--dur) var(--ease) both}
-  .js .stagger.seen > :nth-child(2){animation-delay:.07s}
-  .js .stagger.seen > :nth-child(3){animation-delay:.14s}
-  .js .stagger.seen > :nth-child(4){animation-delay:.21s}
-  .js .stagger.seen > :nth-child(5){animation-delay:.28s}
-  .js .stagger.seen > :nth-child(n+6){animation-delay:.35s}
-
-  @media (prefers-reduced-motion: reduce){
-    html{scroll-behavior:auto}
-    *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important;animation-delay:0s!important}
-    .js .reveal,.js .stagger > *{opacity:1!important;transform:none!important}
-    .js .screen{transform:none}
-    .btn:hover,.shot:hover,.pillar:hover,.news li:hover,.dl-card:hover,.g-item:hover{transform:none;translate:none}
-  }
+  .zoom{all:unset;box-sizing:border-box;display:block;width:100%;cursor:zoom-in}
+  .zoom:focus-visible{outline:3px solid var(--link);outline-offset:-3px}
+  dialog{margin:auto;padding:0;border:0;background:none;max-width:96vw;max-height:96dvh}
+  dialog::backdrop{background:rgba(6,10,20,.86)}
+  dialog img{max-width:96vw;max-height:calc(96dvh - 60px);width:auto;border-radius:8px}
+  dialog button{display:block;margin:12px auto 0;min-height:44px;padding:8px 22px;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:#151c28;color:#fff;font:inherit;cursor:pointer}
+  @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
 </style>
-<script>document.documentElement.classList.add('js');</script>
+<script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="aura" aria-hidden="true"></div>
-<div class="grid-tex" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#46e6f2"/><stop offset=".5" stop-color="#1b8dff"/><stop offset="1" stop-color="#0b4dfa"/></linearGradient>
+  <symbol id="x" viewBox="0 0 600 500"><g fill="url(#g)"><path d="M0 8Q0 0 12 0h112q12 0 22 10l210 218q18 20 0 40L146 490q-10 10-22 10H12Q-2 500 8 488L222 250 4 20Q0 14 0 8z"/><path d="M318 168 470 10q10-10 22-10h100q12 0 4 12L384 236z" opacity=".8"/><path d="m318 332 66-68 212 224q8 12-4 12H492q-12 0-22-10z" opacity=".8"/></g></symbol>
+</defs></svg>
 
 <header id="top">
-  <div class="shell bar">
-    <a class="brand" href="#top"><img src="assets/favicon.png" alt="" width="24" height="24" /> PowerX</a>
-    <nav class="primary" aria-label="Primary">
-      <a href="#what">What it does</a>
-      <a href="#new">What's new</a>
-      <a href="#features">Features</a>
-      <a href="#gallery">Gallery</a>
-      <a href="#cli">CLI</a>
-      <a href="#safety">Safety</a>
-      <a href="#download">Download</a>
-      <a class="ghost" href="https://github.com/Nowalski/Power-X">GitHub</a>
-    </nav>
-    <button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="mnav" aria-label="Open menu">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
-    </button>
-  </div>
-  <nav id="mnav" aria-label="Menu">
-    <div class="shell">
-      <a href="#what">What it does</a>
-      <a href="#new">What's new</a>
-      <a href="#features">Features</a>
-      <a href="#gallery">Gallery</a>
-      <a href="#cli">CLI</a>
-      <a href="#safety">Safety</a>
+  <div class="wrap bar">
+    <a class="brand" href="#top"><img src="assets/favicon.png" alt="" width="28" height="28" />PowerX</a>
+    <nav aria-label="Main">
+      <a class="opt" href="#pages">Pages</a>
+      <a class="opt" href="#new">What's new</a>
+      <a class="opt" href="#safety">Safety</a>
+      <a class="opt" href="#cli">Command line</a>
       <a href="#download">Download</a>
       <a href="https://github.com/Nowalski/Power-X">GitHub</a>
-    </div>
-  </nav>
+    </nav>
+  </div>
 </header>
 
 <main id="main">
-
-  <section class="hero shell">
-    <p class="badge r r1"><b aria-hidden="true"></b> <span>Version <span data-version>0.1.34</span>, an early milestone build</span></p>
-    <h1 class="r r2">The Windows control center <span class="em">that respects your machine</span></h1>
-    <p class="lead r r3">
-      Monitor, diagnose, optimize, configure, clean and repair Windows from one native
-      WinUI&nbsp;3 app. The jobs of Task Manager, Reliability Monitor, Autoruns, a cleaner and a
-      tweak engine, with deep monitoring, <em>safe</em> configuration and Windows-native design
-      treated as equally important.
-    </p>
-    <div class="actions r r4">
-      <a class="btn primary lg" href="#download">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
-        Download for Windows
-      </a>
-      <a class="btn lg" href="https://github.com/Nowalski/Power-X">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
-        View on GitHub
-      </a>
-    </div>
-    <p class="fine r r5">Free and open source. Windows 10 build 19041 or newer, 64-bit. Not code-signed yet, so SmartScreen may warn first.</p>
-    <div class="stage r r6">
-      <figure class="screen" id="heroScreen" data-zoom>
-        <img src="assets/shot-home.png" width="1600" height="1000" fetchpriority="high"
-             alt="The PowerX Overview page: a ring gauge and history chart for CPU load, compact bars for memory and GPU, a quick-actions row, a top-processes list and a recommendations panel." />
-      </figure>
-    </div>
-
-    <div class="specs">
-      <div><b>5</b><span>sections, monitor to repair</span></div>
-      <div><b>57</b><span>evidence-backed tweaks</span></div>
-      <div><b>~150</b><span>curated debloat entries</span></div>
-      <div><b>0</b><span>telemetry, ever</span></div>
+  <section class="hero">
+    <svg class="x" viewBox="0 0 600 500" aria-hidden="true"><use href="#x"/></svg>
+    <div class="wrap">
+      <h1>The Windows control center that respects your machine</h1>
+      <p class="lead">Monitor, diagnose, optimize, clean and repair Windows from one native app. Nothing changes until you say so, and it tells you honestly what cannot be undone.</p>
+      <div class="actions">
+        <a class="btn main" href="#download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>Download for Windows</a>
+        <a class="btn" href="https://github.com/Nowalski/Power-X">View on GitHub</a>
+      </div>
+      <p class="fine">Version <span data-version>0.1.34</span>, an early milestone build. Free and open source, for 64-bit Windows 10 (build 19041 or newer) and Windows 11.</p>
+      <figure class="screen"><picture><source srcset="assets/home-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/home-light.webp" width="1584" height="991" fetchpriority="high" alt="The PowerX Home page: a CPU gauge and history chart, memory and GPU tiles, quick actions, the busiest programs and open recommendations." /></picture></figure>
     </div>
   </section>
 
-  <section id="what" class="shell">
-    <p class="eyebrow reveal">What it does</p>
-    <h2 class="reveal">Not another debloater</h2>
-    <p class="lead prose section-lead reveal">
-      PowerX stays useful even if you never remove a single app. Its sidebar follows the way you
-      actually look after a PC: monitor, diagnose, optimize, configure, then clean and repair.
-      The CLI and the desktop app call the exact same engine.
-    </p>
-
-    <div class="pillars stagger">
-      <div class="pillar" style="--c:var(--c-cpu)">
-        <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
-        <div><h3>Monitor</h3>
-        <p>CPU total, per-core and kernel time. Memory: physical, commit, pools, cache. GPU engines and VRAM via PDH. Network throughput and live connections. Session minimum, average and peak, and a last-hour history. Processes from a single syscall, with a real tree.</p></div>
-      </div>
-      <div class="pillar" style="--c:var(--c-warn)">
-        <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h1.5l1-2 1.5 4 1-2H14"/></svg></span>
-        <div><h3>Diagnose</h3>
-        <p>A health check that ranks what is worth doing. Restart, crash and update history with Windows' own stability index, crash insights, an explained event log, driver age flags, and a daily "what changed" snapshot.</p></div>
-      </div>
-      <div class="pillar" style="--c:var(--c-mem)">
-        <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19a10 10 0 1 1 14.2 0"/><path d="m12 14 4-5"/><circle cx="12" cy="14" r="1.2"/></svg></span>
-        <div><h3>Optimize</h3>
-        <p>Startup, scheduled tasks and services with reversible toggles. A declarative tweak engine where every tweak states what it does, why, the downside and whether it can be undone. About 150 curated debloat entries, nothing pre-selected.</p></div>
-      </div>
-      <div class="pillar" style="--c:var(--accent-2)">
-        <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
-        <div><h3>Configure</h3>
-        <p>Installed programs, a read-only view of the firewall rules, Microsoft Defender's real status, power plans, Windows Update controls, and shortcuts to the Windows consoles you would otherwise dig for.</p></div>
-      </div>
-      <div class="pillar" style="--c:var(--c-net)">
-        <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5a1.8 1.8 0 0 0 3 3l5.8-5.8a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.3-.6-.6-2.3z"/></svg></span>
-        <div><h3>Clean and repair</h3>
-        <p>A cleanup that labels every location and reports what it actually freed, a storage explorer, the WinSxS component-store cleanup, and a runner for SFC, DISM, chkdsk, network reset and Windows Update repair.</p></div>
-      </div>
-      <div class="pillar" style="--c:var(--c-ok)">
-        <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v6c0 4.6 3.2 7.9 7.5 9 4.3-1.1 7.5-4.4 7.5-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
-        <div><h3>Safety</h3>
-        <p>Detect, record, plan, show, apply, <em>verify</em>, log, undo. An append-only change history and per-tweak revert. Nothing changes without an explicit action, and PowerX is honest about what cannot be undone.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="new" class="shell" aria-labelledby="new-title">
-    <p class="eyebrow reveal">What's new</p>
-    <h2 id="new-title" class="reveal">New in 0.1.34</h2>
-    <p class="lead prose section-lead reveal">
-      About 60 fixes: safer cleanup, better protected administrator actions, and more accurate readings. On top of the rebuilt Storage explorer from 0.1.33.
-    </p>
-    <div class="spotlight reveal">
-      <div class="copy">
-        <p class="eyebrow">Spotlight <span class="new">New</span></p>
-        <h3>Storage explorer, rebuilt</h3>
-        <p>A whole NTFS drive read straight from its Master File Table in seconds, then everything is instant: drill down, go back up, sort, filter, switch views.</p>
-        <ul class="points">
-          <li style="--c:var(--c-cpu)"><b>Five views.</b> Folders with a treemap, the largest files anywhere, file types, old files and duplicates.</li>
-          <li style="--c:var(--c-mem)"><b>Honest sizes.</b> Size on disk next to file size, and OneDrive measured without downloading online-only files.</li>
-          <li style="--c:var(--c-net)"><b>Act on it.</b> Open, copy the path, or send to the Recycle Bin after a clear confirmation. System and profile folders are refused.</li>
-          <li style="--c:var(--c-warn)"><b>Keeps going.</b> The scan runs while you use other pages, and <code>powerx storage</code> does the same from the command line.</li>
-        </ul>
-      </div>
-      <figure class="shot" data-zoom>
-        <img src="assets/shot-processes.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Processes page: live tiles for CPU, memory, disk, GPU and network with small charts across the top, then an Apps section where Visual Studio Code and Google Chrome are grouped with their process counts and program icons, and a Background processes section below." />
-      </figure>
-    </div>
-    <ul class="news stagger">
-      <li style="--dot:var(--c-ok)">
-        <h3>Safer cleanup</h3>
-        <p>Files with unusual names are opened exactly as named, folders an installer has just made are left alone, and a folder that holds a protected one can't be recycled. New: shader caches in Steam libraries on other drives.</p>
-      </li>
-      <li style="--dot:var(--accent-2)">
-        <h3>Harder to misuse</h3>
-        <p>Windows tools now start by full path, so a user-level override can't start something else as administrator, and process actions check that it is still the process you clicked.</p>
-      </li>
-      <li style="--dot:var(--c-cpu)">
-        <h3>Readings you can trust</h3>
-        <p>Another antivirus counts as protection, one power loss counts once, traceroute shows real times, and what can't be read says so instead of "on" or "off".</p>
-      </li>
+  <div class="wrap">
+    <ul class="facts">
+      <li><b>27</b><span>pages in one app</span></li>
+      <li><b>57</b><span>tweaks, each with its evidence</span></li>
+      <li><b>~150</b><span>curated debloat entries</span></li>
+      <li><b>0</b><span>telemetry, ever</span></li>
     </ul>
-  </section>
+  </div>
 
-  <section id="features" class="shell" aria-labelledby="features-title">
-    <h2 id="features-title" class="sr-only">Features</h2>
-    <div class="feature" id="processes">
-      <div class="copy">
-        <p class="eyebrow reveal">Processes</p>
-        <h3 class="reveal">See where the weight actually is</h3>
-        <p class="reveal">
-          One <code>NtQuerySystemInformation</code> call per tick gives per-process CPU, disk I/O,
-          working set, handles and threads, with no per-process handle storm. Resource-heat
-          shading and a hog bar surface the heavy processes at a glance. Drag the columns, freeze the
-          list, and keep sorting while it is frozen.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">Single-syscall enumeration</span>
-          <span class="tag">Process tree</span>
-          <span class="tag">Resizable columns</span>
-          <span class="tag">Freeze and sort</span>
+  <section class="band" id="pages">
+    <div class="wrap">
+      <h2>Look around the app</h2>
+      <p class="lead">The menu follows the way you look after a PC. Pick a page to see it.</p>
+      <div class="browser">
+        <div class="rail" id="rail" role="tablist" aria-label="PowerX pages" aria-orientation="vertical"></div>
+        <div class="pages">
+      <section class="group" data-group="">
+        <article class="page" id="page-home" data-title="Home">
+          <div class="say"><h3>The whole PC at a glance</h3><p>Live CPU, memory and GPU with history, the busiest programs, quick actions you choose yourself, and the recommendations still open.</p></div>
+          <figure class="shot"><picture><source srcset="assets/home-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/home-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Home page. Live CPU, memory and GPU with history, the busiest programs, quick actions you choose yourself, and the recommendations still open." /></picture></figure>
+        </article>
+        <article class="page" id="page-health" data-title="Health check">
+          <div class="say"><h3>What is worth doing, ranked</h3><p>One scan over restarts, drivers, startup, firewall rules, events and tweaks. Each finding says why it matters and opens the page that deals with it. The check itself changes nothing.</p></div>
+          <figure class="shot"><picture><source srcset="assets/health-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/health-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Health check page. One scan over restarts, drivers, startup, firewall rules, events and tweaks. Each finding says why it matters and opens the page that deals with it. The check itself changes nothing." /></picture></figure>
+        </article>
+      </section>
+      <section class="group" data-group="Monitor">
+        <article class="page" id="page-processes" data-title="Processes">
+          <div class="say"><h3>See where the weight actually is</h3><p>One system call per tick gives CPU, disk, memory, handles and threads for every process. Programs are grouped, heavy cells are shaded, and you can freeze the list and keep sorting.</p></div>
+          <figure class="shot"><picture><source srcset="assets/processes-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/processes-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Processes page. One system call per tick gives CPU, disk, memory, handles and threads for every process. Programs are grouped, heavy cells are shaded, and you can freeze the list and keep sorting." /></picture></figure>
+        </article>
+        <article class="page" id="page-cpu" data-title="CPU">
+          <div class="say"><h3>Every core, and what it is</h3><p>Load per logical processor with the session minimum, average and peak, a last-hour history, and the processor's real specification.</p></div>
+          <figure class="shot"><picture><source srcset="assets/cpu-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/cpu-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX CPU page. Load per logical processor with the session minimum, average and peak, a last-hour history, and the processor&#x27;s real specification." /></picture></figure>
+        </article>
+        <article class="page" id="page-network" data-title="Network">
+          <div class="say"><h3>See what your machine is talking to</h3><p>Live rates, connections per process and the ports others can reach. Ping, trace and DNS are built in. Reverse DNS is off until you ask for it.</p></div>
+          <figure class="shot"><picture><source srcset="assets/network-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/network-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Network page. Live rates, connections per process and the ports others can reach. Ping, trace and DNS are built in. Reverse DNS is off until you ask for it." /></picture></figure>
+        </article>
+      </section>
+      <section class="group" data-group="Diagnose">
+        <article class="page" id="page-reliability" data-title="Reliability">
+          <div class="say"><h3>When did it restart, and why?</h3><p>The last 30 days from what Windows already logs: clean and unexpected shutdowns, who asked for a restart, crashes, failed updates, and Windows' own stability index as a chart.</p></div>
+          <figure class="shot"><picture><source srcset="assets/reliability-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/reliability-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Reliability page. The last 30 days from what Windows already logs: clean and unexpected shutdowns, who asked for a restart, crashes, failed updates, and Windows&#x27; own stability index as a chart." /></picture></figure>
+        </article>
+        <article class="page" id="page-crashes" data-title="Crash insights">
+          <div class="say"><h3>Read what Windows already wrote down</h3><p>Error reports, event logs and, only if you ask, crash-dump details. Observed facts stay separate from the likely cause, and what is missing is listed instead of guessed. Nothing is uploaded.</p></div>
+          <figure class="shot"><picture><source srcset="assets/crashes-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/crashes-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Crash insights page. Error reports, event logs and, only if you ask, crash-dump details. Observed facts stay separate from the likely cause, and what is missing is listed instead of guessed. Nothing is uploaded." /></picture></figure>
+        </article>
+        <article class="page" id="page-events" data-title="Event log">
+          <div class="say"><h3>The errors, explained</h3><p>Recent errors grouped by source, with a plain-language note for the ones people actually worry about.</p></div>
+          <figure class="shot"><picture><source srcset="assets/events-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/events-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Event log page. Recent errors grouped by source, with a plain-language note for the ones people actually worry about." /></picture></figure>
+        </article>
+        <article class="page" id="page-drivers" data-title="Drivers">
+          <div class="say"><h3>Old and unsigned drivers stand out</h3><p>Every driver with vendor, date and version. PowerX flags the ones three or more years old, and never installs one.</p></div>
+          <figure class="shot"><picture><source srcset="assets/drivers-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/drivers-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Drivers page. Every driver with vendor, date and version. PowerX flags the ones three or more years old, and never installs one." /></picture></figure>
+        </article>
+        <article class="page" id="page-changes" data-title="What changed">
+          <div class="say"><h3>Answer "my PC got weird lately"</h3><p>A quiet daily snapshot of startup entries, tasks, services, programs, drivers and tweaks. Compare any two, and the thing you do not remember installing has a name and a date.</p></div>
+          <figure class="shot"><picture><source srcset="assets/changes-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/changes-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX What changed page. A quiet daily snapshot of startup entries, tasks, services, programs, drivers and tweaks. Compare any two, and the thing you do not remember installing has a name and a date." /></picture></figure>
+        </article>
+      </section>
+      <section class="group" data-group="Optimize">
+        <article class="page" id="page-startup" data-title="Startup">
+          <div class="say"><h3>Know what is slowing your boot</h3><p>Every autostart entry with the boot time Windows measured for it, switched off the same reversible way Task Manager does it.</p></div>
+          <figure class="shot"><picture><source srcset="assets/startup-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/startup-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Startup page. Every autostart entry with the boot time Windows measured for it, switched off the same reversible way Task Manager does it." /></picture></figure>
+        </article>
+        <article class="page" id="page-tasks" data-title="Scheduled tasks">
+          <div class="say"><h3>Turn off the tasks you never asked for</h3><p>Telemetry tasks and third-party updaters in their own groups, each with a short note on what it does. Turning one off never deletes it.</p></div>
+          <figure class="shot"><picture><source srcset="assets/tasks-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/tasks-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Scheduled tasks page. Telemetry tasks and third-party updaters in their own groups, each with a short note on what it does. Turning one off never deletes it." /></picture></figure>
+        </article>
+        <article class="page" id="page-tweaks" data-title="Tweaks">
+          <div class="say"><h3>Profiles you can read before you apply</h3><p>Recommended, Privacy, Gaming and more. You see exactly what will change first, every item can be undone on its own, and each tweak states its downside and its evidence.</p></div>
+          <figure class="shot"><picture><source srcset="assets/tweaks-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/tweaks-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Tweaks page. Recommended, Privacy, Gaming and more. You see exactly what will change first, every item can be undone on its own, and each tweak states its downside and its evidence." /></picture></figure>
+        </article>
+      </section>
+      <section class="group" data-group="Configure">
+        <article class="page" id="page-firewall" data-title="Firewall">
+          <div class="say"><h3>Find the hole somebody punched</h3><p>A read-only view of the firewall rules that points out broad inbound rules. PowerX never changes them.</p></div>
+          <figure class="shot"><picture><source srcset="assets/firewall-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/firewall-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Firewall page. A read-only view of the firewall rules that points out broad inbound rules. PowerX never changes them." /></picture></figure>
+        </article>
+        <article class="page" id="page-security" data-title="Security">
+          <div class="say"><h3>A window onto the antivirus you have</h3><p>Defender's real status, the threats it caught, a scan, and a file check against the open CIRCL database. Only the hash is sent, and only when you click.</p></div>
+          <figure class="shot"><picture><source srcset="assets/security-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/security-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Security page. Defender&#x27;s real status, the threats it caught, a scan, and a file check against the open CIRCL database. Only the hash is sent, and only when you click." /></picture></figure>
+        </article>
+      </section>
+      <section class="group" data-group="Clean &amp; repair">
+        <article class="page" id="page-cleanup" data-title="Cleanup">
+          <div class="say"><h3>Know what you are deleting</h3><p>Temp files, app caches and leftovers, grouped and labelled by how safe they are to remove. Preview the largest files, then compare the estimate with what was really freed.</p></div>
+          <figure class="shot"><picture><source srcset="assets/cleanup-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/cleanup-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Cleanup page. Temp files, app caches and leftovers, grouped and labelled by how safe they are to remove. Preview the largest files, then compare the estimate with what was really freed." /></picture></figure>
+        </article>
+        <article class="page" id="page-storage" data-title="Storage explorer">
+          <div class="say"><h3>Find where the space went</h3><p>A whole NTFS drive in seconds, read from its Master File Table. Then browse folders, largest files, file types, old files and duplicates without waiting again.</p></div>
+          <figure class="shot"><picture><source srcset="assets/storage-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/storage-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Storage explorer page. A whole NTFS drive in seconds, read from its Master File Table. Then browse folders, largest files, file types, old files and duplicates without waiting again." /></picture></figure>
+        </article>
+        <article class="page" id="page-repair" data-title="Repair">
+          <div class="say"><h3>The repair commands, without the guesswork</h3><p>SFC, DISM, disk checks, network reset and Windows Update repair with live output, how long each takes, and one job at a time.</p></div>
+          <figure class="shot"><picture><source srcset="assets/repair-dark.webp" media="(prefers-color-scheme: dark)" type="image/webp" /><img src="assets/repair-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The PowerX Repair page. SFC, DISM, disk checks, network reset and Windows Update repair with live output, how long each takes, and one job at a time." /></picture></figure>
+        </article>
+      </section>
         </div>
       </div>
-      <figure class="shot reveal" data-zoom>
-        <img src="assets/shot-processes.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Processes page: live CPU, memory, disk, GPU and network tiles above a table of processes grouped into Apps and Background processes, with columns for name, PID, CPU, memory, disk and threads; the heaviest rows carry a marker at the left edge and their CPU, memory and disk cells are shaded by load." />
-      </figure>
-    </div>
-
-    <div class="feature flip" id="configure">
-      <div class="copy">
-        <p class="eyebrow reveal">Tweaks and profiles</p>
-        <h3 class="reveal">Curated profiles, applied with a visible diff</h3>
-        <p class="reveal">
-          Recommended, Privacy, Potato mode, Gaming, Restore defaults. Each applies a named set
-          in one click after showing you exactly what will change. Every item stays individually
-          reversible, and nothing that weakens a security boundary is ever in a default profile.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">Preview before apply</span>
-          <span class="tag">Per-item revert</span>
-          <span class="tag">Optional restore point</span>
-        </div>
-      </div>
-      <figure class="shot reveal">
-        <img src="assets/shot-tweaks.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Tweaks page: profile cards for Recommended, Privacy, Potato mode, Gaming and Restore defaults, above a searchable list of individual tweaks with risk labels and toggles." />
-      </figure>
-    </div>
-
-    <div class="feature" id="reliability">
-      <div class="copy">
-        <p class="eyebrow reveal">Reliability <span class="new">New</span></p>
-        <h3 class="reveal">When did it restart, and why?</h3>
-        <p class="reveal">
-          A timeline of the last 30 days from what Windows already logs. Clean shutdowns,
-          unexpected shutdowns, and restarts with the program that requested them, from the System
-          log. App crashes and hangs, Windows failures, update and driver installs and failed
-          updates, from Reliability Monitor, with its daily stability index as a chart. Plus
-          uptime, the last installed update and whether a restart is pending, and one click to copy
-          it all as a plain-text report.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">Restart and shutdown history</span>
-          <span class="tag">Stability index chart</span>
-          <span class="tag">Pending-restart check</span>
-          <span class="tag">Copy as text</span>
-        </div>
-      </div>
-      <figure class="shot reveal">
-        <img src="assets/shot-reliability.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Reliability page: a daily stability index chart above a timeline of restarts, unexpected shutdowns, application crashes and failed updates, with uptime, the last installed update and the pending-restart state in a summary row." />
-      </figure>
-    </div>
-
-    <div class="feature flip">
-      <div class="copy">
-        <p class="eyebrow reveal">Crash insights</p>
-        <h3 class="reveal">Read what Windows already wrote down</h3>
-        <p class="reveal">
-          PowerX reads the Windows Error Reporting store, the Application and System event logs, and,
-          only if you ask and only as administrator, the metadata inside a crash dump. It never
-          downloads symbols, never opens a dump in a debugger, and never uploads anything. Each
-          report keeps the observed facts separate from what PowerX thinks they mean, and lists what
-          is missing instead of guessing.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">WER and event logs</span>
-          <span class="tag">Bugcheck decoding</span>
-          <span class="tag">Nothing leaves the machine</span>
-        </div>
-      </div>
-      <figure class="shot reveal">
-        <img src="assets/shot-crashes.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Crash insights page: a list of recent crashes and hangs, each expandable into observed facts, a likely cause, a confidence level, what to try, and what is still missing." />
-      </figure>
-    </div>
-
-    <div class="feature">
-      <div class="copy">
-        <p class="eyebrow reveal">Startup</p>
-        <h3 class="reveal">Know what is slowing your boot</h3>
-        <p class="reveal">
-          Every autostart location in one list, toggled the safe way Task Manager does it. On top
-          of that, PowerX reads the boot-performance data Windows already records and shows how
-          long the last boot took, how that compares to your recent average, and a High, Medium or
-          Low impact tag on the entries Windows measured as slow. It shows the real numbers, and
-          says nothing where there is nothing to show.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">Measured boot time</span>
-          <span class="tag">Per-entry impact</span>
-          <span class="tag">Reversible disable</span>
-        </div>
-      </div>
-      <figure class="shot reveal">
-        <img src="assets/shot-startup.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Startup page: a card showing the last boot took 41.6 seconds, 6.7 seconds slower than the recent average, above a list of startup entries, some tagged High or Low impact." />
-      </figure>
-    </div>
-
-    <div class="feature flip">
-      <div class="copy">
-        <p class="eyebrow reveal">What changed</p>
-        <h3 class="reveal">Answer "my PC got weird lately"</h3>
-        <p class="reveal">
-          About once a day PowerX takes a quiet snapshot of your configuration: startup entries,
-          scheduled tasks, auto-start services, installed programs, signed drivers and the tweaks
-          it has applied. Then it shows you the difference between any two, so a new startup entry,
-          a driver bump or a program you do not remember installing has a name and a date. It all
-          stays on your PC.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">Daily snapshots</span>
-          <span class="tag">Added, removed, changed</span>
-          <span class="tag">Local only</span>
-        </div>
-      </div>
-      <figure class="shot reveal">
-        <img src="assets/shot-changes.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX What changed page: a diff between last week and today showing a new Spotify startup entry, a disabled Epic Games Launcher, a new scheduled task, a new service, a Discord version bump, Steam installed, CCleaner removed and an NVIDIA driver update." />
-      </figure>
-    </div>
-
-    <div class="feature">
-      <div class="copy">
-        <p class="eyebrow reveal">Network</p>
-        <h3 class="reveal">See what your machine is talking to</h3>
-        <p class="reveal">
-          Live up and down rate, per-process connections with remote address and state, and a
-          listening-ports view that flags anything reachable from the network rather than just
-          loopback. Reverse DNS is opt-in and only ever runs for public addresses, so nothing
-          phones out unless you ask. Ping, traceroute and DNS lookups are built in.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">Per-process connections</span>
-          <span class="tag">Listening ports</span>
-          <span class="tag">Opt-in reverse DNS</span>
-        </div>
-      </div>
-      <figure class="shot reveal">
-        <img src="assets/shot-network.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Network page: live download and upload charts, adapter details, a listening-ports table showing which ports are reachable from the network, and a per-process connection list." />
-      </figure>
-    </div>
-
-    <div class="feature flip" id="cleanup">
-      <div class="copy">
-        <p class="eyebrow reveal">Cleanup <span class="new">New</span></p>
-        <h3 class="reveal">Know what you are deleting before you delete it</h3>
-        <p class="reveal">
-          Locations are grouped into temporary files, Windows caches, browser caches and diagnostic
-          data, and each one is labelled "Safe to remove", "Rebuilds itself" or "Keep until
-          diagnosed". Preview the largest files a location would delete, then see the estimate next
-          to what a run actually freed, which in-use files were skipped, and a history of past
-          cleanups. The WinSxS component store has its own analysis and the safe Microsoft cleanup.
-          A cleanup keeps running if you switch pages, and a folder that turns out to be a link to
-          somewhere else is never followed or emptied.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">Labelled locations</span>
-          <span class="tag">Largest-files preview</span>
-          <span class="tag">Estimated vs freed</span>
-          <span class="tag">WinSxS cleanup</span>
-        </div>
-      </div>
-      <figure class="shot reveal">
-        <img src="assets/shot-cleanup.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Cleanup page: groups for temporary files, Windows caches, browser caches and diagnostic data, each location with its size and a Safe to remove, Rebuilds itself or Keep until diagnosed label, and a summary of the estimated and actually freed space." />
-      </figure>
-    </div>
-
-    <div class="feature">
-      <div class="copy">
-        <p class="eyebrow reveal">Storage explorer</p>
-        <h3 class="reveal">Find where the space went</h3>
-        <p class="reveal">
-          Point it at a drive or a folder and one scan sizes every sub-folder, largest first, so you
-          can walk straight to the 40 GB you forgot about. Or list the largest files anywhere under
-          a folder, old files, file types and duplicates. Junctions and symlinks are skipped so
-          nothing is counted twice. Then open the folder in Explorer, or keep drilling.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">Recursive folder sizes</span>
-          <span class="tag">Largest files</span>
-          <span class="tag">Click to drill in</span>
-        </div>
-      </div>
-      <figure class="shot reveal">
-        <img src="assets/shot-storage.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Storage explorer page: the top-level items on C: with their sizes and file counts, Windows, Program Files and Users at the top, and hiberfil.sys and pagefile.sys listed as large loose files." />
-      </figure>
-    </div>
-
-    <div class="feature flip">
-      <div class="copy">
-        <p class="eyebrow reveal">Security</p>
-        <h3 class="reveal">Not an antivirus. A window onto the one you have.</h3>
-        <p class="reveal">
-          PowerX will never be your antivirus, because a half-working one you trust instead of
-          Defender is worse than none. What it does: show Defender's real status, list the threats
-          it has already caught, start a scan, and check any file's SHA-256 against
-          <a href="https://hashlookup.circl.lu">CIRCL hashlookup</a>, a free open database of known
-          files. Only the hash is sent, and only when you click.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">Defender status and history</span>
-          <span class="tag">Start a scan</span>
-          <span class="tag">Open hash lookup</span>
-        </div>
-      </div>
-      <figure class="shot reveal">
-        <img src="assets/shot-security.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Security page: Microsoft Defender's protection state, the threats it has caught with dates and severity, quick and full scan buttons, and a box to check a file's hash against an open database." />
-      </figure>
-    </div>
-
-    <div class="feature">
-      <div class="copy">
-        <p class="eyebrow reveal">Scheduled tasks</p>
-        <h3 class="reveal">Turn off the tasks you never asked for</h3>
-        <p class="reveal">
-          Every scheduled task in one place, with PowerX's position on the well-known ones: the
-          telemetry and reporting tasks you can safely turn off, the third-party updaters that mean
-          updating that app yourself, and the Windows components it leaves alone. Turning a task
-          off is fully reversible and never deletes it.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">Curated stance</span>
-          <span class="tag">Reversible on / off</span>
-          <span class="tag">Windows tasks protected</span>
-        </div>
-      </div>
-      <figure class="shot reveal">
-        <img src="assets/shot-tasks.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Scheduled tasks page: telemetry and reporting tasks and third-party updaters in separate groups, each with a short note, a tag and an on/off switch." />
-      </figure>
-    </div>
-
-    <div class="feature flip">
-      <div class="copy">
-        <p class="eyebrow reveal">Firewall, drivers and the event log</p>
-        <h3 class="reveal">More windows onto what Windows knows</h3>
-        <p class="reveal">
-          A read-only view of the firewall rules that flags a broad inbound hole somebody punched.
-          A driver inventory that calls out the ones three or more years old, or unsigned. And a
-          friendlier event log that groups recent errors by source and adds a plain-language note
-          for the ones people actually worry about. PowerX changes none of it.
-        </p>
-        <div class="tags reveal">
-          <span class="tag">Firewall rule viewer</span>
-          <span class="tag">Driver age flags</span>
-          <span class="tag">Explained event log</span>
-        </div>
-      </div>
-      <figure class="shot reveal">
-        <img src="assets/shot-events.png" width="1600" height="1000" loading="lazy" decoding="async"
-             alt="The PowerX Event log page: recent errors and warnings grouped by source and id, each with a count, a date range and a plain-language explanation." />
-      </figure>
     </div>
   </section>
 
-  <section id="gallery" class="gallery" aria-labelledby="gallery-title">
-    <div class="shell head">
+  <section class="band soft" id="new">
+    <div class="wrap">
+      <h2>New in 0.1.34</h2>
+      <p class="lead">A polish and bug-fix release: about 60 bugs are fixed, and every page got a second look at spacing, wording and small windows.</p>
+      <div class="three">
+        <div><h3>Easier to read</h3><p>One label style on every page, visible in the light theme too. Rows line up, empty pages say what will appear, and small windows no longer squeeze two columns together.</p></div>
+        <div><h3>Safer cleanup</h3><p>Files with unusual names are opened exactly as named, folders an installer has just made are left alone, and a folder that holds a protected one can't be recycled.</p></div>
+        <div><h3>Readings you can trust</h3><p>Another antivirus counts as protection, one power loss counts once, traceroute shows real times, and what can't be read says so instead of "on" or "off".</p></div>
+      </div>
+      <p class="more"><a href="https://github.com/Nowalski/Power-X/releases/tag/v0.1.34">All changes in 0.1.34</a></p>
+    </div>
+  </section>
+
+  <section class="band" id="safety">
+    <div class="wrap two">
       <div>
-        <p class="eyebrow reveal">Gallery</p>
-        <h2 id="gallery-title" class="reveal">Every page, up close</h2>
-        <p class="lead prose section-lead reveal">Sixteen pages of the app. Select a screenshot to see it full size.</p>
+        <h2>Safer than the debloater you are thinking of</h2>
+        <p class="lead">These rules are written into the spec, enforced in the code and checked by tests.</p>
       </div>
-      <div class="g-nav reveal" hidden>
-        <button type="button" id="gPrev" aria-label="Scroll screenshots back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-        <button type="button" id="gNext" aria-label="Scroll screenshots forward"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
-      </div>
-    </div>
-    <ul class="g-track" id="gTrack" tabindex="0" aria-label="Screenshots, scrolls sideways">
-      <li style="--c:var(--c-cpu)"><button type="button" class="g-item"><img src="assets/shot-home.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Overview: CPU gauge and history, memory and GPU bars, quick actions, top processes and recommendations." /><span aria-hidden="true">Overview</span></button></li>
-      <li style="--c:var(--c-cpu)"><button type="button" class="g-item"><img src="assets/shot-processes.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Processes: live tiles above processes grouped into Apps and Background processes, with icons and load shading." /><span aria-hidden="true">Processes</span></button></li>
-      <li style="--c:var(--c-cpu)"><button type="button" class="g-item"><img src="assets/shot-cpu.png" width="1600" height="1000" loading="lazy" decoding="async" alt="CPU: a load gauge and history chart with session minimum, average and peak, the processor specification and a bar for each logical processor." /><span aria-hidden="true">CPU</span></button></li>
-      <li style="--c:var(--c-net)"><button type="button" class="g-item"><img src="assets/shot-network.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Network: live download and upload charts, adapter details, listening ports and per-process connections." /><span aria-hidden="true">Network</span></button></li>
-      <li style="--c:var(--c-warn)"><button type="button" class="g-item"><img src="assets/shot-reliability.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Reliability: a daily stability index chart above a timeline of restarts, unexpected shutdowns, crashes and failed updates." /><span aria-hidden="true">Reliability</span></button></li>
-      <li style="--c:var(--c-warn)"><button type="button" class="g-item"><img src="assets/shot-crashes.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Crash insights: recent crashes and hangs, each with observed facts, a likely cause, a confidence level and what to try." /><span aria-hidden="true">Crash insights</span></button></li>
-      <li style="--c:var(--c-warn)"><button type="button" class="g-item"><img src="assets/shot-events.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Event log: recent errors and warnings grouped by source and id, with counts and plain-language explanations." /><span aria-hidden="true">Event log</span></button></li>
-      <li style="--c:var(--c-warn)"><button type="button" class="g-item"><img src="assets/shot-drivers.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Drivers: installed drivers with vendor, class, date and version; old and unsigned drivers are flagged." /><span aria-hidden="true">Drivers</span></button></li>
-      <li style="--c:var(--c-warn)"><button type="button" class="g-item"><img src="assets/shot-changes.png" width="1600" height="1000" loading="lazy" decoding="async" alt="What changed: a diff between two configuration snapshots, listing added, removed and changed startup entries, tasks, services, programs and drivers." /><span aria-hidden="true">What changed</span></button></li>
-      <li style="--c:var(--c-mem)"><button type="button" class="g-item"><img src="assets/shot-startup.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Startup: the measured last boot time against the recent average, above startup entries tagged by impact." /><span aria-hidden="true">Startup</span></button></li>
-      <li style="--c:var(--c-mem)"><button type="button" class="g-item"><img src="assets/shot-tasks.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Scheduled tasks: telemetry tasks and third-party updaters in groups, each with a note, a tag and an on/off switch." /><span aria-hidden="true">Scheduled tasks</span></button></li>
-      <li style="--c:var(--c-mem)"><button type="button" class="g-item"><img src="assets/shot-tweaks.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Tweaks: profile cards above a searchable list of individual tweaks with risk labels and toggles." /><span aria-hidden="true">Tweaks and profiles</span></button></li>
-      <li style="--c:var(--accent-2)"><button type="button" class="g-item"><img src="assets/shot-firewall.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Firewall: a read-only list of firewall rules with direction, action, program and ports; a broad inbound rule is marked worth a look." /><span aria-hidden="true">Firewall</span></button></li>
-      <li style="--c:var(--accent-2)"><button type="button" class="g-item"><img src="assets/shot-security.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Security: Microsoft Defender's protection state, caught threats, scan buttons and a file hash lookup." /><span aria-hidden="true">Security</span></button></li>
-      <li style="--c:var(--c-net)"><button type="button" class="g-item"><img src="assets/shot-cleanup.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Cleanup: labelled locations grouped by kind, with sizes and a summary of estimated and actually freed space." /><span aria-hidden="true">Cleanup</span></button></li>
-      <li style="--c:var(--c-net)"><button type="button" class="g-item"><img src="assets/shot-storage.png" width="1600" height="1000" loading="lazy" decoding="async" alt="Storage explorer: the top-level items on a drive with their sizes and file counts, largest first." /><span aria-hidden="true">Storage explorer</span></button></li>
-    </ul>
-  </section>
-
-  <section id="cli" class="shell cli">
-    <p class="eyebrow reveal">Same engine, no GUI required</p>
-    <h2 class="reveal">Drive it from the terminal</h2>
-    <p class="lead prose section-lead reveal">
-      The <code>powerx</code> CLI and the desktop app share <code>PowerX.Core</code>. Tweak logic is
-      never duplicated between them.
-    </p>
-    <div class="term reveal">
-    <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>PowerShell</span></div>
-    <pre tabindex="0" role="region" aria-label="Example CLI commands"><span class="c"># build from source (.NET 10)</span>
-git clone https://github.com/Nowalski/Power-X &amp;&amp; cd Power-X
-dotnet build
-
-dotnet run --project src/PowerX.Cli -- <span class="k">status</span>
-dotnet run --project src/PowerX.Cli -- <span class="k">process list</span> --sort cpu --top 20
-dotnet run --project src/PowerX.Cli -- <span class="k">scan</span>
-dotnet run --project src/PowerX.Cli -- <span class="k">tweak show</span> privacy.advertising-id
-dotnet run --project src/PowerX.Cli -- <span class="k">profile apply</span> lowspec --dry-run
-dotnet run --project src/PowerX.Cli -- <span class="k">crashes</span> --since 7d
-dotnet run --project src/PowerX.Cli -- <span class="k">report</span> --print
-dotnet run --project src/PowerX.Cli -- <span class="k">security</span>
-dotnet run --project src/PowerX.Cli -- <span class="k">hash</span> C:\Windows\System32\curl.exe
-dotnet run --project src/PowerX.Cli -- <span class="k">tasks</span> --telemetry
-dotnet run --project src/PowerX.Cli -- <span class="k">drivers</span> --old
-dotnet run --project src/PowerX.Cli -- <span class="k">firewall</span>
-dotnet run --project src/PowerX.Cli -- <span class="k">events</span> --24h
-dotnet run --project src/PowerX.Cli -- <span class="k">config export</span> my-setup.json</pre>
-    </div>
-  </section>
-
-  <section id="safety" class="safety" aria-labelledby="safety-title">
-    <div class="shell">
-      <p class="eyebrow reveal">Safety is a feature</p>
-      <h2 id="safety-title" class="reveal">Safer than the debloater you are thinking of</h2>
-      <p class="lead prose section-lead reveal">
-        The rules PowerX holds itself to, written into the spec, enforced in the code, checked by tests.
-      </p>
-      <ul class="rules stagger">
-        <li>Weakening a security boundary (Defender, SmartScreen, UAC, VBS) is never labelled Recommended and never in a default profile.</li>
-        <li>No <code>irm | iex</code>, no downloaded mystery binaries, no arbitrary Defender exclusions.</li>
-        <li>Every applied change is written to an append-only history and is individually reversible.</li>
-        <li>No piracy, KMS or licence-bypass functionality. Ever.</li>
-        <li>Live sampling runs off the UI thread. By default it samples every 2 seconds (0.5 seconds at the fastest setting) and slows down while the window is hidden.</li>
-        <li>Tweaks cite evidence. Claims that do not survive scrutiny do not ship.</li>
-        <li>Cleanup refuses a folder that is a junction or symbolic link, so it can never be steered into emptying somewhere else.</li>
-        <li>Updates download into an administrator-only folder, and the MSI only runs, via the full <code>msiexec</code> path, once its size and SHA-256 match the published <code>version.json</code>.</li>
-        <li>The installer always installs to Program Files: an app that runs as administrator never lives in a folder a normal user can write to.</li>
-        <li>An imported setup file cannot apply a security-lowering tweak without a separate, explicit opt-in. System tools are started by their full System32 path.</li>
+      <ul class="rules">
+        <li><b>Your protection stays on</b>Anything that weakens Defender, SmartScreen, UAC or VBS is never recommended and never in a default profile.</li>
+        <li><b>Every change can be found again</b>Applied tweaks go into an append-only history and can be undone one by one.</li>
+        <li><b>No mystery downloads</b>No <code>irm | iex</code>, no extra binaries, no Defender exclusions, no piracy or licence bypass.</li>
+        <li><b>Evidence or it does not ship</b>Each tweak cites its source. Popular claims that do not hold up are left out.</li>
+        <li><b>Links are never followed</b>Cleanup refuses junctions and symbolic links, so it cannot be steered into emptying another folder.</li>
+        <li><b>Updates are verified</b>They download into an administrator-only folder and run only when size and SHA-256 match the published manifest.</li>
       </ul>
     </div>
   </section>
 
-  <section id="download" class="download" aria-labelledby="download-title">
-    <div class="shell">
-      <p class="eyebrow reveal">Download</p>
-      <h2 id="download-title" class="reveal">Get PowerX <span data-version>0.1.34</span></h2>
-      <p class="lead prose section-lead reveal">
-        Free, for 64-bit Windows 10 (build 19041 or newer) and Windows 11. PowerX runs as
-        administrator because it manages system state, and it does nothing until you ask.
-      </p>
-
-      <div class="dl-grid stagger">
-        <div class="dl-card featured">
-          <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3M12 7v6m0 0 2.5-2.5M12 13l-2.5-2.5"/></svg></span>
-          <h3>Installer (recommended)</h3>
-          <p>A single MSI. Installs to Program Files, adds a Start-menu entry and a desktop shortcut, uninstalls cleanly, and updates in place when a new version ships.</p>
-          <span class="dl-file" id="dlInstallerName">PowerX-Setup-0.1.34-win-x64.msi</span>
-          <a class="btn primary" id="dlInstaller" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.34/PowerX-Setup-0.1.34-win-x64.msi">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
-            Download the installer
-          </a>
-        </div>
-        <div class="dl-card">
-          <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8"/><path d="M1.5 3.5h21v4.5h-21zM10 12h4"/></svg></span>
-          <h3>Portable</h3>
-          <p>A zip you can unpack and run anywhere, including a USB stick: start <code>PowerX.App.exe</code>. Nothing is written outside its own folder except its data folder, <code>%LOCALAPPDATA%\PowerX</code>, which holds settings, the change history and snapshots, and the administrator-only <code>%ProgramData%\PowerX</code>, which holds system reports and downloaded updates.</p>
-          <span class="dl-file" id="dlPortableName">PowerX-0.1.34-portable-win-x64.zip</span>
-          <a class="btn" id="dlPortable" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.34/PowerX-0.1.34-portable-win-x64.zip">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
-            Download the portable zip
-          </a>
-        </div>
+  <section class="band soft" id="cli">
+    <div class="wrap two">
+      <div>
+        <h2>The same engine in your terminal</h2>
+        <p class="lead">The <code>powerx</code> command line and the app share one core, so they detect, apply and undo in exactly the same way. Many commands can print JSON for scripts.</p>
+        <p class="lead">For now you build it from source with the .NET 10 SDK.</p>
       </div>
+<pre tabindex="0" role="region" aria-label="Example commands"><s># build once</s>
+git clone https://github.com/Nowalski/Power-X
+cd Power-X
+dotnet build
 
-      <p class="dl-meta" id="dlMeta" aria-live="polite" hidden></p>
-      <p class="dl-all reveal">
-        <a id="dlNotes" href="https://github.com/Nowalski/Power-X/releases/tag/v0.1.34">Release notes for <span data-version>0.1.34</span></a>
-        <a href="https://github.com/Nowalski/Power-X/releases">All releases and checksums</a>
-      </p>
-
-      <div class="install reveal" id="install">
-        <h3>Install and verify</h3>
-        <ol class="steps">
-          <li>
-            <b>Download</b> the installer above (or the portable zip) from the GitHub release.
-          </li>
-          <li>
-            <b>Check the SHA-256</b> (optional, recommended). In PowerShell, in the folder you saved it to:
-            <code class="cmd">Get-FileHash .\<span id="dlHashName">PowerX-Setup-0.1.34-win-x64.msi</span> -Algorithm SHA256</code>
-            The hash must match the one for that file in <code>SHA256SUMS.txt</code> on the
-            <a href="https://github.com/Nowalski/Power-X/releases">releases page</a>. If it does not, delete the file.
-          </li>
-          <li>
-            <b>Run the MSI.</b> PowerX is not code-signed yet, so Windows SmartScreen may show
-            "Windows protected your PC" with an unknown publisher. Choose <b>More info</b>, then
-            <b>Run anyway</b>. Only do that for a file whose hash matched.
-          </li>
-          <li>
-            <b>Approve the administrator prompt.</b> PowerX installs to Program Files and opens
-            with a short welcome. From then on it checks for updates once a day (you can turn that
-            off in Settings) and verifies every update's size and SHA-256 before it runs it.
-          </li>
-        </ol>
-      </div>
+<s># then: dotnet run --project src/PowerX.Cli -- ...</s>
+powerx <i>status</i>
+powerx <i>process list</i> --sort cpu --top 20
+powerx <i>profile apply</i> lowspec --dry-run
+powerx <i>storage</i> C:\ --files
+powerx <i>clean</i> --list
+powerx <i>crashes</i> --since 7d
+powerx <i>drivers</i> --old
+powerx <i>config export</i> my-setup.json</pre>
     </div>
   </section>
 
-  <section class="shell closing">
-    <div class="cta reveal">
-      <img src="assets/mark-180.png" width="64" height="64" alt="" loading="lazy" decoding="async" />
-      <h2>Built in the open</h2>
-      <p class="lead">
-        PowerX is early. The Core library, the CLI and the WinUI app all work today on real Windows
-        data. Follow along, file issues, or build it yourself.
-      </p>
-      <div class="actions">
-        <a class="btn primary lg" href="https://github.com/Nowalski/Power-X">Star it on GitHub</a>
-        <a class="btn lg" href="#download"><span>Download <span data-version>0.1.34</span></span></a>
+  <section class="band get" id="download">
+    <svg class="x" viewBox="0 0 600 500" aria-hidden="true"><use href="#x"/></svg>
+    <div class="wrap">
+      <h2>Get PowerX <span data-version>0.1.34</span></h2>
+      <p class="lead">PowerX runs as administrator because it manages system settings, and it does nothing until you ask.</p>
+      <div class="files">
+        <div>
+          <h3>Installer (recommended)</h3>
+          <p>Installs to Program Files, adds a Start menu entry, uninstalls cleanly and updates in place.</p>
+          <a class="btn main" id="dlInstaller" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.34/PowerX-Setup-0.1.34-win-x64.msi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>Download the installer</a>
+          <p class="name" id="dlInstallerName">PowerX-Setup-0.1.34-win-x64.msi</p>
+        </div>
+        <div>
+          <h3>Portable</h3>
+          <p>Unpack the zip anywhere and start <code>PowerX.App.exe</code>. Settings and history go to <code>%LOCALAPPDATA%\PowerX</code>, system reports and downloaded updates to <code>%ProgramData%\PowerX</code>.</p>
+          <a class="btn" id="dlPortable" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.34/PowerX-0.1.34-portable-win-x64.zip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>Download the portable zip</a>
+          <p class="name" id="dlPortableName">PowerX-0.1.34-portable-win-x64.zip</p>
+        </div>
       </div>
+      <p class="meta" id="dlMeta" aria-live="polite" hidden></p>
+      <p class="links">
+        <a id="dlNotes" href="https://github.com/Nowalski/Power-X/releases/tag/v0.1.34">Release notes for <span data-version>0.1.34</span></a>
+        <a href="https://github.com/Nowalski/Power-X/releases">All releases and checksums</a>
+      </p>
+    </div>
+  </section>
+
+  <section class="band" id="install">
+    <div class="wrap two">
+      <div>
+        <h2>Install and verify</h2>
+        <p class="lead">PowerX is not code-signed yet, so Windows will warn you. Checking the file first takes a minute.</p>
+      </div>
+      <ol class="steps">
+        <li><b>Check the SHA-256.</b> In PowerShell, in the folder you saved it to:
+          <code class="cmd">Get-FileHash .\<span id="dlHashName">PowerX-Setup-0.1.34-win-x64.msi</span> -Algorithm SHA256</code>
+          It must match the line for that file in <code>SHA256SUMS.txt</code> on the <a href="https://github.com/Nowalski/Power-X/releases">releases page</a>. If it does not, delete the file.</li>
+        <li><b>Run the MSI.</b> If SmartScreen says "Windows protected your PC", choose <b>More info</b>, then <b>Run anyway</b>. Only do that for a file whose hash matched.</li>
+        <li><b>Approve the administrator prompt.</b> PowerX opens with a short welcome. It then checks for updates once a day, which you can turn off in Settings.</li>
+      </ol>
     </div>
   </section>
 </main>
 
 <footer>
-  <div class="shell foot">
-    <div class="foot-brand">
-      <a class="brand" href="#top"><img src="assets/favicon.png" alt="" width="24" height="24" loading="lazy" /> PowerX</a>
-      <span>PowerX, a native Windows control center. MIT-licensed, on GitHub.</span>
-    </div>
-    <nav class="foot-links" aria-label="Project links">
-      <a href="https://github.com/Nowalski/Power-X">GitHub</a>
-      <a href="https://github.com/Nowalski/Power-X/releases">Releases</a>
-      <a href="https://github.com/Nowalski/Power-X/issues">Issues</a>
-      <a href="https://github.com/Nowalski/Power-X/blob/main/LICENSE">License</a>
-    </nav>
-    <span class="foot-fine">Not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.</span>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/favicon.png" alt="" width="24" height="24" />PowerX</a>
+    <a href="https://github.com/Nowalski/Power-X">GitHub</a>
+    <a href="https://github.com/Nowalski/Power-X/releases">Releases</a>
+    <a href="https://github.com/Nowalski/Power-X/issues">Report a problem</a>
+    <a href="https://github.com/Nowalski/Power-X/blob/main/LICENSE">MIT license</a>
+    <small>Screenshots show sample data. Not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.</small>
   </div>
 </footer>
 
-<dialog class="lb" id="lb" aria-label="Screenshot viewer">
-  <figure>
-    <img id="lbImg" alt="" width="1600" height="1000" />
-    <figcaption id="lbCap"></figcaption>
-  </figure>
-  <button type="button" class="lb-close" id="lbClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-  <button type="button" class="lb-prev" id="lbPrev" aria-label="Previous screenshot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-  <button type="button" class="lb-next" id="lbNext" aria-label="Next screenshot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
-</dialog>
+<dialog id="lb" aria-label="Screenshot"><img id="lbImg" alt="" /><button type="button" id="lbClose">Close</button></dialog>
 
 <script>
 (function () {
   "use strict";
-  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  /* header shadow on scroll */
-  var header = document.querySelector("header");
-  var heroScreen = document.getElementById("heroScreen");
-  var onScroll = function () {
-    header.classList.toggle("scrolled", window.scrollY > 8);
-    /* the hero screenshot starts tilted back and settles flat once the page moves */
-    if (heroScreen) heroScreen.classList.toggle("flat", window.scrollY > 40);
+  /* The page browser. Without JavaScript every page is simply listed below the other. */
+  var rail = document.getElementById("rail"), tabs = [];
+  var pick = function (i, focus) {
+    tabs.forEach(function (t, k) {
+      var on = k === i;
+      t.b.setAttribute("aria-selected", String(on));
+      t.b.tabIndex = on ? 0 : -1;
+      t.p.classList.toggle("on", on);
+    });
+    if (focus) { tabs[i].b.focus({ preventScroll: true }); }
+    /* on a phone the menu is a sideways strip: keep the chosen page in sight, without moving the window */
+    var b = tabs[i].b;
+    if (rail.scrollWidth > rail.clientWidth) rail.scrollLeft = b.offsetLeft - (rail.clientWidth - b.offsetWidth) / 2;
   };
-  onScroll();
-  addEventListener("scroll", onScroll, { passive: true });
-
-  /* mobile menu */
-  var btn = document.getElementById("menuBtn"), sheet = document.getElementById("mnav");
-  if (btn && sheet) {
-    var setOpen = function (open) {
-      btn.setAttribute("aria-expanded", String(open));
-      if (open) sheet.setAttribute("data-open", ""); else sheet.removeAttribute("data-open");
-      btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
-    };
-    var isOpen = function () { return btn.getAttribute("aria-expanded") === "true"; };
-    btn.addEventListener("click", function () { setOpen(!isOpen()); });
-    sheet.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("a")) setOpen(false); });
-    addEventListener("keydown", function (e) {
-      if ((e.key === "Escape" || e.key === "Esc") && isOpen()) { setOpen(false); btn.focus(); }
+  document.querySelectorAll(".group").forEach(function (g) {
+    if (g.dataset.group) {
+      var h = document.createElement("p");
+      h.textContent = g.dataset.group;
+      h.setAttribute("role", "presentation");
+      rail.appendChild(h);
+    }
+    g.querySelectorAll(".page").forEach(function (p) {
+      var b = document.createElement("button"), i = tabs.length;
+      b.type = "button";
+      b.id = "tab-" + p.id;
+      b.textContent = p.dataset.title;
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-controls", p.id);
+      p.setAttribute("role", "tabpanel");
+      p.setAttribute("aria-labelledby", b.id);
+      b.addEventListener("click", function () { pick(i); });
+      b.addEventListener("keydown", function (e) {
+        var n = tabs.length;
+        var to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        pick((to + n) % n, true);
+      });
+      rail.appendChild(b);
+      tabs.push({ b: b, p: p });
     });
-    addEventListener("resize", function () { if (innerWidth > 880 && isOpen()) setOpen(false); });
-  }
+  });
+  /* Home is already the picture at the top, so start with the page people open most. */
+  pick(Math.max(0, tabs.findIndex(function (t) { return t.p.id === "page-processes"; })));
 
-  /* screenshot viewer: every screenshot opens full size in a modal <dialog>; the arrows walk
-     the gallery's order. Without JavaScript (or <dialog>) the images simply stay as they are. */
-  var lb = document.getElementById("lb");
-  if (lb && typeof lb.showModal === "function") {
-    var lbImg = document.getElementById("lbImg"), lbCap = document.getElementById("lbCap");
-    var shots = [], lbIndex = 0, opener = null;
-    var addShot = function (img, title) {
-      var src = img.getAttribute("src");
-      for (var i = 0; i < shots.length; i++) if (shots[i].src === src) return i;
-      shots.push({ src: src, alt: img.getAttribute("alt") || "", title: title });
-      return shots.length - 1;
-    };
-    var show = function (i) {
-      lbIndex = (i + shots.length) % shots.length;
-      var s = shots[lbIndex];
-      lbImg.src = s.src;
-      lbImg.alt = s.alt;
-      lbCap.textContent = s.title + "  ·  " + (lbIndex + 1) + " of " + shots.length;
-    };
-    var open = function (i, from) {
-      opener = from;
-      show(i);
-      lb.showModal();
-    };
-    /* gallery items first, so their order is the viewer's order */
-    document.querySelectorAll(".g-item").forEach(function (b) {
-      var img = b.querySelector("img"), label = b.querySelector("span");
-      var i = addShot(img, label ? label.textContent : "");
-      b.setAttribute("aria-label", "Enlarge: " + img.getAttribute("alt"));
-      b.addEventListener("click", function () { open(i, b); });
-    });
-    /* feature and hero screenshots get wrapped in a button */
-    document.querySelectorAll(".shot > img, .screen > img").forEach(function (img) {
-      var title = img.getAttribute("alt") || "";
-      title = title.split(":")[0].replace(/^The (redesigned )?PowerX /, "").replace(/ page$/, "");
-      var i = addShot(img, title);
-      var b = document.createElement("button");
+  /* Any screenshot opens full size. */
+  var lb = document.getElementById("lb"), lbImg = document.getElementById("lbImg");
+  if (lb && lb.showModal) {
+    document.querySelectorAll(".shot picture, .screen picture").forEach(function (pic) {
+      var img = pic.querySelector("img"), b = document.createElement("button");
       b.type = "button";
       b.className = "zoom";
-      b.setAttribute("aria-label", "Enlarge screenshot: " + title);
-      img.parentNode.insertBefore(b, img);
-      b.appendChild(img);
-      b.addEventListener("click", function () { open(i, b); });
-    });
-    document.getElementById("lbPrev").addEventListener("click", function () { show(lbIndex - 1); });
-    document.getElementById("lbNext").addEventListener("click", function () { show(lbIndex + 1); });
-    document.getElementById("lbClose").addEventListener("click", function () { lb.close(); });
-    lb.addEventListener("click", function (e) { if (e.target === lb || e.target.tagName === "FIGURE") lb.close(); });
-    lb.addEventListener("keydown", function (e) {
-      if (e.key === "ArrowLeft") { e.preventDefault(); show(lbIndex - 1); }
-      else if (e.key === "ArrowRight") { e.preventDefault(); show(lbIndex + 1); }
-    });
-    lb.addEventListener("close", function () {
-      if (opener && document.contains(opener)) opener.focus();
-    });
-  }
-
-  /* gallery arrows scroll the strip by about one card */
-  var track = document.getElementById("gTrack"), gPrev = document.getElementById("gPrev"), gNext = document.getElementById("gNext");
-  if (track && gPrev && gNext) {
-    gPrev.parentNode.hidden = false;
-    var step = function () { var li = track.querySelector("li"); return li ? li.getBoundingClientRect().width + 16 : 300; };
-    var syncArrows = function () {
-      gPrev.disabled = track.scrollLeft <= 4;
-      gNext.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
-    };
-    gPrev.addEventListener("click", function () { track.scrollBy({ left: -step(), behavior: reduce ? "auto" : "smooth" }); });
-    gNext.addEventListener("click", function () { track.scrollBy({ left: step(), behavior: reduce ? "auto" : "smooth" }); });
-    track.addEventListener("scroll", syncArrows, { passive: true });
-    addEventListener("resize", syncArrows);
-    syncArrows();
-  }
-
-  /* scroll reveals for below-the-fold content (the hero animates itself in CSS) */
-  var groups = document.querySelectorAll(".reveal, .stagger");
-  if (reduce || !("IntersectionObserver" in window)) {
-    groups.forEach(function (el) { el.classList.add("seen"); });
-  } else {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) { en.target.classList.add("seen"); io.unobserve(en.target); }
+      b.setAttribute("aria-label", "Enlarge: " + img.alt.split(/[.:]/)[0]);
+      pic.parentNode.insertBefore(b, pic);
+      b.appendChild(pic);
+      b.addEventListener("click", function () {
+        lbImg.src = img.currentSrc || img.src;
+        lbImg.alt = img.alt;
+        lb.showModal();
       });
-    }, { rootMargin: "0px 0px -10% 0px", threshold: 0.08 });
-    groups.forEach(function (el) { io.observe(el); });
-    /* safety net 1: anything already in view becomes visible shortly after load */
-    addEventListener("load", function () {
-      setTimeout(function () {
-        groups.forEach(function (el) {
-          var r = el.getBoundingClientRect();
-          if (r.top < innerHeight && r.bottom > 0) el.classList.add("seen");
-        });
-      }, 300);
     });
-    /* safety net 2: never leave anything hidden, even if the observer misbehaves */
-    setTimeout(function () { groups.forEach(function (el) { el.classList.add("seen"); }); }, 2600);
-  }
-
-  /* active section in nav */
-  var links = Array.prototype.slice.call(document.querySelectorAll('nav.primary a[href^="#"]'));
-  var byId = {};
-  links.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
-  var sections = links.map(function (a) { return document.getElementById(a.getAttribute("href").slice(1)); }).filter(Boolean);
-  if ("IntersectionObserver" in window && sections.length) {
-    var spy = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        var a = byId[en.target.id];
-        if (!a) return;
-        if (en.isIntersecting) {
-          links.forEach(function (l) { l.classList.remove("active"); });
-          a.classList.add("active");
-        } else {
-          a.classList.remove("active");   /* hero and closing section: nothing is underlined */
-        }
-      });
-    }, { rootMargin: "-45% 0px -50% 0px" });
-    sections.forEach(function (s) { spy.observe(s); });
+    lb.addEventListener("click", function (e) { if (e.target !== lbImg) lb.close(); });
   }
 
   /* Latest release (progressive enhancement). The hard-coded links point at this page's
