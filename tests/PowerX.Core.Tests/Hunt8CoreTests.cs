@@ -210,6 +210,16 @@ public sealed class Hunt8CoreTests : IDisposable
     }
 
     [Fact]
+    public async Task One_impossible_time_stamp_does_not_drop_a_folder_from_the_storage_scan()
+    {
+        if (FolderWithBogusTime() is not { } dir) return;
+        var tree = await StorageScan.RunAsync(dir, null, new StorageScanOptions { Method = StorageScanMethod.Walk });
+        tree.Folder(StorageTree.Root).Size.Should().Be(1300);
+        tree.Folder(StorageTree.Root).Files.Should().Be(4);
+        tree.Find(Path.Combine(dir, "a.bin"))!.LastWriteUtc.Should().Be(DateTime.MinValue);
+    }
+
+    [Fact]
     public void One_impossible_time_stamp_does_not_end_the_cleanup()
     {
         if (FolderWithBogusTime() is not { } dir) return;
@@ -221,5 +231,62 @@ public sealed class Hunt8CoreTests : IDisposable
         aged.SizeBytes.Should().Be(0, "an unknown age counts as new");
         aged.RecentKept.Should().Be(4);
         CleanupScanner.Clean(t, new PortableCleanupFs(), null, CancellationToken.None).Freed.Should().Be(1300);
+    }
+
+    // ---------------------------------------------------------------- storage
+
+    [Fact]
+    public async Task A_folder_name_ending_in_a_dot_is_read_as_itself()
+    {
+        Write("backup/x.bin", 10);
+        string dotted = Path.Combine(_root, "backup.");
+        string literal = OperatingSystem.IsWindows() ? @"\\?\" + dotted : dotted;
+        Directory.CreateDirectory(literal);
+        File.WriteAllBytes(Path.Combine(literal, "y.bin"), new byte[300]);
+        try
+        {
+            var tree = await StorageScan.RunAsync(_root, null, new StorageScanOptions { Method = StorageScanMethod.Walk });
+            tree.Folder(StorageTree.Root).Size.Should().Be(310);
+            tree.Children(StorageTree.Root).Select(c => (c.Name, c.Size)).Should().Equal(("backup.", 300L), ("backup", 10L));
+        }
+        finally { Directory.Delete(literal, recursive: true); }
+    }
+
+    [Fact]
+    public void Removing_a_file_from_a_folder_already_removed_changes_no_total()
+    {
+        var b = new StorageTree.Builder(@"C:\");
+        var now = DateTime.UtcNow;
+        int data = b.SetContent(StorageTree.Root, [("Data", now)], [("keep.bin", 100, now)])[0];
+        int inner = b.SetContent(data, [("Inner", now)], [("a.bin", 1000, now)])[0];
+        b.SetContent(inner, [], [("b.bin", 50, now)]);
+        var tree = b.Build();
+        var file = tree.Find(@"C:\Data\Inner\b.bin")!;
+        var folder = tree.Folder(inner);
+
+        tree.MarkRemoved(tree.Folder(data));
+        tree.MarkRemoved(file);
+        tree.MarkRemoved(folder);
+
+        var root = tree.Folder(StorageTree.Root);
+        (root.Size, root.Files, root.Folders).Should().Be((100, 1, 0));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Data\backup.")]
+    [InlineData(@"C:\Data\backup ")]
+    [InlineData(@"C:\Data\old.\file.txt")]
+    public void A_name_the_shell_would_read_as_its_neighbour_is_not_recycled(string path) =>
+        StorageSafety.WhyNotRemovable(path, new ProtectedFolders([], [])).Should().Contain("dot or a space");
+
+    [Fact]
+    public void A_folder_that_holds_a_protected_one_is_protected()
+    {
+        string docs = Path.Combine(_root, "Data", "Documents");
+        var folders = new ProtectedFolders([Path.Combine(_root, "Apps", "Program Files")], [docs]);
+        StorageSafety.WhyNotRemovable(Path.Combine(_root, "Data"), folders).Should().Contain(docs);
+        StorageSafety.WhyNotRemovable(Path.Combine(_root, "Apps"), folders).Should().NotBeNull();
+        StorageSafety.WhyNotRemovable(Path.Combine(_root, "Dat"), folders).Should().BeNull();
+        StorageSafety.WhyNotRemovable(Path.Combine(docs, "x"), folders).Should().BeNull();
     }
 }

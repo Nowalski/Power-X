@@ -182,7 +182,9 @@ internal static partial class MftScan
         var buildSw = Stopwatch.StartNew();
         string? sub = fullPath.TrimEnd('\\', '/').Length > volumeRoot.TrimEnd('\\').Length
             ? fullPath[volumeRoot.Length..] : null;
-        var tree = index.Build(sub is null ? volumeRoot : fullPath, sub, vol.ClusterSize, cancelled ? CancellationToken.None : ct);
+        // Not cancellable: everything is in memory by now and this takes under a second. Stopping
+        // here used to throw the finished read away and show an empty drive.
+        var tree = index.Build(sub is null ? volumeRoot : fullPath, sub, vol.ClusterSize, CancellationToken.None);
         tree.Complete = !cancelled;
         LastStats = $"records {total:N0} ({bytesTotal / 1048576:N0} MB, {vol.RecordSize} B each), readers {readerCount}, " +
                     $"waiting for reads {readSw.Elapsed.TotalSeconds:0.00} s, parsing {parseSw.Elapsed.TotalSeconds:0.00} s, " +

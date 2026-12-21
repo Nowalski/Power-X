@@ -357,13 +357,17 @@ public sealed class StorageTree
     /// figures above it go down without a rescan.</summary>
     public void MarkRemoved(StorageItem item)
     {
+        // Inside a folder that is already out: its figures left the totals with the folder, and
+        // taking them off once more would make every folder above read too low.
+        for (int p = item.IsDirectory ? item.Index : FileRecs[item.Index].Dir; p >= 0; p = Dirs[p].Parent)
+            if ((Dirs[p].Flags & FlagRemoved) != 0) return;
+
         long size, alloc, online, files, folders;
         int parent;
         if (item.IsDirectory)
         {
             if (item.Index == Root) return;
             ref DirRec d = ref Dirs[item.Index];
-            if ((d.Flags & FlagRemoved) != 0) return;
             d.Flags |= FlagRemoved;
             (size, alloc, online, files, folders, parent) = (d.Size, d.Allocated, d.OnlineOnly, d.Files, d.Folders + 1, d.Parent);
         }

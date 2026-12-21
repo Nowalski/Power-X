@@ -73,6 +73,11 @@ public static partial class StorageSafety
         // has angle brackets on Windows, and these are the file system's own structures.
         if (path.Contains(MftIndex.MetadataFolderName, StringComparison.Ordinal))
             return "This is the file system's own data (NTFS metadata); Windows manages it.";
+        // Windows drops trailing dots and spaces from a path, so "backup." opens its neighbour
+        // "backup", and the shell would recycle that one instead. Such a name has no plain path.
+        foreach (var part in path.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries))
+            if (part is not "." and not ".." && part[^1] is '.' or ' ')
+                return "Its name ends in a dot or a space, which Windows cannot tell apart from the same name without it.";
         string p;
         try { p = Path.GetFullPath(path); }
         catch (Exception) { return "Not a valid path."; }
@@ -97,6 +102,11 @@ public static partial class StorageSafety
         foreach (var e in folders.Exact)
             if (norm.Equals(Norm(e), StringComparison.OrdinalIgnoreCase))
                 return "Windows and your user profile rely on this folder. Its contents can go, the folder itself stays.";
+        // A folder that holds one of them (Documents moved to D:\Data\Documents, asked for D:\Data)
+        // would take it along.
+        foreach (var inner in folders.Subtrees.Concat(folders.Exact))
+            if (Norm(inner).StartsWith(norm + "\\", StringComparison.OrdinalIgnoreCase))
+                return $"It contains {inner.TrimEnd('\\', '/')}, which Windows or your user profile relies on.";
         int cut = norm.LastIndexOf('\\');
         if (folders.ExactChildrenOf is { } parents && cut > 0)
             foreach (var c in parents)

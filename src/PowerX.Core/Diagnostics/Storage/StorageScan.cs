@@ -113,7 +113,7 @@ public static partial class StorageScan
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     // Anything at all (a locked or odd volume, a record layout this parser does not
-                    // know, stopping during the tree build): the walk below still gives an answer.
+                    // know): the walk below still gives an answer.
                     if (ct.IsCancellationRequested) fallback = "Stopped.";
                     else fallback = "The fast scan failed: " + ex.Message;
                     sw.Restart();
@@ -232,7 +232,9 @@ public static partial class StorageScan
             s.Current = path;
             try
             {
-                var e = new FileSystemEnumerable<byte>(path, static (ref FileSystemEntry _) => 0, Listing)
+                // Literally: a folder named "backup." (Git and WSL make them) would otherwise be read
+                // as its neighbour "backup", counting that one twice and the real one not at all.
+                var e = new FileSystemEnumerable<byte>(_windows ? CleanupScanner.VerbatimPath(path) : path, static (ref FileSystemEntry _) => 0, Listing)
                 {
                     ShouldIncludePredicate = Collect,
                 };
@@ -243,6 +245,10 @@ public static partial class StorageScan
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
             {
                 denied = true;   // keep whatever was listed before the error
+            }
+            catch (Exception)
+            {
+                denied = true;   // unexpected, but what was listed still counts and the gap is shown
             }
 
             int[] ids;
@@ -275,7 +281,7 @@ public static partial class StorageScan
                     Interlocked.Increment(ref s.Links);
                     return false;
                 }
-                _dirs.Add((e.FileName.ToString(), StorageTree.ToMinutes(e.LastWriteTimeUtc.UtcDateTime)));
+                _dirs.Add((e.FileName.ToString(), Modified(ref e)));
                 return false;
             }
             // On Windows a file with a reparse point is usually a cloud file (OneDrive) and must be
@@ -291,9 +297,18 @@ public static partial class StorageScan
             var name = e.FileName;
             if (_namesUsed + name.Length > _names.Length) Array.Resize(ref _names, Math.Max(_names.Length * 2, _namesUsed + name.Length));
             name.CopyTo(_names.AsSpan(_namesUsed));
-            _files.Add(new StorageTree.RawFile(_namesUsed, name.Length, len, alloc, StorageTree.ToMinutes(e.LastWriteTimeUtc.UtcDateTime), cloud));
+            _files.Add(new StorageTree.RawFile(_namesUsed, name.Length, len, alloc, Modified(ref e), cloud));
             _namesUsed += name.Length;
             return false;
+        }
+
+        /// <summary>The entry's modified time, or 0 (unknown) for a time stamp .NET cannot hold:
+        /// reading one throws, and a single damaged file used to take its whole folder, sub-folders
+        /// included, out of the totals without a word.</summary>
+        private static int Modified(ref FileSystemEntry e)
+        {
+            try { return StorageTree.ToMinutes(e.LastWriteTimeUtc.UtcDateTime); }
+            catch (ArgumentOutOfRangeException) { return 0; }
         }
     }
 
@@ -319,7 +334,7 @@ public static partial class StorageScan
     {
         try
         {
-            uint low = GetCompressedFileSizeW(path, out uint high);
+            uint low = GetCompressedFileSizeW(CleanupScanner.VerbatimPath(path), out uint high);
             if (low == uint.MaxValue && Marshal.GetLastPInvokeError() != 0) return fallback;
             return ((long)high << 32) | low;
         }
@@ -328,12 +343,14 @@ public static partial class StorageScan
 
     /// <summary>Whether a folder's reparse point is a cloud-files one (OneDrive and other sync
     /// providers: IO_REPARSE_TAG_CLOUD and its 16 variants). Opens the folder itself, not what it
-    /// points to, and reads only its attributes, so nothing is downloaded.</summary>
+    /// points to, and reads only its attributes, so nothing is downloaded. Through
+    /// <see cref="CleanupScanner.VerbatimPath"/>: a plain path past MAX_PATH does not open on a
+    /// default install, and a deep OneDrive folder then counted as a link and was left out.</summary>
     private static bool IsCloudFolder(string path)
     {
         try
         {
-            using var h = CreateFileW(path, 0x80 /* FILE_READ_ATTRIBUTES */, 7 /* share all */, 0, 3 /* OPEN_EXISTING */,
+            using var h = CreateFileW(CleanupScanner.VerbatimPath(path), 0x80 /* FILE_READ_ATTRIBUTES */, 7 /* share all */, 0, 3 /* OPEN_EXISTING */,
                 0x02000000 | 0x00200000 /* BACKUP_SEMANTICS | OPEN_REPARSE_POINT */, 0);
             if (h.IsInvalid) return false;
             if (!GetFileInformationByHandleEx(h, 9 /* FileAttributeTagInfo */, out FILE_ATTRIBUTE_TAG_INFO info, (uint)Marshal.SizeOf<FILE_ATTRIBUTE_TAG_INFO>()))
