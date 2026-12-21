@@ -14,7 +14,7 @@
                 <StackPanel Spacing="2">
                     <TextBlock Text="Cleanup" Style="{StaticResource PageTitleStyle}" />
                     <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                               Text="Temporary files, app and update caches and leftovers you can safely remove, grouped by kind and labelled by how safe they are. Big items PowerX does not delete itself are explained, with the right Windows tool one click away." />
+                               Text="Temporary files, caches and leftovers, grouped by kind and labelled by how safe they are to remove. Large items PowerX does not delete itself open the right Windows tool." />
                 </StackPanel>
                 <Button x:Name="RescanButton" Grid.Column="1" VerticalAlignment="Bottom" Content="Rescan" Click="Rescan_Click"
                         ToolTipService.ToolTip="Measure every location again" />
@@ -22,14 +22,14 @@
 
             <!-- The system drive: used and free, and the part of the used space the selection would free. -->
             <Border x:Name="DriveCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="12">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="2">
-                            <TextBlock x:Name="DriveTitle" Text="System drive" Style="{StaticResource SectionHeaderStyle}" />
+                            <TextBlock x:Name="DriveTitle" Text="System drive" Style="{StaticResource SectionHeaderStyle}" Margin="0" />
                             <TextBlock x:Name="DriveText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
                         </StackPanel>
                         <HyperlinkButton x:Name="StorageLink" Grid.Column="1" VerticalAlignment="Top" Padding="6,4,6,4"
@@ -37,7 +37,7 @@
                                          ToolTipService.ToolTip="Open Storage explorer: every folder by size, the largest files, old files and duplicates"
                                          AutomationProperties.Name="Find big files yourself in Storage explorer" />
                     </Grid>
-                    <Grid x:Name="DriveBar" Height="10" CornerRadius="5" Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+                    <Grid x:Name="DriveBar" Height="10" CornerRadius="5" Background="{ThemeResource ControlStrongFillColorDisabledBrush}"
                           AutomationProperties.Name="System drive usage">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition x:Name="DriveUsedColumn" Width="0*" />
@@ -57,7 +57,7 @@
                             <TextBlock Text="Freed by the selection" Style="{StaticResource MutedStyle}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Border Width="10" Height="10" CornerRadius="2" VerticalAlignment="Center" Background="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                            <Border Width="10" Height="10" CornerRadius="2" VerticalAlignment="Center" Background="{ThemeResource ControlStrongFillColorDisabledBrush}" />
                             <TextBlock Text="Free" Style="{StaticResource MutedStyle}" />
                         </StackPanel>
                     </StackPanel>
@@ -66,7 +66,7 @@
 
             <!-- Summary: the stacked bar of everything reclaimable, the selection total, and the run. -->
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -101,7 +101,7 @@
             <!-- After a run: what it freed, the free space before and after, the biggest wins and,
                  behind Details, every file left alone and why. -->
             <Border x:Name="ResultCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -122,7 +122,7 @@
                     <Border Style="{StaticResource CardDividerStyle}" />
                     <StackPanel x:Name="ResultDrivePanel" Spacing="4">
                         <TextBlock x:Name="ResultDriveText" TextWrapping="Wrap" />
-                        <Grid Height="8" CornerRadius="4" Background="{ThemeResource ControlStrokeColorDefaultBrush}">
+                        <Grid Height="8" CornerRadius="4" Background="{ThemeResource ControlStrongFillColorDisabledBrush}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition x:Name="ResultUsedColumn" Width="0*" />
                                 <ColumnDefinition x:Name="ResultGainColumn" Width="0*" />
@@ -148,9 +148,9 @@
             <StackPanel x:Name="Groups" Spacing="16" />
 
             <Border x:Name="WinSxsCard" Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Component store (WinSxS)" Style="{StaticResource SectionHeaderStyle}" />
+                        <TextBlock Text="Component store (WinSxS)" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
                         <ctl:InfoButton Title="The component store"
                                         Body="WinSxS holds every version of every Windows component, so updates can be uninstalled and system files repaired. It looks huge in Explorer because most of it is hard links shared with the live system, not a second copy. The part that is safe to reclaim is superseded components and backups. PowerX runs the Microsoft-recommended cleanup only, never /ResetBase (which would permanently block uninstalling installed updates)." />
                     </StackPanel>
@@ -163,7 +163,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button x:Name="WinSxsAnalyzeButton" Content="Analyze" Click="WinSxsAnalyze_Click" />
                         <Button x:Name="WinSxsCleanButton" Content="Run component cleanup" Click="WinSxsClean_Click" IsEnabled="False" />
-                        <Button x:Name="WinSxsStopButton" Content="Stop" Click="WinSxsStop_Click" IsEnabled="False" />
+                        <Button x:Name="WinSxsStopButton" Content="Stop" Click="WinSxsStop_Click" Visibility="Collapsed" />
                     </StackPanel>
                     <TextBox x:Name="WinSxsOut" AutomationProperties.Name="Component store analysis output" IsReadOnly="True" TextWrapping="NoWrap" FontFamily="Consolas, Cascadia Mono, monospace"
                              MaxHeight="160" Visibility="Collapsed"
@@ -172,9 +172,9 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Cleanup history" Style="{StaticResource SectionHeaderStyle}" />
+                        <TextBlock Text="Cleanup history" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
                         <ctl:InfoButton Title="Estimated and freed"
                                         Body="The estimate is the size of the files when the folders were scanned. What a cleanup actually frees is usually a little less: files a program still has open are skipped, and caches refill while you use the PC. A folder that turns out to be a link to somewhere else is never followed or emptied." />
                     </StackPanel>

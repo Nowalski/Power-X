@@ -236,12 +236,11 @@ public sealed partial class CleanupPage : Page
             }
 
             var title = new StackPanel { Spacing = 2 };
-            title.Children.Add(new TextBlock { Text = CleanupInsights.GroupName(group.Key), Style = (Style)AppResources.Get("SectionHeaderStyle") });
+            title.Children.Add(new TextBlock { Text = CleanupInsights.GroupName(group.Key), Style = (Style)AppResources.Get("BodyStrongTextBlockStyle") });
             title.Children.Add(new TextBlock { Text = CleanupInsights.GroupDescription(group.Key), Style = (Style)AppResources.Get("MutedStyle"), TextWrapping = TextWrapping.Wrap });
             var total = new TextBlock
             {
-                Style = (Style)AppResources.Get("MonoStyle"), VerticalAlignment = VerticalAlignment.Top, TextAlignment = TextAlignment.Right,
-                Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"), Text = "…", MinWidth = 72,
+                FontSize = 13, VerticalAlignment = VerticalAlignment.Top, TextAlignment = TextAlignment.Right, Text = "…", MinWidth = 72,
             };
             var header = new Grid { ColumnSpacing = 12 };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -257,7 +256,7 @@ public sealed partial class CleanupPage : Page
             };
             _groups.Add(new GroupView { Group = group.Key, Total = total, Empty = empty, List = list });
 
-            var body = new StackPanel { Spacing = 10 };
+            var body = new StackPanel { Spacing = 12 };
             body.Children.Add(header);
             body.Children.Add(new Border { Style = (Style)AppResources.Get("CardDividerStyle") });
             body.Children.Add(empty);
@@ -275,20 +274,12 @@ public sealed partial class CleanupPage : Page
               + (_elevated ? "" : "\n\nLocations that need administrator rights are skipped while PowerX is not elevated."));
     }
 
-    /// <summary>A small label next to a location's name, in the theme's status colours.</summary>
-    private static Border Chip(string text, string background, string foreground) => new()
+    private static ChipTone SafetyTone(CleanupSafety s) => s switch
     {
-        CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2), VerticalAlignment = VerticalAlignment.Center,
-        Background = AppResources.Brush(background),
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = AppResources.Brush(foreground) },
-    };
-
-    private static (string Background, string Foreground) SafetyBrushes(CleanupSafety s) => s switch
-    {
-        CleanupSafety.Safe => ("SystemFillColorSuccessBackgroundBrush", "SystemFillColorSuccessBrush"),
-        CleanupSafety.KeepUntilDiagnosed or CleanupSafety.CheckFirst => ("SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush"),
-        CleanupSafety.Redownloads => ("SystemFillColorAttentionBackgroundBrush", "SystemFillColorAttentionBrush"),
-        _ => ("SystemFillColorNeutralBackgroundBrush", "TextFillColorSecondaryBrush"),
+        CleanupSafety.Safe => ChipTone.Good,
+        CleanupSafety.KeepUntilDiagnosed or CleanupSafety.CheckFirst => ChipTone.Caution,
+        CleanupSafety.Redownloads => ChipTone.Info,
+        _ => ChipTone.Neutral,
     };
 
     private FrameworkElement BuildRow(CleanupTarget t, Windows.UI.Color color, bool isChecked)
@@ -313,15 +304,14 @@ public sealed partial class CleanupPage : Page
         // Wraps, so in a narrow window the chips move under a long name instead of being cut off.
         var title = new Controls.WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 4 };
         title.Children.Add(new TextBlock { Text = t.Name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
-        var (chipBg, chipFg) = SafetyBrushes(t.Safety);
-        title.Children.Add(Chip(CleanupInsights.SafetyLabel(t.Safety), chipBg, chipFg));
-        if (blocked) title.Children.Add(Chip("Needs admin", "SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush"));
-        else if (t.NeedsAdmin) title.Children.Add(Chip("Admin", "SystemFillColorNeutralBackgroundBrush", "TextFillColorSecondaryBrush"));
+        title.Children.Add(Design.Chip(CleanupInsights.SafetyLabel(t.Safety), SafetyTone(t.Safety)));
+        if (blocked) title.Children.Add(Design.Chip("Needs admin", ChipTone.Caution));
+        else if (t.NeedsAdmin) title.Children.Add(Design.Chip("Admin"));
 
         var note = new TextBlock
         {
-            FontSize = 11, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
+            FontSize = 12, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
         };
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(title);
@@ -375,7 +365,7 @@ public sealed partial class CleanupPage : Page
                     + (t.Paths.Count > 8 ? $"\n… and {t.Paths.Count - 8} more" : "")
                     + (t.FilePattern != "*" ? $"\nOnly files named {t.FilePattern}." : ""),
                 FontSize = 11, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
-                Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
+                Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
             };
             details.Children.Add(where);
         }
@@ -392,7 +382,7 @@ public sealed partial class CleanupPage : Page
         {
             var preview = new Button { Content = "Show largest files" };
             ToolTipService.SetToolTip(preview, t.ReportOnly ? "The biggest files here" : "The largest files this would delete");
-            preview.Click += (_, _) => { preview.IsEnabled = false; LoadPreview(previewHost, t); };
+            preview.Click += (_, _) => { preview.IsEnabled = false; LoadPreview(previewHost, t, preview); };
             actions.Children.Add(preview);
         }
         if (actions.Children.Count > 0) details.Children.Add(actions);
@@ -464,7 +454,7 @@ public sealed partial class CleanupPage : Page
     {
         var t = r.Target;
         // What the row shows ("empty", "skipped", a size): FillRow has set it before this runs.
-        string size = !t.Measured ? "not measured yet" : r.Size.Text == "analyze" ? "not analyzed yet" : r.Size.Text;
+        string size = !t.Measured ? "not measured yet" : r.Size.Text;
         string state = r.Check is null ? "review only" : r.Blocked ? "needs administrator rights" : r.Check.IsChecked == true ? "selected" : "not selected";
         AutomationProperties.SetName(r.Expander, $"{t.Name}, {size}, {CleanupInsights.SafetyLabel(t.Safety)}, {state}");
     }
@@ -501,10 +491,10 @@ public sealed partial class CleanupPage : Page
         {
             r.Size.Text = ComponentStoreSession.LastResult is { Error: null } cs
                 ? Fmt.Bytes((ulong)(cs.BackupsAndDisabledBytes + cs.CacheAndTempBytes))
-                : "analyze";
+                : "not analyzed";
         }
         else r.Size.Text = t.Skipped && t.SizeBytes == 0 ? "skipped" : t.SizeBytes == 0 ? "empty" : Fmt.Bytes((ulong)t.SizeBytes);
-        if (t.SizeBytes == 0 && t.Id != "winsxs") r.Size.Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush");
+        if (t.SizeBytes == 0 && t.Id != "winsxs") r.Size.Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush");
         if (r.Check is { } c)
         {
             c.IsEnabled = t.SizeBytes > 0 && !r.Blocked && !CleanupSession.Running;
@@ -529,7 +519,7 @@ public sealed partial class CleanupPage : Page
             switch (act.Kind)
             {
                 case CleanupActionKind.CopyCommand:
-                    if (PowerX.App.Services.Clip.SetText(act.Target)) _ = FlashAsync(button, "Copied");
+                    if (PowerX.App.Services.Clip.SetText(act.Target)) _ = FlashAsync(button, "Copied", act.Label);
                     break;
                 case CleanupActionKind.ComponentStore:
                     WinSxsCard.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.1, AnimationDesired = Design.AnimationsEnabled });
@@ -553,15 +543,16 @@ public sealed partial class CleanupPage : Page
         catch (Exception ex) { App.Log("Cleanup.Action", ex); }
     }
 
-    private static async Task FlashAsync(Button b, string text)
+    /// <summary>The label is passed in, not read back: on a second click the button already says
+    /// "Copied", and restoring that left it there for good.</summary>
+    private static async Task FlashAsync(Button b, string text, string label)
     {
-        object old = b.Content;
         b.Content = text;
         await Task.Delay(1500);
-        b.Content = old;
+        b.Content = label;
     }
 
-    private static void LoadPreview(StackPanel host, CleanupTarget t)
+    private static void LoadPreview(StackPanel host, CleanupTarget t, Button again)
     {
         host.Children.Clear();
         var status = new TextBlock { Text = "Looking…", Style = (Style)AppResources.Get("MutedStyle") };
@@ -574,6 +565,7 @@ public sealed partial class CleanupPage : Page
                 if (task.IsFaulted || task.Result.Count == 0)
                 {
                     status.Text = task.IsFaulted ? "The file list could not be read." : "No files here.";
+                    again.IsEnabled = true;
                     return;
                 }
                 status.Text = t.ReportOnly
@@ -590,7 +582,7 @@ public sealed partial class CleanupPage : Page
                     var when = new TextBlock
                     {
                         Text = f.LastWriteUtc.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture), FontSize = 12,
-                        Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
+                        Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
                     };
                     var size = new TextBlock { Text = Fmt.Bytes((ulong)f.SizeBytes), Style = (Style)AppResources.Get("MonoStyle"), MinWidth = 64, TextAlignment = TextAlignment.Right };
                     Grid.SetColumn(when, 1); Grid.SetColumn(size, 2);
@@ -607,7 +599,9 @@ public sealed partial class CleanupPage : Page
         var tickedRows = cleanable.Where(r => r.Ticked).ToList();
         long sel = tickedRows.Sum(r => r.Target.SizeBytes);
         long all = cleanable.Where(r => r.Target.Measured).Sum(r => r.Target.SizeBytes);
-        long review = _rows.Where(r => r.Target.ReportOnly && r.Target.Measured).Sum(r => r.Target.SizeBytes);
+        // Only that group: a report-only row elsewhere (the pnpm store) is not listed there, and
+        // counting it named a figure the group's own total did not show.
+        long review = _rows.Where(r => r.Target.Group == CleanupGroup.Review && r.Target.Measured).Sum(r => r.Target.SizeBytes);
         int picked = tickedRows.Count;
 
         foreach (var g in _groups)
@@ -618,7 +612,9 @@ public sealed partial class CleanupPage : Page
             long total = rows.Where(r => !r.Target.ReportOnly && r.Target.Measured).Sum(r => r.Target.SizeBytes);
             long groupSel = rows.Where(r => r.Ticked).Sum(r => r.Target.SizeBytes);
             long shown = g.Group == CleanupGroup.Review ? rows.Where(r => r.Target.Measured).Sum(r => r.Target.SizeBytes) : total;
-            g.Total.Text = Fmt.Bytes((ulong)shown) + more + (groupSel > 0 ? $"\n{Fmt.Bytes((ulong)groupSel)} selected" : "");
+            g.Total.Text = groupSel > 0
+                ? $"{Fmt.Bytes((ulong)groupSel)} of {Fmt.Bytes((ulong)shown)} selected{more}"
+                : Fmt.Bytes((ulong)shown) + more;
 
             // Empty state: every location measured and none holds anything. (The component
             // store has no size of its own until analyzed, so it keeps the Review list open.)
@@ -850,7 +846,7 @@ public sealed partial class CleanupPage : Page
                 var line = new TextBlock
                 {
                     Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = isPath,
-                    Foreground = (Brush)AppResources.Get(isPath ? "TextFillColorSecondaryBrush" : "TextFillColorTertiaryBrush"),
+                    Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
                 };
                 if (isPath) line.FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace");
                 ResultDetailsList.Children.Add(line);
@@ -986,7 +982,7 @@ public sealed partial class CleanupPage : Page
             {
                 Text = $"Free space on the system drive: {Fmt.Bytes((ulong)b)} → {Fmt.Bytes((ulong)a)}",
                 FontSize = 11, Margin = new Thickness(140, 4, 0, 0),
-                Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
+                Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
             });
 
         var expander = new Expander
@@ -1073,7 +1069,7 @@ public sealed partial class CleanupPage : Page
         WinSxsAnalyzeButton.IsEnabled = !running;
         WinSxsCleanButton.IsEnabled = !running && !ComponentStoreSession.CleanedSinceAnalysis
             && result is { Error: null } r && (r.ReclaimablePackages > 0 || r.CleanupRecommended);
-        WinSxsStopButton.IsEnabled = running;
+        WinSxsStopButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
 
         if (ComponentStoreSession.HasCleanupOutput)
         {
@@ -1115,7 +1111,7 @@ public sealed partial class CleanupPage : Page
     private static string Describe(ComponentStoreInfo info) =>
         info.Error is not null
             ? "Could not analyze the component store: " + info.Error
-            : $"Actual size on disk: {Fmt.Bytes((ulong)info.ActualSizeBytes)}   "
+            : $"Actual size on disk: {Fmt.Bytes((ulong)info.ActualSizeBytes)} "
               + $"(shared with Windows: {Fmt.Bytes((ulong)info.SharedWithWindowsBytes)}).\n"
               + $"Reclaimable: backups and disabled features {Fmt.Bytes((ulong)info.BackupsAndDisabledBytes)}, "
               + $"cache and temp {Fmt.Bytes((ulong)info.CacheAndTempBytes)}. "
@@ -1123,5 +1119,5 @@ public sealed partial class CleanupPage : Page
               + (info.CleanupRecommended
                   ? "Windows recommends a component cleanup."
                   : "Windows does not think a cleanup is needed right now.")
-              + (info.LastCleanup is { } d ? $"  Last cleanup {d.LocalDateTime:d}." : "");
+              + (info.LastCleanup is { } d ? $" Last cleanup {d.LocalDateTime:d}." : "");
 }
