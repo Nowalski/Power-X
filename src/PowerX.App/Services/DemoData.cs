@@ -27,7 +27,8 @@ internal static class DemoData
     {
         double total = Wave(tick, 27, 9, 23, 0) + Wave(tick, 0, 4, 6.5, 0.3);
         total = Math.Clamp(total, 4, 96);
-        var cores = new double[16];
+        // As many as this PC has: the CPU page shows the real specification beside these bars.
+        var cores = new double[Environment.ProcessorCount];
         for (int i = 0; i < cores.Length; i++)
             cores[i] = Math.Clamp(Wave(tick + i * 5, total, 22, 7 + i % 4, i * 0.11), 1, 100);
         return new CpuMetrics

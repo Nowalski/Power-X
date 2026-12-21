@@ -91,6 +91,7 @@ public sealed class TelemetryHub
         var now = DateTimeOffset.Now;
         CpuSession.Reset(now); MemSession.Reset(now); GpuSession.Reset(now);
         NetDownSession.Reset(now); NetUpSession.Reset(now);
+        foreach (var s in _gpuAdapterSession.Values) s.Reset(now);
     }
 
     private static long NowTicks => Environment.TickCount64 * TimeSpan.TicksPerMillisecond;
@@ -99,6 +100,16 @@ public sealed class TelemetryHub
     // GpuHistory above only ever tracked the blended-across-every-GPU number.
     private readonly Dictionary<long, MetricRing> _gpuAdapterHistory = [];
     public IReadOnlyDictionary<long, MetricRing> GpuAdapterHistory => _gpuAdapterHistory;
+
+    // The hour view and the session figures per GPU, so the page with one GPU picked does not show
+    // that GPU's load beside figures that cover all of them.
+    private readonly Dictionary<long, BucketedRing> _gpuAdapterHour = [];
+    public IReadOnlyDictionary<long, BucketedRing> GpuAdapterHour => _gpuAdapterHour;
+    private readonly Dictionary<long, SessionStats> _gpuAdapterSession = [];
+    public IReadOnlyDictionary<long, SessionStats> GpuAdapterSession => _gpuAdapterSession;
+
+    private static T Entry<T>(Dictionary<long, T> map, long luid, Func<T> make) =>
+        map.TryGetValue(luid, out var v) ? v : map[luid] = make();
 
     /// <summary>The GPUs as the provider knows them now. Not cached here: the provider reads the
     /// list again when a driver update or GPU reset changes an adapter's LUID.</summary>
@@ -153,11 +164,7 @@ public sealed class TelemetryHub
             GpuHistory.Add(g.UtilizationPercent);
             // Per-GPU rings too, or a demo GPU page with one adapter picked opens on a flat line.
             foreach (var au in g.Adapters)
-            {
-                if (!_gpuAdapterHistory.TryGetValue(au.Luid, out var ring))
-                    _gpuAdapterHistory[au.Luid] = ring = new MetricRing(HistoryCapacity);
-                ring.Add(au.UtilizationPercent);
-            }
+                Entry(_gpuAdapterHistory, au.Luid, () => new MetricRing(HistoryCapacity)).Add(au.UtilizationPercent);
             var n = DemoData.Network(t);
             NetDownHistory.Add(n.TotalReceiveBytesPerSec);
             NetUpHistory.Add(n.TotalSendBytesPerSec);
@@ -169,7 +176,10 @@ public sealed class TelemetryHub
             long at = now + t * TimeSpan.TicksPerSecond;
             CpuHour.Add(DemoData.Cpu(t).TotalUsagePercent, at);
             MemHour.Add(DemoData.Memory(t).UsedPercent, at);
-            GpuHour.Add(DemoData.Gpu(t, GpuAdapters).UtilizationPercent, at);
+            var g = DemoData.Gpu(t, GpuAdapters);
+            GpuHour.Add(g.UtilizationPercent, at);
+            foreach (var au in g.Adapters)
+                Entry(_gpuAdapterHour, au.Luid, () => new BucketedRing(HourBuckets, HourBucket)).Add(au.UtilizationPercent, at);
             var n = DemoData.Network(t);
             NetDownHour.Add(n.TotalReceiveBytesPerSec, at);
             NetUpHour.Add(n.TotalSendBytesPerSec, at);
@@ -335,8 +345,11 @@ public sealed class TelemetryHub
             GpuHour.Add(g.UtilizationPercent, at); GpuSession.Add(g.UtilizationPercent);
             foreach (var au in g.Adapters)
             {
-                var ring = _gpuAdapterHistory.TryGetValue(au.Luid, out var r) ? r : _gpuAdapterHistory[au.Luid] = new MetricRing(HistoryCapacity);
+                var ring = Entry(_gpuAdapterHistory, au.Luid, () => new MetricRing(HistoryCapacity));
                 ring.Seed(au.UtilizationPercent); ring.Add(au.UtilizationPercent);
+                Entry(_gpuAdapterHour, au.Luid, () => new BucketedRing(HourBuckets, HourBucket)).Add(au.UtilizationPercent, at);
+                // A GPU first seen now counts from now, which a new SessionStats does by itself.
+                Entry(_gpuAdapterSession, au.Luid, () => new SessionStats()).Add(au.UtilizationPercent);
             }
         }
 

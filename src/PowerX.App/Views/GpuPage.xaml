@@ -14,8 +14,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Spacing="2">
                     <TextBlock Text="GPU" Style="{StaticResource PageTitleStyle}" />
-                    <TextBlock x:Name="AdapterName" Style="{StaticResource SectionHeaderStyle}" Margin="0"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="AdapterName" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
                 </StackPanel>
                 <ComboBox x:Name="AdapterPicker" AutomationProperties.Name="Graphics adapter" Grid.Column="1" VerticalAlignment="Bottom"
                           Visibility="Collapsed" MinWidth="200"
@@ -87,6 +86,8 @@
                     <StackPanel Spacing="10">
                         <TextBlock Text="Engines" Style="{StaticResource SectionHeaderStyle}" />
                         <Border Style="{StaticResource CardDividerStyle}" />
+                        <TextBlock x:Name="EnginesEmpty" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                   Text="Load per engine (3D, copy, video) appears here once Windows reports it." />
                         <ItemsControl x:Name="Engines">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="local:CoreVm">
@@ -138,7 +139,7 @@
                 </Border>
 
                 <Border x:Name="SpecCard" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
-                    <StackPanel Spacing="6">
+                    <StackPanel Spacing="10">
                         <TextBlock Text="Adapter" Style="{StaticResource SectionHeaderStyle}" />
                         <Border Style="{StaticResource CardDividerStyle}" />
                         <ItemsControl x:Name="Spec">
@@ -157,8 +158,8 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Style="{StaticResource MutedStyle}" Margin="0,6,0,0" TextWrapping="Wrap"
-                                   Text="Temperature, power and clock speeds are not exposed by any built-in Windows API and are intentionally not shown." />
+                        <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                   Text="Temperature, power and clock speeds are not shown, because no built-in Windows API reports them." />
                     </StackPanel>
                 </Border>
 

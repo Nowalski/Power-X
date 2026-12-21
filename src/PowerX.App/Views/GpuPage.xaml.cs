@@ -58,20 +58,6 @@ public sealed partial class GpuPage : Page
         _adapterVramTotal.Clear();
         foreach (var a in adapters.Where(a => a.Luid != 0)) _adapterVramTotal[a.Luid] = a.DedicatedMemoryTotal;
 
-        if (primary is not null)
-        {
-            var spec = new List<NameValueVm>
-            {
-                NV("Driver version", primary.DriverVersion),
-                NV("Dedicated memory", primary.DedicatedMemoryTotal > 0 ? Fmt.Bytes(primary.DedicatedMemoryTotal) : "—"),
-            };
-            if (primary.CurrentResolution.W > 0)
-                spec.Add(NV("Current mode", $"{primary.CurrentResolution.W} × {primary.CurrentResolution.H} @ {primary.RefreshHz} Hz"));
-            if (adapters.Count > 1)
-                spec.Add(NV("Other adapters", string.Join(", ", adapters.Where(a => a != primary).Select(a => a.Name))));
-            Spec.ItemsSource = spec;
-        }
-
         if (adapters.Count > 1)
         {
             BuildAdapterCards(adapters);
@@ -86,6 +72,31 @@ public sealed partial class GpuPage : Page
             AdapterPicker.Visibility = Visibility.Collapsed;
             _selectedLuid = null;
         }
+        RenderSpec();
+    }
+
+    /// <summary>The Adapter card: the GPU picked above, or the main one for "Combined". It used to
+    /// stay on the main GPU, so its driver was shown under another GPU's name.</summary>
+    private void RenderSpec()
+    {
+        var adapters = TelemetryHub.Instance.GpuAdapters;
+        var a = (_selectedLuid is { } luid ? adapters.FirstOrDefault(x => x.Luid == luid) : null)
+                ?? adapters.OrderByDescending(x => x.DedicatedMemoryTotal).FirstOrDefault();
+        if (a is null)
+        {
+            Spec.ItemsSource = new List<NameValueVm> { NV("Adapter", "Windows did not report a graphics adapter") };
+            return;
+        }
+        var spec = new List<NameValueVm>();
+        if (adapters.Count > 1) spec.Add(NV("Name", a.Name));
+        spec.Add(NV("Driver version", string.IsNullOrWhiteSpace(a.DriverVersion) ? "Not reported" : a.DriverVersion));
+        spec.Add(NV("Dedicated memory", a.DedicatedMemoryTotal > 0 ? Fmt.Bytes(a.DedicatedMemoryTotal) : "None reported"));
+        if (a.CurrentResolution.W > 0)
+            spec.Add(NV("Current mode", $"{a.CurrentResolution.W} × {a.CurrentResolution.H}"
+                                        + (a.RefreshHz > 0 ? $" @ {a.RefreshHz} Hz" : "")));
+        if (adapters.Count > 1)
+            spec.Add(NV("Other adapters", string.Join(", ", adapters.Where(x => x != a).Select(x => x.Name))));
+        Spec.ItemsSource = spec;
     }
 
     // A picker to choose which GPU's numbers drive the hero gauge/chart/engine list — defaults to
@@ -119,6 +130,7 @@ public sealed partial class GpuPage : Page
     {
         int i = AdapterPicker.SelectedIndex;
         _selectedLuid = i >= 0 && i < _pickerLuids.Count ? _pickerLuids[i] : null;
+        RenderSpec();
         if (_lastGpu is { } g) RenderHero(g);
     }
 
@@ -157,7 +169,7 @@ public sealed partial class GpuPage : Page
             body.Children.Add(loadRow);
 
             var vram = new TextBlock { FontSize = 12, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush") };
-            var engine = new TextBlock { FontSize = 12, Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush") };
+            var engine = new TextBlock { FontSize = 12, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush") };
             body.Children.Add(vram);
             body.Children.Add(engine);
 
@@ -181,8 +193,11 @@ public sealed partial class GpuPage : Page
         {
             UnavailableCard.Visibility = Visibility.Visible;
             UnavailableText.Text = "GPU performance counters are not available on this system. " + (res.Detail ?? "");
-            Gauge.ValueText = "n/a";
-            OverallSub.Text = "";
+            // Nothing from the last good sample may stay on screen as if it were current.
+            _lastGpu = null;
+            ShowNoData("");
+            AdaptersSection.Visibility = Visibility.Collapsed;
+            foreach (var c in _adapterCards.Values) c.Card.Visibility = Visibility.Collapsed;
             return;
         }
         UnavailableCard.Visibility = Visibility.Collapsed;
@@ -205,42 +220,56 @@ public sealed partial class GpuPage : Page
         }
     }
 
+    private void ShowNoData(string reason)
+    {
+        Gauge.Value = 0;
+        Gauge.ValueText = "n/a";
+        OverallSub.Text = reason;
+        Spark.SetData([], 100);
+        Range.SetStatsText("");
+        SyncEngines([]);
+        VramBar.Visibility = Visibility.Collapsed;
+        VramText.Text = "Not available";
+        SharedText.Text = "";
+    }
+
     // Drives the hero gauge/chart/engine list/VRAM bar from either the blended totals or one
     // specific adapter, depending on what AdapterPicker has selected.
     private void RenderHero(GpuMetrics g)
     {
         var selected = _selectedLuid is { } luid ? g.Adapters.FirstOrDefault(a => a.Luid == luid) : null;
         bool showingOne = selected is not null;
+        // The picked GPU has no counters while others do: the totals of all GPUs must not appear
+        // under its name.
+        if (_selectedLuid is not null && !showingOne && g.Adapters.Count > 0)
+        {
+            ShowNoData("no usage data");
+            return;
+        }
+        var hub = TelemetryHub.Instance;
 
         double util = showingOne ? selected!.UtilizationPercent : g.UtilizationPercent;
         var engines = showingOne ? selected!.Engines : g.Engines;
         ulong used = showingOne ? selected!.DedicatedMemoryUsed : g.DedicatedMemoryUsed;
         ulong shared = showingOne ? selected!.SharedMemoryUsed : g.SharedMemoryUsed;
         ulong total = showingOne ? _adapterVramTotal.GetValueOrDefault(selected!.Luid) : _vramTotal;
-        var history = showingOne && TelemetryHub.Instance.GpuAdapterHistory.TryGetValue(selected!.Luid, out var r)
-            ? r : TelemetryHub.Instance.GpuHistory;
+        var history = showingOne ? hub.GpuAdapterHistory.GetValueOrDefault(selected!.Luid, hub.GpuHistory) : hub.GpuHistory;
+        var hour = showingOne ? hub.GpuAdapterHour.GetValueOrDefault(selected!.Luid, hub.GpuHour) : hub.GpuHour;
+        var session = showingOne ? hub.GpuAdapterSession.GetValueOrDefault(selected!.Luid, hub.GpuSession) : hub.GpuSession;
 
         Gauge.Value = util;
         Gauge.ValueText = $"{util:0}%";
         string busiest = engines.Count > 0 ? $"busiest: {engines[0].Engine}" : "";
         OverallSub.Text = !showingOne && g.Adapters.Count > 1 ? $"{busiest}  ·  combined across {g.Adapters.Count} GPUs" : busiest;
-        // The hour view and the session figures cover all GPUs together; per-adapter history is
-        // only kept for the recent window.
-        if (Controls.ChartToolbar.ShowHour && !showingOne)
-        {
-            Spark.Slots = TelemetryHub.Instance.GpuHour.Capacity;
-            Spark.SetData(TelemetryHub.Instance.GpuHour.ToArray(), 100);
-        }
-        else
-        {
-            Spark.Slots = history.Capacity;
-            Spark.SetData(history.ToArray(), 100);
-        }
-        Range.SetStats(TelemetryHub.Instance.GpuSession, v => $"{v:0}%");
+        var (data, slots) = Controls.ChartToolbar.Series(history, hour);
+        Spark.Slots = slots;
+        Spark.SetData(data, 100);
+        Range.SetStats(session, v => $"{v:0}%");
 
         SyncEngines(engines);
 
         VramText.Text = total > 0 ? $"{Fmt.Bytes(used)} / {Fmt.Bytes(total)}" : Fmt.Bytes(used);
+        VramBar.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;   // no total, no share to draw
         VramBar.Value = total > 0 ? Math.Clamp(100.0 * used / total, 0, 100) : 0;
         SharedText.Text = $"Shared memory in use: {Fmt.Bytes(shared)}";
     }
@@ -258,6 +287,7 @@ public sealed partial class GpuPage : Page
             .Take(10)
             .ToList();
 
+        EnginesEmpty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         while (_engines.Count < shown.Count) _engines.Add(new CoreVm(_engines.Count));
         while (_engines.Count > shown.Count) _engines.RemoveAt(_engines.Count - 1);
         for (int i = 0; i < shown.Count; i++)
