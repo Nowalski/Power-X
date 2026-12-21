@@ -425,7 +425,18 @@ public sealed partial class ToolsPage : Page
 
     private async void ListRp_Click(object sender, RoutedEventArgs e)
     {
-        var points = await Task.Run(() => SystemRestore.List());
+        // Off while the list is read (WMI, up to a few seconds): a second click queued a second dialog.
+        var button = sender as Button;
+        if (button is not null) button.IsEnabled = false;
+        IReadOnlyList<RestorePoint> points;
+        try { points = await Task.Run(() => SystemRestore.List()); }
+        catch (Exception ex)
+        {
+            App.Log("Tools.RestorePoints", ex);
+            await Info("Could not read the restore points", ex.Message);
+            return;
+        }
+        finally { if (button is not null) button.IsEnabled = true; }
         var panel = new StackPanel { Spacing = 6, Width = 460 };
         if (points.Count == 0)
             panel.Children.Add(new TextBlock { Text = "No restore points found.", Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush") });
@@ -670,9 +681,16 @@ public sealed partial class ToolsPage : Page
 
     private async void Ultimate_Click(object s, RoutedEventArgs e)
     {
-        var (result, id) = await Task.Run(PowerPlans.EnsureUltimatePerformance);
-        if (id is { } g) await SetPlan(g);
-        else await Info("Ultimate performance", result.Message ?? "Could not create the plan.");
+        // Off while it runs: a second click would try to create the same plan again and report an error.
+        var button = s as Button;
+        if (button is not null) button.IsEnabled = false;
+        try
+        {
+            var (result, id) = await Task.Run(PowerPlans.EnsureUltimatePerformance);
+            if (id is { } g) await SetPlan(g);
+            else await Info("Ultimate performance", result.Message ?? "Could not create the plan.");
+        }
+        finally { if (button is not null) button.IsEnabled = true; }
     }
 
     private async Task SetPlan(Guid id)
