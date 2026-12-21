@@ -125,6 +125,8 @@ public sealed partial class MainWindow : Window
     /// closing the window), so the next close goes through without asking.</summary>
     private bool _closeConfirmed;
 
+    private bool _askingToClose;
+
     /// <summary>What is still running that closing the window would end, or null.</summary>
     private static string? RunningWork()
     {
@@ -134,6 +136,7 @@ public sealed partial class MainWindow : Window
         if (TweakSession.Busy) work.Add("the tweak changes being applied");
         if (ComponentStoreSession.Busy) work.Add(ComponentStoreSession.Cleaning ? "the component store cleanup" : "the component store analysis");
         if (DefenderScanSession.Running) work.Add(DefenderScanSession.Full ? "the full Defender scan" : "the quick Defender scan");
+        if (StorageSession.Recycling is not null) work.Add("the move to the Recycle Bin");
         return work.Count == 0 ? null : string.Join(" and ", work);
     }
 
@@ -145,9 +148,12 @@ public sealed partial class MainWindow : Window
     {
         if (_closeConfirmed || RunningWork() is not { } work) return;
         args.Cancel = true;
+        if (_askingToClose) return;   // the X pressed again: the question is already up (or waiting its turn)
+        _askingToClose = true;
         bool close = await Dialogs.ConfirmAsync("Close PowerX?",
             $"Closing now stops {work}. A repair stopped half way may need to be run again.",
             "Close anyway", destructive: true);
+        _askingToClose = false;
         if (!close) return;
         _closeConfirmed = true;
         Close();
@@ -207,7 +213,8 @@ public sealed partial class MainWindow : Window
 
     private async void UpdateInstall_Click(object sender, RoutedEventArgs e)
     {
-        if (_update is null || !_update.HasVerifiedInstaller) return;
+        // One update throughout: a check run from Settings meanwhile replaces _update.
+        if (_update is not { HasVerifiedInstaller: true } update) return;
 
         UpdateInstallButton.IsEnabled = false;
         UpdateReleasesButton.IsEnabled = false;
@@ -215,7 +222,7 @@ public sealed partial class MainWindow : Window
         UpdateProgress.Value = 0;
 
         var progress = new Progress<double>(p => UpdateProgress.Value = p);
-        var dl = await PowerX.Core.Diagnostics.UpdateInstaller.DownloadVerifiedAsync(_update, progress);
+        var dl = await PowerX.Core.Diagnostics.UpdateInstaller.DownloadVerifiedAsync(update, progress);
 
         UpdateProgress.Visibility = Visibility.Collapsed;
         UpdateInstallButton.IsEnabled = true;
@@ -227,17 +234,18 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        string running = RunningWork() is { } work ? $"\n\nThis stops {work}. Choose Later to let it finish first." : "";
         var go = await Dialogs.ShowAsync(new ContentDialog
         {
-            Title = $"Install PowerX {_update.Latest}?",
+            Title = $"Install PowerX {update.Latest}?",
             Content = "The installer is verified (SHA-256 matches the manifest). PowerX will close so it "
-                    + "can update in place; Windows will ask for administrator rights.",
+                    + "can update in place; Windows will ask for administrator rights." + running,
             PrimaryButtonText = "Install now", CloseButtonText = "Later",
-            DefaultButton = ContentDialogButton.Primary, XamlRoot = Content.XamlRoot,
+            DefaultButton = running.Length > 0 ? ContentDialogButton.Close : ContentDialogButton.Primary, XamlRoot = Content.XamlRoot,
         });
         if (go != ContentDialogResult.Primary) return;
 
-        var launch = PowerX.Core.Diagnostics.UpdateInstaller.Launch(dl.Path, _update.InstallerSha256 ?? "");
+        var launch = PowerX.Core.Diagnostics.UpdateInstaller.Launch(dl.Path, update.InstallerSha256 ?? "");
         if (launch.Success)
         {
             // Close, not Application.Exit: Exit skipped the Closed handler, so the window's

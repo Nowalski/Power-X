@@ -331,10 +331,10 @@ public sealed partial class HomePage : Page
         List<string> pending;
         try
         {
-            pending = await Task.Run(() => new TweakEngine(TweakCatalog.Default).GetAllStatus()
+            pending = (await TweakSession.DetectAsync())
                 .Where(s => s.Definition.Recommended && s.State == TweakState.Default)
                 .Select(s => $"›  {s.Definition.Name}")
-                .ToList());
+                .ToList();
         }
         catch (Exception ex)
         {

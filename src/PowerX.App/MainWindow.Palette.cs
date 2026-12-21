@@ -45,10 +45,10 @@ public sealed partial class MainWindow
         List<(TweakDefinition Def, bool On)> fresh;
         try
         {
-            fresh = await Task.Run(() => new TweakEngine(TweakCatalog.Default).GetAllStatus()
+            fresh = (await TweakSession.DetectAsync())
                 .Where(s => s.Definition.Recommended)
                 .Select(s => (s.Definition, s.State == TweakState.Applied))
-                .ToList());
+                .ToList();
         }
         catch (Exception ex)
         {
@@ -184,8 +184,10 @@ public sealed partial class MainWindow
         // Tweaks page or in Settings.
         // The tweak states are re-detected off the UI thread; if a label changed, PinsChanged
         // fires and Home asks again.
+        // Only when a tweak is pinned: no other command's label depends on them.
         _commands = null;
-        _ = RefreshTweakCommandsAsync();
+        if (AppSettings.Current.PinnedCommands.Any(k => k.StartsWith("tweak:", StringComparison.Ordinal)))
+            _ = RefreshTweakCommandsAsync();
         var byKey = Commands.ToDictionary(c => c.Key);
         return AppSettings.Current.PinnedCommands.Where(byKey.ContainsKey).Select(k => byKey[k]).ToList();
     }
@@ -197,6 +199,7 @@ public sealed partial class MainWindow
     private void Palette_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
+        if (DialogOpen()) return;   // it would open behind the dialog
         TogglePalette();
     }
 
@@ -206,7 +209,7 @@ public sealed partial class MainWindow
     /// and Task Manager do. Pages name that box "Filter" (or "ConnFilter", "EnvFilter").</summary>
     private void Find_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
-        if (PaletteOverlay.Visibility == Visibility.Visible) return;
+        if (PaletteOverlay.Visibility == Visibility.Visible || DialogOpen()) return;
         if (ContentFrame.Content is not FrameworkElement page) return;
         if (FindFilterBox(page) is { } box)
         {
@@ -245,16 +248,19 @@ public sealed partial class MainWindow
         e.Handled = true;
     }
 
+    /// <summary>The window's shortcuts still arrive while a dialog is up; nothing behind it should move.</summary>
+    private bool DialogOpen() =>
+        Content?.XamlRoot is { } root && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
+            .Any(p => p.Child is ContentDialog);
+
     /// <summary>F5: the page's own Refresh or Rescan button, the way Explorer and browsers
     /// reload. Pressed through the button (its automation peer), so a page that disables the
     /// button while it is busy is not asked to load twice, and pages without one ignore the key.</summary>
     private void Refresh_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
-        if (PaletteOverlay.Visibility == Visibility.Visible) return;
-        if (ContentFrame.Content is not FrameworkElement page) return;
         // Not behind a dialog: the page would reload under a question about what is on it.
-        if (page.XamlRoot is { } root && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
-                .Any(p => p.Child is ContentDialog)) return;
+        if (PaletteOverlay.Visibility == Visibility.Visible || DialogOpen()) return;
+        if (ContentFrame.Content is not FrameworkElement page) return;
         if (FindRefreshButton(page) is { } button)
         {
             new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(button).Invoke();
@@ -291,6 +297,7 @@ public sealed partial class MainWindow
         };
         if (tag is null) return;
         args.Handled = true;
+        if (DialogOpen()) return;
         // Pressed with the palette open (its box has the focus), the page changed behind the
         // overlay, which stayed up over it.
         PaletteOverlay.Visibility = Visibility.Collapsed;
@@ -365,6 +372,7 @@ public sealed partial class MainWindow
 
     private void PaletteBox_KeyDown(object sender, KeyRoutedEventArgs e)
     {
+        bool any = PaletteList.Items.Count > 0;   // "No match": nothing to move through
         switch (e.Key)
         {
             case VirtualKey.Escape:
@@ -376,13 +384,19 @@ public sealed partial class MainWindow
                 e.Handled = true;
                 break;
             case VirtualKey.Down:
-                PaletteList.SelectedIndex = Math.Min(PaletteList.SelectedIndex + 1, PaletteList.Items.Count - 1);
-                PaletteList.ScrollIntoView(PaletteList.SelectedItem);
+                if (any)
+                {
+                    PaletteList.SelectedIndex = Math.Min(PaletteList.SelectedIndex + 1, PaletteList.Items.Count - 1);
+                    PaletteList.ScrollIntoView(PaletteList.SelectedItem);
+                }
                 e.Handled = true;
                 break;
             case VirtualKey.Up:
-                PaletteList.SelectedIndex = Math.Max(PaletteList.SelectedIndex - 1, 0);
-                PaletteList.ScrollIntoView(PaletteList.SelectedItem);
+                if (any)
+                {
+                    PaletteList.SelectedIndex = Math.Max(PaletteList.SelectedIndex - 1, 0);
+                    PaletteList.ScrollIntoView(PaletteList.SelectedItem);
+                }
                 e.Handled = true;
                 break;
         }

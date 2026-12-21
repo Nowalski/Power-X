@@ -463,7 +463,8 @@ public sealed partial class CleanupPage : Page
     private static void Describe(Row r)
     {
         var t = r.Target;
-        string size = !t.Measured ? "not measured yet" : t.SizeBytes == 0 ? "empty" : Fmt.Bytes((ulong)t.SizeBytes);
+        // What the row shows ("empty", "skipped", a size): FillRow has set it before this runs.
+        string size = !t.Measured ? "not measured yet" : r.Size.Text == "analyze" ? "not analyzed yet" : r.Size.Text;
         string state = r.Check is null ? "review only" : r.Blocked ? "needs administrator rights" : r.Check.IsChecked == true ? "selected" : "not selected";
         AutomationProperties.SetName(r.Expander, $"{t.Name}, {size}, {CleanupInsights.SafetyLabel(t.Safety)}, {state}");
     }
