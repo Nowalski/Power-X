@@ -201,7 +201,13 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         Notice.Visibility = Visibility.Collapsed;
         AboutText.Visibility = Visibility.Collapsed;
 
-        foreach (var t in new[] { ValPriority, ValUser, ValSession, ValIntegrity, ValPath, ValDescription, ValCompany, ValVersion, ValSignature })
+        // The figures belong to one process. Opening a link to one that is no longer running left the
+        // previous process's numbers here, under a notice saying they were this one's.
+        foreach (var t in new[] { StatCpu, StatMem, StatPrivate, StatIo, StatThreads, StatHandles }) t.Text = "—";
+        CpuChart.SetData([], 100);
+        MemChart.MaxLabel = null;
+        MemChart.SetData([], 1);
+        foreach (var t in new[] { ValPriority, ValStarted, ValCpuTime, ValUser, ValSession, ValIntegrity, ValPath, ValDescription, ValCompany, ValVersion, ValSignature })
             t.Text = "…";
         ValCommandLine.Text = "…";
         CopyPathButton.IsEnabled = OpenLocationButton.IsEnabled = CopyCmdButton.IsEnabled = false;
@@ -237,6 +243,8 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         catch (Exception ex)
         {
             App.Log("ProcessInspector", ex);
+            if (version != _version || _disposed) return;
+            ShowReadFailure(ex);
             return;
         }
         if (version != _version || _disposed) return;
@@ -248,11 +256,35 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         if (demo && path is null && info is not null)
             sig = new SignatureInfo(info.Signature, info.Signature == SignatureStatus.MicrosoftSigned ? "Microsoft Windows" : null);
         else
-            sig = await Task.Run(() => FileSignature.Check(path));
+        {
+            try { sig = await Task.Run(() => FileSignature.Check(path)); }
+            catch (Exception ex)
+            {
+                App.Log("ProcessInspector.Signature", ex);
+                sig = new SignatureInfo(SignatureStatus.Unknown, null);
+            }
+        }
         if (version != _version || _disposed) return;
         ApplySignature(sig, path);
 
         await LoadModulesAsync(version, pid, facts.Access, path, demo);
+    }
+
+    /// <summary>Reading the process failed as a whole: say so in every row that was still waiting,
+    /// instead of leaving "…" there for good.</summary>
+    private void ShowReadFailure(Exception ex)
+    {
+        const string Na = "Not available";
+        foreach (var t in new[] { ValPriority, ValStarted, ValCpuTime, ValUser, ValSession, ValIntegrity, ValPath, ValDescription,
+                                  ValCompany, ValVersion, ValSignature, ValCommandLine })
+            if (t.Text == "…") t.Text = Na;
+        if (_path is not null)
+        {
+            ValPath.Text = _path;
+            CopyPathButton.IsEnabled = true;
+        }
+        ModuleStatus.Text = Na + ".";
+        ShowNotice(InfoBarSeverity.Warning, "Could not read this process", ex.Message);
     }
 
     private static Facts Gather(int pid, long? startedAt, string? knownPath)
@@ -323,15 +355,17 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
 
         ValUser.Text = f.User ?? info?.UserName ?? na;
         ValPriority.Text = f.Priority is { } p ? ProcessInspection.Describe(p) : info is not null ? $"Base priority {info.BasePriority}" : na;
+        // These come from the live list, which has nothing for a process that was gone already.
+        foreach (var t in new[] { ValSession, ValStarted, ValCpuTime }) if (t.Text == "…") t.Text = na;
         ValIntegrity.Text = string.IsNullOrEmpty(d.IntegrityLevel) ? na
             : d.IsElevated == true ? $"{d.IntegrityLevel}, elevated" : d.IntegrityLevel;
 
         if (f.Access is ProcessAccess.Denied or ProcessAccess.Limited)
-            AddBadge("\uE72E", "Limited access", "BadgeNeutralIcon");
+            AddBadge("Limited access", ChipTone.Neutral);
         if (d.IsElevated == true)
-            AddBadge("\uE7EF", "Elevated", "BadgeCautionIcon");
+            AddBadge("Elevated", ChipTone.Caution);
         if (d.IntegrityLevel is "System")
-            AddBadge("\uE770", "System", "BadgeNeutralIcon");
+            AddBadge("System", ChipTone.Neutral);
 
         // Without the file, "no publisher information" would be a guess: only PowerX's own notes then.
         var about = ProcessKnowledge.Explain(_name, _path, d.Company);
@@ -347,16 +381,14 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
     {
         if (path is null && sig.Status == SignatureStatus.Unknown) return;
         ValSignature.Text = sig.Describe();
-        var (glyph, style) = sig.Status switch
-        {
-            SignatureStatus.MicrosoftSigned or SignatureStatus.Signed or SignatureStatus.TrustedPublisher
-                => ("\uE73E", "BadgeSuccessIcon"),
-            SignatureStatus.Unsigned => ("\uE7BA", "BadgeCautionIcon"),
-            SignatureStatus.Invalid => ("\uEA39", "BadgeCriticalIcon"),
-            _ => ("\uE9CE", "BadgeNeutralIcon"),
-        };
         // First in the row: the badge people look for.
-        AddBadge(glyph, sig.Describe(), style, first: true);
+        AddBadge(sig.Describe(), sig.Status switch
+        {
+            SignatureStatus.MicrosoftSigned or SignatureStatus.Signed or SignatureStatus.TrustedPublisher => ChipTone.Good,
+            SignatureStatus.Unsigned => ChipTone.Caution,
+            SignatureStatus.Invalid => ChipTone.Bad,
+            _ => ChipTone.Neutral,
+        }, first: true);
     }
 
     private void UpdateIdentity()
@@ -420,8 +452,8 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         StatCpu.Text = "—";
         StatIo.Text = "—";
         ShowNotice(InfoBarSeverity.Warning, "This process has exited",
-            "What is shown is from when it was running.");
-        AddBadge("\uE711", "Exited", "BadgeCriticalIcon");
+            StatMem.Text == "—" ? "It was gone before PowerX could read it." : "What is shown is from when it was running.");
+        AddBadge("Exited", ChipTone.Bad);
         OpenLocationButton.IsEnabled = _path is not null && File.Exists(_path);
     }
 
@@ -434,23 +466,9 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         Notice.Visibility = Visibility.Visible;
     }
 
-    /// <param name="iconStyle">A FontIcon style in the control's resources: its {ThemeResource}
-    /// colour follows the dialog's theme, which a brush looked up once in code would not.</param>
-    private void AddBadge(string glyph, string text, string iconStyle, bool first = false)
+    private void AddBadge(string text, ChipTone tone, bool first = false)
     {
-        var badge = new Border
-        {
-            Style = (Style)Resources["BadgeStyle"],
-            Child = new StackPanel
-            {
-                Orientation = Orientation.Horizontal, Spacing = 5,
-                Children =
-                {
-                    new FontIcon { Glyph = glyph, Style = (Style)Resources[iconStyle] },
-                    new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center },
-                },
-            },
-        };
+        var badge = Design.Chip(text, tone);
         if (first) Badges.Children.Insert(0, badge);
         else Badges.Children.Add(badge);
         Badges.Visibility = Visibility.Visible;
@@ -462,6 +480,7 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
     {
         var snap = TelemetryHub.Instance.LastProcesses;
         ChildrenPanel.Children.Clear();
+        ChildrenLabel.Text = "Children";   // not the previous process's count
         if (info is null || snap is null)
         {
             ParentHost.Content = Muted("Not available");
