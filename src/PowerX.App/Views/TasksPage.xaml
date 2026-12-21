@@ -22,7 +22,7 @@
         </StackPanel>
 
         <InfoBar Grid.Row="1" IsOpen="True" Severity="Informational" IsClosable="False"
-                 Message="Disabling a task is fully reversible and never deletes it. PowerX takes a position only on well-known tasks; everything else is shown read-labelled so you can decide. Windows components are left alone." />
+                 Message="Switching a task off never deletes it, and you can switch it back on at any time. PowerX labels the tasks it knows. For the rest it shows what they run and when, so you can decide. Tasks Windows needs cannot be switched off here." />
 
         <Grid Grid.Row="2" ColumnSpacing="10">
             <Grid.ColumnDefinitions>

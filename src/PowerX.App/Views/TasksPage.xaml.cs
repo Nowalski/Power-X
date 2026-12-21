@@ -24,15 +24,18 @@ public sealed partial class TasksPage : Page
     private void Filter_Changed(object sender, TextChangedEventArgs e) { _filter = Filter.Text.Trim(); if (_loaded) Render(); }
     private void Filter_Toggled(object sender, RoutedEventArgs e) { _reviewedOnly = ReviewedOnly.IsChecked == true; if (_loaded) Render(); }
 
-    /// <summary>Which load is the newest. Each switch flip reloads the list, so two flips in a
-    /// row run two loads at once; the older one finishing last used to put the list (and the
-    /// switches' idea of what is enabled) back to how it was before the second flip.</summary>
+    /// <summary>Which load is the newest. A switch flipped during a load starts another, and the
+    /// older one finishing last must not put the list (and the switches' idea of what is enabled)
+    /// back to how it was before the flip.</summary>
     private int _loadGen;
+
+    /// <summary>The newest load has not finished yet.</summary>
+    private bool _loading;
 
     private async Task LoadAsync()
     {
         int gen = ++_loadGen;
-        _loaded = false;
+        _loading = true;   // the list on screen stays searchable until the new one is in
         RefreshButton.IsEnabled = false;
         Summary.Text = "Reading the Task Scheduler…";
         IReadOnlyList<ScheduledTaskInfo> tasks;
@@ -46,22 +49,30 @@ public sealed partial class TasksPage : Page
         {
             App.Log("Tasks.Load", ex);
             if (gen != _loadGen) return;
+            _loading = false;
             Summary.Text = "Could not read scheduled tasks: " + ex.Message;
             RefreshButton.IsEnabled = true;
             return;
         }
         if (gen != _loadGen) return;   // a newer load is running and shows its own result
+        _loading = false;
         RefreshButton.IsEnabled = true;
         _all = tasks;
         _loaded = true;
         Render();
     }
 
-    private void Render()
+    private void UpdateSummary()
     {
         int telemetry = _all.Count(t => t.Stance == TaskStance.Telemetry && t.Enabled);
         Summary.Text = $"{_all.Count} task{Fmt.S(_all.Count)}, {_all.Count(t => t.Enabled)} enabled."
-                     + (telemetry > 0 ? $"  {telemetry} enabled telemetry task{Fmt.S(telemetry)} you can turn off." : "");
+                     + (telemetry > 0 ? $" {telemetry} enabled telemetry task{Fmt.S(telemetry)} you can turn off." : "");
+    }
+
+    private void Render()
+    {
+        // Searching during a rescan must not take away the line that says one is running.
+        if (!_loading) UpdateSummary();
 
         IEnumerable<ScheduledTaskInfo> shown = _all;
         if (_reviewedOnly) shown = shown.Where(t => t.Stance != TaskStance.Unreviewed);
@@ -113,14 +124,24 @@ public sealed partial class TasksPage : Page
         Controls.ShrinkRow.SetShrinkOrder(name, 2);
         Controls.ShrinkRow.SetShrinkMin(name, 80);
         titleRow.Children.Add(name);
-        var folder = Chip(t.Folder == "\\" ? "\\" : t.Folder, (Brush)AppResources.Get("TextFillColorTertiaryBrush"));
-        ((TextBlock)folder.Child).TextTrimming = TextTrimming.CharacterEllipsis;
-        Controls.ShrinkRow.SetShrinkOrder(folder, 1);
-        titleRow.Children.Add(folder);
+        ToolTipService.SetToolTip(name, t.Path);
+        // Most third-party tasks sit in the root folder, and its whole name is a lone backslash.
+        if (t.Folder.Trim('\\').Length > 0)
+        {
+            var folder = new TextBlock
+            {
+                Text = t.Folder, FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
+            };
+            Controls.ShrinkRow.SetShrinkOrder(folder, 1);
+            titleRow.Children.Add(folder);
+        }
         if (t.Stance != TaskStance.Unreviewed)
-            titleRow.Children.Add(Chip(StanceTag(t.Stance), StanceBrush(t.Stance)));
+            titleRow.Children.Add(Design.Chip(StanceTag(t.Stance),
+                t.Stance == TaskStance.Telemetry ? ChipTone.Caution : ChipTone.Neutral));
         if (t.Hidden)
-            titleRow.Children.Add(Chip("hidden", (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
+            titleRow.Children.Add(Design.Chip("Hidden"));
         text.Children.Add(titleRow);
 
         if (!string.IsNullOrWhiteSpace(t.StanceNote))
@@ -138,7 +159,7 @@ public sealed partial class TasksPage : Page
         if (t.LastRun is { } lr) meta.Add($"last ran {lr.LocalDateTime:d}{ResultNote(t.LastResult)}");
         text.Children.Add(new TextBlock
         {
-            Text = string.Join("   ", meta.Prepend(t.Action.Length > 0 ? t.Action : "(no exec action)")),
+            Text = string.Join("  ·  ", meta.Prepend(t.Action.Length > 0 ? t.Action : "Runs a component, not a program file")),
             FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
             Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
         });
@@ -185,7 +206,14 @@ public sealed partial class TasksPage : Page
             });
             return;
         }
-        await LoadAsync();
+
+        // Only this row changed, so it is updated where it is: rebuilding the list took the
+        // keyboard focus off the switch and read every task again.
+        var changed = t with { Enabled = sw.IsOn };
+        sw.Tag = changed;
+        _all = _all.Select(x => x.Path == t.Path ? changed : x).ToList();
+        if (_loading) await LoadAsync();   // the running rescan may have read it before the change
+        else UpdateSummary();
     }
 
     // Exceptions (a file held open by Excel, a folder that cannot be written) are reported
@@ -221,30 +249,15 @@ public sealed partial class TasksPage : Page
         TaskStance.Telemetry => "Telemetry and reporting",
         TaskStance.Optional => "Third-party updaters and helpers",
         TaskStance.Unreviewed => "Everything else",
-        TaskStance.KeepSystem => "Windows components (left alone)",
+        TaskStance.KeepSystem => "Windows needs these (cannot be switched off here)",
         _ => s.ToString(),
     };
 
     private static string StanceTag(TaskStance s) => s switch
     {
-        TaskStance.Telemetry => "telemetry",
-        TaskStance.Optional => "optional",
-        TaskStance.KeepSystem => "keep",
+        TaskStance.Telemetry => "Telemetry",
+        TaskStance.Optional => "Optional",
+        TaskStance.KeepSystem => "Leave alone",
         _ => "",
-    };
-
-    private static Brush StanceBrush(TaskStance s) => (Brush)AppResources.Get(s switch
-    {
-        TaskStance.Telemetry => "SystemFillColorCautionBrush",
-        TaskStance.Optional => "SystemFillColorSuccessBrush",
-        _ => "TextFillColorSecondaryBrush",
-    });
-
-    private static Border Chip(string text, Brush fg) => new()
-    {
-        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
-        CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
     };
 }
