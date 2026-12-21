@@ -30,6 +30,7 @@ public sealed partial class RepairPage : Page
         InitializeComponent();
         PageLayout.CapListPage(this);
         BuildJobs();
+        SizeChanged += (_, e) => FitJobs(e.NewSize.Width);
         MemSize.ValueChanged += (_, e) => MemSizeText.Text = $"{(int)e.NewValue} GB";
         long safe = MemoryTest.SafeMaxBytes() / 1024 / 1024 / 1024;
         MemSize.Maximum = Math.Clamp(safe, 1, 32);
@@ -134,7 +135,7 @@ public sealed partial class RepairPage : Page
         if (r.Passed && r.BytesTested == 0)
             return "Not enough free memory to test. Close some programs and try again.";
         if (!r.Passed)
-            return $"x {r.Errors.Count} error{Fmt.S(r.Errors.Count)} found. This RAM, or its overclock, is not stable. First at byte offset 0x{r.Errors[0].ByteOffset:X}."
+            return $"\u2716 {r.Errors.Count} error{Fmt.S(r.Errors.Count)} found. This RAM, or its overclock, is not stable. First at byte offset 0x{r.Errors[0].ByteOffset:X}."
                 + (r.Cancelled ? " (Stopped early.)" : "");
         if (r.Cancelled)
             // Finding nothing in a test that was stopped is not a pass; it only covers what ran.
@@ -251,6 +252,23 @@ public sealed partial class RepairPage : Page
 
             JobList.Children.Add(new Border { Style = (Style)res["CardStyle"], Child = body });
         }
+    }
+
+    /// <summary>
+    /// In a small window the tool list gets as much width as the console and its rows drop their
+    /// icons: with both, every title and description wrapped to three or four short lines and
+    /// only one tool and a half fitted on screen.
+    /// </summary>
+    private void FitJobs(double pageWidth)
+    {
+        bool narrow = pageWidth < 900;
+        ConsoleColumn.Width = new GridLength(narrow ? 1.1 : 1.4, GridUnitType.Star);
+        foreach (var tile in _tiles.Values)
+        {
+            tile.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+            if (tile.Parent is Grid row) row.ColumnSpacing = narrow ? 0 : 12;
+        }
+        foreach (var run in _runButtons.Values) run.MinWidth = narrow ? 60 : 80;
     }
 
     /// <summary>One of this page's own styles (see the note on them in RepairPage.xaml).</summary>

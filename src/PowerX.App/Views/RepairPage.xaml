@@ -164,8 +164,8 @@
              on its right for the scrollbar. -->
         <Grid Grid.Row="2" MinHeight="220">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.1*" MaxWidth="560" />
-                <ColumnDefinition Width="1.4*" />
+                <ColumnDefinition x:Name="JobColumn" Width="1.1*" MaxWidth="560" />
+                <ColumnDefinition x:Name="ConsoleColumn" Width="1.4*" />
             </Grid.ColumnDefinitions>
 
             <!-- One card per category (Integrity, Disk, Network...), its tools as rows split by
