@@ -4,6 +4,19 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-051 - Bug hunt: exact names, no user-level overrides for elevated launches, unknown is not off
+**Date** 2026-12-21
+**Decision** Three parallel reviews (cleanup and storage, system data and CLI, app) after 0.1.33. The rules that came out of it:
+- **A path from a listing is opened literally** (`CleanupScanner.VerbatimPath`): Win32 drops trailing dots and spaces and treats names like `nul` as devices, so a plain path can open a neighbour. Send to Recycle Bin refuses such names, because the shell has no literal form, and refuses any folder that contains a protected one.
+- **Nothing elevated is started by bare name.** The shell looks bare names, `.msc` files and protocols up in HKCU, which any program of the user can write. Windows tools go by full path (`SystemTools` in the app; consoles through `mmc.exe`), Settings links through `ShellLauncher.Open`.
+- **Process actions take the start time** read when the row was picked, so a reused process ID is refused for suspend, resume, priority and efficiency mode too.
+- **Unknown is its own state** (`FirewallProfileState.Known`, `DefenderMode.NotAvailable`), never shown as on or off. Another active antivirus, from Windows Security Center, counts as protection.
+- **Steam libraries on other drives** are a target of their own (`steam-library-cache`, not recommended): `libraryfolders.vdf` can be rewritten by any program, so each library passes `AcceptEnvRoot` and only numbered folders under `steamapps\shadercache` are taken.
+**Not verified on real hardware**: more than 64 logical processors, crash reports from non-English Windows, third-party antivirus states.
+**Status** Done. Tests in `Hunt8CoreTests` and `Hunt8SystemTests`.
+
+---
+
 ## D-050 - Cleanup: drive overview, result card, history with totals, and the details of what was left alone
 **Date** 2026-12-20
 **Decision** Second polish pass on the D-048 page.
