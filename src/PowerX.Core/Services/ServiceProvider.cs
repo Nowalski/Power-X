@@ -147,9 +147,19 @@ public static class ServiceProvider
     /// </summary>
     public static ActionResult Restart(string name)
     {
+        // A disabled service can be running, but once stopped Windows refuses to start it.
+        if (IsDisabled(name))
+            return ActionResult.Fail("This service is disabled, so it could not be started again after stopping it. Change its start type first.");
+
         var dependents = RunningDependents(name);
         var stop = Stop(name);
-        if (!stop.Success && !stop.Message!.Contains("already", StringComparison.OrdinalIgnoreCase)) return stop;
+        if (!stop.Success && !stop.Message!.Contains("already", StringComparison.OrdinalIgnoreCase))
+        {
+            // Its dependents were stopped first; a service that then refused to stop must not
+            // leave them down.
+            foreach (var dependent in dependents) Start(dependent);
+            return stop;
+        }
         Thread.Sleep(500);
         var start = Start(name);
         if (!start.Success) return start;
@@ -160,6 +170,16 @@ public static class ServiceProvider
         return failed.Count == 0
             ? ActionResult.Ok
             : ActionResult.Fail($"The service restarted, but these services that depend on it did not start again: {string.Join(", ", failed)}.");
+    }
+
+    private static bool IsDisabled(string name)
+    {
+        try
+        {
+            using var sc = new ServiceController(name);
+            return sc.StartType == System.ServiceProcess.ServiceStartMode.Disabled;
+        }
+        catch (Exception) { return false; }   // unknown: Stop reports what is wrong with it
     }
 
     /// <summary>The services that depend on <paramref name="name"/> and are not stopped, in the
