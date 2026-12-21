@@ -18,6 +18,18 @@ public sealed partial class ChangesPage : Page
         _ = LoadAsync();
     }
 
+    /// <summary>The page is cached, so without this it kept offering the snapshots of its first
+    /// visit: one taken in the background since then did not show until PowerX was restarted.</summary>
+    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    {
+        if (_loading || _snapshots.Count == 0) return;
+        try
+        {
+            if (SystemSnapshot.List() is [var newest, ..] && newest.Path != _snapshots[0].Path) _ = LoadAsync();
+        }
+        catch (Exception ex) { App.Log("Changes.Navigate", ex); }
+    }
+
     private async Task LoadAsync()
     {
         _loading = true;
@@ -50,7 +62,7 @@ public sealed partial class ChangesPage : Page
                 Summary.Text = _snapshots.Count == 1
                     ? "First snapshot taken. Check back in a day or two, or make a change and take another snapshot to see a comparison."
                     : "No snapshots yet.";
-                List.Children.Clear();
+                ShowNote("The differences between two snapshots appear here. Take snapshot now adds one.");
                 if (ToBox.Items.Count > 0) ToBox.SelectedIndex = 0;
                 if (FromBox.Items.Count > 0) FromBox.SelectedIndex = 0;
                 _loading = false;
@@ -82,10 +94,7 @@ public sealed partial class ChangesPage : Page
     private static string Label(DateTimeOffset when)
     {
         var ago = DateTimeOffset.Now - when;
-        string rel = ago.TotalMinutes < 90 ? "just now"
-            : ago.TotalHours < 36 ? $"{(int)Math.Round(ago.TotalHours)} h ago"
-            : $"{(int)Math.Round(ago.TotalDays)} days ago";
-        return $"{when.LocalDateTime:ddd d MMM, HH:mm}  ({rel})";
+        return $"{when.LocalDateTime:ddd d MMM, HH:mm} ({Fmt.Ago(ago)})";
     }
 
     private void Selection_Changed(object sender, SelectionChangedEventArgs e)
@@ -97,6 +106,13 @@ public sealed partial class ChangesPage : Page
     {
         int from = FromBox.SelectedIndex, to = ToBox.SelectedIndex;
         if (from < 0 || to < 0 || from >= _snapshots.Count || to >= _snapshots.Count) return;
+        // Whatever happens below, the rows on screen belong to the pair picked before.
+        List.Children.Clear();
+        if (from == to)
+        {
+            Summary.Text = "Both sides are the same snapshot. Pick two different ones to compare.";
+            return;
+        }
 
         try
         {
@@ -124,11 +140,7 @@ public sealed partial class ChangesPage : Page
 
         if (n == 0)
         {
-            List.Children.Add(new TextBlock
-            {
-                Text = "Startup entries, scheduled tasks, services, programs, drivers and tweaks all match.",
-                Style = (Style)AppResources.Get("MutedStyle"),
-            });
+            ShowNote("Startup entries, scheduled tasks, services, programs, drivers and tweaks all match.");
             return;
         }
 
@@ -136,25 +148,34 @@ public sealed partial class ChangesPage : Page
         {
             List.Children.Add(new TextBlock
             {
-                Text = $"{CategoryName(group.Key)}  ({group.Count()})",
+                Text = $"{CategoryName(group.Key)} ({group.Count()})",
                 Style = (Style)AppResources.Get("SectionHeaderStyle"),
-                Margin = new Thickness(2, 10, 0, 2),
+                Margin = new Thickness(0, List.Children.Count == 0 ? 0 : 8, 0, 0),
             });
             foreach (var c in group)
                 List.Children.Add(BuildRow(c));
         }
     }
 
+    private void ShowNote(string text)
+    {
+        List.Children.Clear();
+        List.Children.Add(new TextBlock
+        {
+            Text = text, TextWrapping = TextWrapping.Wrap, Style = (Style)AppResources.Get("MutedStyle"),
+        });
+    }
+
     private Border BuildRow(SnapshotChange c)
     {
-        var (glyph, brush, verb) = c.Kind switch
+        var (glyph, brush, verb, tone) = c.Kind switch
         {
-            ChangeKind.Added => ("", (Brush)AppResources.Get("SystemFillColorSuccessBrush"), "added"),
-            ChangeKind.Removed => ("", (Brush)AppResources.Get("SystemFillColorCriticalBrush"), "removed"),
-            _ => ("", (Brush)AppResources.Get("SystemFillColorCautionBrush"), "changed"),
+            ChangeKind.Added => ("", (Brush)AppResources.Get("SystemFillColorSuccessBrush"), "added", ChipTone.Good),
+            ChangeKind.Removed => ("", (Brush)AppResources.Get("SystemFillColorCriticalBrush"), "removed", ChipTone.Bad),
+            _ => ("", (Brush)AppResources.Get("SystemFillColorAttentionBrush"), "changed", ChipTone.Info),
         };
 
-        var text = new StackPanel { Spacing = 1 };
+        var text = new StackPanel { Spacing = 2 };
         var label = new TextBlock
         {
             Text = c.Label,
@@ -170,13 +191,13 @@ public sealed partial class ChangesPage : Page
         {
             Text = c.Kind switch
             {
-                ChangeKind.Added => $"new, now {c.After}",
-                ChangeKind.Removed => $"was {c.Before}, now gone",
-                _ => $"{c.Before}  to  {c.After}",
+                ChangeKind.Added => $"now {c.After}",
+                ChangeKind.Removed => $"was {c.Before}",
+                _ => $"{c.Before} \u2192 {c.After}",
             },
             FontSize = 12,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
+            Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
         };
         ToolTipService.SetToolTip(detail, detail.Text);
         text.Children.Add(detail);
@@ -193,13 +214,7 @@ public sealed partial class ChangesPage : Page
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(icon, 0);
         Grid.SetColumn(text, 1);
-        var chip = new Border
-        {
-            Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
-            CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = verb, FontSize = 11, Foreground = brush },
-        };
+        var chip = Design.Chip(verb, tone);
         Grid.SetColumn(chip, 2);
         grid.Children.Add(icon);
         grid.Children.Add(text);
@@ -208,7 +223,7 @@ public sealed partial class ChangesPage : Page
         return new Border
         {
             Style = (Style)AppResources.Get("CardStyle"),
-            Padding = new Thickness(12, 9, 12, 9),
+            Padding = new Thickness(16, 12, 16, 12),
             Child = grid,
         };
     }
