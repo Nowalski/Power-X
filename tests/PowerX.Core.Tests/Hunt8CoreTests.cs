@@ -289,4 +289,46 @@ public sealed class Hunt8CoreTests : IDisposable
         StorageSafety.WhyNotRemovable(Path.Combine(_root, "Dat"), folders).Should().BeNull();
         StorageSafety.WhyNotRemovable(Path.Combine(docs, "x"), folders).Should().BeNull();
     }
+
+    // ---------------------------------------------------------------- updater
+
+    /// <summary>Gives some bytes, then nothing, like a connection that died without closing.</summary>
+    private sealed class StallingStream(int first) : MemoryStream(new byte[first])
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            int n = Read(buffer.Span);
+            if (n == 0) await Task.Delay(Timeout.Infinite, ct);
+            return n;
+        }
+    }
+
+    [Fact]
+    public async Task A_download_that_goes_silent_ends_instead_of_waiting_for_ever()
+    {
+        var copy = () => UpdateInstaller.CopyUpToAsync(new StallingStream(1000), Stream.Null, 5000, null, TimeSpan.FromMilliseconds(200), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(30));
+        (await copy.Should().ThrowAsync<TimeoutException>()).Which.Message.Should().Contain("nothing arrived");
+
+        using var cts = new CancellationTokenSource(100);
+        var stopped = () => UpdateInstaller.CopyUpToAsync(new StallingStream(1000), Stream.Null, 5000, null, TimeSpan.FromMinutes(1), cts.Token);
+        await stopped.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task A_download_is_copied_whole_and_refused_past_its_size()
+    {
+        var dst = new MemoryStream();
+        (await UpdateInstaller.CopyUpToAsync(new MemoryStream(new byte[200_000]), dst, 200_000, null, TimeSpan.FromMinutes(1), CancellationToken.None)).Should().BeTrue();
+        dst.Length.Should().Be(200_000);
+        (await UpdateInstaller.CopyUpToAsync(new MemoryStream(new byte[200_001]), new MemoryStream(), 200_000, null, TimeSpan.FromMinutes(1), CancellationToken.None)).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(3010, true)]
+    [InlineData(1618, false)]
+    [InlineData(1602, false)]
+    public void Only_a_running_or_finished_installer_lets_powerx_close(int code, bool accepted) =>
+        UpdateInstaller.InstallerAccepted(code).Should().Be(accepted);
 }

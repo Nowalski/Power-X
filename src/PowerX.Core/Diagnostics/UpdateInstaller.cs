@@ -72,22 +72,11 @@ public static class UpdateInstaller
             await using (var src = await resp.Content.ReadAsStreamAsync(ct))
             await using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                var buffer = new byte[81920];
-                long read = 0;
-                int n;
-                while ((n = await src.ReadAsync(buffer, ct)) > 0)
+                if (!await CopyUpToAsync(src, fs, update.InstallerBytes, progress, StallTimeout, ct))
                 {
-                    // Stop at the manifest's size even when the server sent no Content-Length,
-                    // so a bad mirror or proxy cannot stream an endless file onto the disk.
-                    if (read + n > update.InstallerBytes)
-                    {
-                        await fs.DisposeAsync();
-                        CleanupScanner.TryDeleteContained(tmp, isDirectory: false, root, out _);
-                        return new DownloadResult(false, null, $"The download is larger than the {update.InstallerBytes} bytes the manifest expects. Aborting.");
-                    }
-                    await fs.WriteAsync(buffer.AsMemory(0, n), ct);
-                    read += n;
-                    if (total > 0) progress?.Report(Math.Clamp((double)read / total, 0, 1));
+                    await fs.DisposeAsync();
+                    CleanupScanner.TryDeleteContained(tmp, isDirectory: false, root, out _);
+                    return new DownloadResult(false, null, $"The download is larger than the {update.InstallerBytes} bytes the manifest expects. Aborting.");
                 }
             }
 
@@ -108,13 +97,56 @@ public static class UpdateInstaller
         }
         catch (OperationCanceledException)
         {
-            return new DownloadResult(false, null, "The download was cancelled.");
+            return new DownloadResult(false, null, ct.IsCancellationRequested
+                ? "The download was cancelled."
+                : "The download server did not answer in time. Check the connection and try again.");
         }
         catch (Exception ex)
         {
             return new DownloadResult(false, null, ex.Message);
         }
     }
+
+    /// <summary>How long a download may go without a single byte arriving before it counts as lost.</summary>
+    private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Copy <paramref name="src"/> to <paramref name="dst"/>. False as soon as more than
+    /// <paramref name="limit"/> bytes arrive: the manifest's size holds even when the server sent no
+    /// Content-Length, so a bad mirror or proxy cannot stream an endless file onto the disk.
+    /// <para>
+    /// Each read has its own time limit, <paramref name="stall"/>. HttpClient's timeout ends with
+    /// the response headers, so a connection that died part way (Wi-Fi gone, the PC slept) left
+    /// this waiting for ever, with the update bar stuck and its buttons disabled.
+    /// </para>
+    /// </summary>
+    /// <exception cref="TimeoutException">Nothing arrived for <paramref name="stall"/>.</exception>
+    internal static async Task<bool> CopyUpToAsync(Stream src, Stream dst, long limit, IProgress<double>? progress, TimeSpan stall, CancellationToken ct)
+    {
+        var buffer = new byte[81920];
+        long read = 0;
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        while (true)
+        {
+            int n;
+            idle.CancelAfter(stall);
+            try { n = await src.ReadAsync(buffer, idle.Token); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new TimeoutException($"The download stopped: nothing arrived for {stall.TotalSeconds:0} seconds. Check the connection and try again.");
+            }
+            idle.CancelAfter(Timeout.InfiniteTimeSpan);   // writing to disk is not the network's time
+            if (n == 0) return true;
+            if (read + n > limit) return false;
+            await dst.WriteAsync(buffer.AsMemory(0, n), ct);
+            read += n;
+            if (limit > 0) progress?.Report(Math.Clamp((double)read / limit, 0, 1));
+        }
+    }
+
+    /// <summary>Whether msiexec ending at once with this code means the update is on its way: done,
+    /// or done with a restart to follow.</summary>
+    internal static bool InstallerAccepted(int exitCode) => exitCode is 0 or 1641 or 3010;
 
     /// <summary>
     /// Launch the verified MSI. It carries the same UpgradeCode, so Windows Installer does an
@@ -163,7 +195,20 @@ public static class UpdateInstaller
             // the current directory before System32.
             string msiexec = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
             using var msi = Process.Start(new ProcessStartInfo(msiexec, $"/i \"{msiPath}\"") { UseShellExecute = true });
-            msi?.WaitForExit(4000);
+            if (msi?.WaitForExit(4000) == true && !InstallerAccepted(msi.ExitCode))
+            {
+                // Another installation in progress, a policy that forbids it, cancelled at once:
+                // nothing will be installed, so do not report success (the caller closes PowerX).
+                int code = msi.ExitCode;
+                locked.Dispose();
+                return ActionResult.Fail(code switch
+                {
+                    1602 => "The installation was cancelled.",
+                    1618 => "Another installation is already in progress. Finish it, then try again.",
+                    1625 => "This installation is forbidden by system policy.",
+                    _ => $"Windows Installer ended without installing the update (code {code}).",
+                });
+            }
 
             // Keep the read-only lock instead of releasing it here. Waiting for msiexec to exit is
             // not possible: the upgrade has to replace PowerX's own files, so it waits for PowerX
