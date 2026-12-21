@@ -83,18 +83,10 @@ public static partial class QuickActions
 
     public static ActionResult OpenSettings(string uri)
     {
-        // This starts the target elevated, so only a Settings page may go through it; anything
-        // else (a web address, a file) would start its registered program as administrator.
+        // Only a Settings page may go through here (see ShellLauncher.Open, which starts it with the
+        // user's normal rights: what opens ms-settings: links can be changed in HKCU).
         if (!ShellLauncher.MayOpenElevated(uri)) return ActionResult.Fail("Only ms-settings: pages can be opened here.");
-        try
-        {
-            Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
-            return ActionResult.Ok;
-        }
-        catch (Exception ex)
-        {
-            return ActionResult.Fail(ex.Message);
-        }
+        return ShellLauncher.Open(uri);
     }
 
     private static ActionResult RunHidden(string file, string args)

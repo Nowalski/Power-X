@@ -108,12 +108,16 @@ public sealed partial class SecurityPage : Page
 
         ModeText.Text = status.ModeText;
         Chips.Children.Clear();
-        AddChip("Real-time", status.RealTimeProtection);
-        AddChip("Cloud", status.CloudProtection);
-        AddChip("Behavior monitor", status.BehaviorMonitor);
-        AddChip("Tamper protection", status.TamperProtection);
-        AddChip("Network protection", status.NetworkProtection);
-        AddChip($"PUA: {status.PuaProtection}", status.PuaProtection == "on", neutral: status.PuaProtection is "audit");
+        // When Defender could not be asked, these are defaults, not readings: no red "off" for them.
+        if (status.Mode != DefenderMode.NotAvailable)
+        {
+            AddChip("Real-time", status.RealTimeProtection);
+            AddChip("Cloud", status.CloudProtection);
+            AddChip("Behavior monitor", status.BehaviorMonitor);
+            AddChip("Tamper protection", status.TamperProtection);
+            AddChip("Network protection", status.NetworkProtection);
+            AddChip($"PUA: {status.PuaProtection}", status.PuaProtection == "on", neutral: status.PuaProtection is "audit");
+        }
 
         DefsText.Text = string.IsNullOrEmpty(status.SignatureVersion)
             ? "Definition version unknown."

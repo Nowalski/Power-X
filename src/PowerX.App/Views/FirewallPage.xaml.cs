@@ -68,8 +68,13 @@ public sealed partial class FirewallPage : Page
         }
 
         _loaded = true;
-        Design.Show(OffBar, state.AnyOff);
-        if (state.AnyOff)
+        Design.Show(OffBar, state.AnyOff || !state.Known);
+        if (!state.Known)
+        {
+            OffBar.Title = "Could not read whether the firewall is on";
+            OffBar.Message = "Windows did not answer. Check it in Windows Security.";
+        }
+        else if (state.AnyOff)
         {
             var off = new List<string>();
             if (!state.DomainOn) off.Add("Domain");

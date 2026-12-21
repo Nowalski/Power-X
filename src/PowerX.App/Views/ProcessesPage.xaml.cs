@@ -1087,20 +1087,20 @@ public sealed partial class ProcessesPage : Page
     }
 
     private async void Suspend_Click(object sender, RoutedEventArgs e)
-    { if (_menuTarget is { } r && !await DemoBlocked()) Report(ProcessActions.Suspend(r.Pid), "Suspend"); }
+    { if (_menuTarget is { } r && !await DemoBlocked()) Report(ProcessActions.Suspend(r.Pid, r.StartedAt), "Suspend"); }
 
     private async void Resume_Click(object sender, RoutedEventArgs e)
-    { if (_menuTarget is { } r && !await DemoBlocked()) Report(ProcessActions.Resume(r.Pid), "Resume"); }
+    { if (_menuTarget is { } r && !await DemoBlocked()) Report(ProcessActions.Resume(r.Pid, r.StartedAt), "Resume"); }
 
     private async void Eco_Click(object sender, RoutedEventArgs e)
-    { if (_menuTarget is { } r && !await DemoBlocked()) Report(ProcessActions.SetEfficiencyMode(r.Pid, true), "Efficiency mode"); }
+    { if (_menuTarget is { } r && !await DemoBlocked()) Report(ProcessActions.SetEfficiencyMode(r.Pid, true, r.StartedAt), "Efficiency mode"); }
 
     private async void Priority_Click(object sender, RoutedEventArgs e)
     {
         if (_menuTarget is not { } r || sender is not FrameworkElement { Tag: string tag }) return;
         if (await DemoBlocked()) return;
         if (Enum.TryParse<ProcessPriority>(tag, out var pri))
-            Report(ProcessActions.SetPriority(r.Pid, pri), "Set priority");
+            Report(ProcessActions.SetPriority(r.Pid, pri, r.StartedAt), "Set priority");
     }
 
     /// <summary>
