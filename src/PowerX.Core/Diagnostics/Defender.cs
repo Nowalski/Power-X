@@ -24,9 +24,15 @@ public sealed record DefenderStatus
     public int ExclusionCount { get; init; }
     public string? Detail { get; init; }
 
+    /// <summary>
+    /// Name of another antivirus that Windows Security Center reports as switched on, or null when
+    /// there is none or it could not be asked (Windows Server has no Security Center).
+    /// </summary>
+    public string? OtherAntivirus { get; init; }
+
     /// <summary>True when the machine has no active real-time antivirus at all.</summary>
-    public bool Unprotected => Mode == DefenderMode.Disabled
-        || (Mode == DefenderMode.Normal && !RealTimeProtection);
+    public bool Unprotected => OtherAntivirus is null
+        && (Mode == DefenderMode.Disabled || (Mode == DefenderMode.Normal && !RealTimeProtection));
 }
 
 public enum DefenderThreatState { Unknown, Detected, Cleaned, Quarantined, Removed, Allowed, Blocked, ActionFailed }
@@ -84,26 +90,34 @@ public static class Defender
                 foreach (var k in (string[])["ExclusionPath", "ExclusionExtension", "ExclusionProcess"])
                     if (p[k] is string[] arr) exclusions += arr.Length;
 
+            // Defender turns itself off, not just passive, when another antivirus registers on a
+            // machine that is not enrolled in Defender for Endpoint. That PC is protected.
+            string? other = mode == DefenderMode.Disabled || !rtp ? ActiveThirdParty(SecurityCenterProducts()) : null;
+
             return new DefenderStatus
             {
                 Mode = mode,
+                OtherAntivirus = other,
                 ModeText = mode switch
                 {
                     DefenderMode.Normal => "Microsoft Defender is the active antivirus",
                     DefenderMode.Passive => "Microsoft Defender is in passive mode (another antivirus is primary)",
                     DefenderMode.EdrBlock => "Microsoft Defender is in EDR block mode",
+                    DefenderMode.Disabled when other is not null => $"{other} is the active antivirus, so Microsoft Defender is off",
                     DefenderMode.Disabled => "Microsoft Defender antivirus is turned off",
                     _ => "unknown",
                 },
                 RealTimeProtection = rtp,
-                CloudProtection = Bool(s["IoavProtectionEnabled"]) || (p is not null && ToUInt(p["MAPSReporting"]) > 0),
+                // Only MAPS is cloud protection. IOAV is the scan of downloads and attachments, and
+                // counting it showed cloud protection as on for people who had switched it off.
+                CloudProtection = p is not null && ToUInt(p["MAPSReporting"]) > 0,
                 BehaviorMonitor = Bool(s["BehaviorMonitorEnabled"]),
                 TamperProtection = Bool(s["IsTamperProtected"]),
                 NetworkProtection = Bool(s["NISEnabled"]),
                 PuaProtection = p is null ? "unknown" : ToUInt(p["PUAProtection"]) switch { 1 => "on", 2 => "audit", _ => "off" },
                 SignatureVersion = s["AntivirusSignatureVersion"]?.ToString() ?? "",
                 SignatureUpdated = Wmi(s["AntivirusSignatureLastUpdated"]),
-                SignatureAgeDays = (int)ToUInt(s["AntivirusSignatureAge"]),
+                SignatureAgeDays = AgeDays(ToUInt(s["AntivirusSignatureAge"])),
                 LastQuickScan = Wmi(s["QuickScanEndTime"]),
                 LastFullScan = Wmi(s["FullScanEndTime"]),
                 ExclusionCount = exclusions,
@@ -113,6 +127,37 @@ public static class Defender
         {
             return new DefenderStatus { Detail = $"Could not read Defender status: {ex.Message}" };
         }
+    }
+
+    /// <summary>Defender reports 0xFFFFFFFF or 65535 when it never had definitions; as an int that became -1.</summary>
+    internal static int AgeDays(uint reported) => (int)Math.Min(reported, 65535);
+
+    /// <summary>
+    /// The first product other than Defender whose Security Center state says it is switched on.
+    /// The second byte of productState is the scanner state: 0x10 on, 0x00 off, 0x20 snoozed, 0x30 expired.
+    /// </summary>
+    internal static string? ActiveThirdParty(IEnumerable<(string Name, string Id, uint State)> products) =>
+        products
+            .Where(p => !p.Id.Equals("{D68DDC3A-831F-4FAE-9E44-DA132C1ACF46}", StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrWhiteSpace(p.Name)
+                        && (p.State & 0xF000) == 0x1000)
+            .Select(p => p.Name.Trim())
+            .FirstOrDefault();
+
+    private static List<(string Name, string Id, uint State)> SecurityCenterProducts()
+    {
+        var result = new List<(string, string, uint)>();
+        try
+        {
+            var scope = new ManagementScope(@"\\.\root\SecurityCenter2");
+            scope.Connect();
+            using var q = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT displayName, instanceGuid, productState FROM AntiVirusProduct"));
+            foreach (ManagementBaseObject o in q.Get())
+                using (o)
+                    result.Add((o["displayName"]?.ToString() ?? "", o["instanceGuid"]?.ToString() ?? "", ToUInt(o["productState"])));
+        }
+        catch (Exception) { /* Server has no Security Center: the Defender state alone decides */ }
+        return result;
     }
 
     public static IReadOnlyList<DefenderThreat> ThreatHistory(int max = 100)

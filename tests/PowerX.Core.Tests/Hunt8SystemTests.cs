@@ -150,3 +150,34 @@ public class Hunt8TelemetryTests
     public void Processor_groups_cover_every_processor() =>
         Kernel32.ProcessorGroupSizes().Sum().Should().Be(Kernel32.SystemLogicalProcessorCount());
 }
+
+public class Hunt8DiagnosticsTests
+{
+    private const string DefenderId = "{D68DDC3A-831F-4FAE-9E44-DA132C1ACF46}";
+
+    [Fact]
+    public void Another_active_antivirus_means_the_pc_is_protected()
+    {
+        Defender.ActiveThirdParty([("Windows Defender", DefenderId, 0x61100), ("Avast", "{A}", 0x41000)]).Should().Be("Avast");
+        Defender.ActiveThirdParty([("Windows Defender", DefenderId, 0x61100)]).Should().BeNull();
+        Defender.ActiveThirdParty([("Avast", "{A}", 0x40000)]).Should().BeNull("it is switched off");
+        Defender.ActiveThirdParty([("Avast", "{A}", 0x43010)]).Should().BeNull("its licence has expired");
+
+        new DefenderStatus { Mode = DefenderMode.Disabled }.Unprotected.Should().BeTrue();
+        new DefenderStatus { Mode = DefenderMode.Disabled, OtherAntivirus = "Avast" }.Unprotected.Should().BeFalse();
+        new DefenderStatus { Mode = DefenderMode.Normal, RealTimeProtection = false }.Unprotected.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Definitions_that_were_never_installed_do_not_have_a_negative_age()
+    {
+        Defender.AgeDays(uint.MaxValue).Should().BePositive();
+        Defender.AgeDays(3).Should().Be(3);
+    }
+
+    private static ConfigSnapshot Services(params (string Key, string State)[] items) => new()
+    {
+        TakenAt = DateTimeOffset.UnixEpoch,
+        Items = new() { [SnapshotCategory.Service] = items.Select(i => new SnapshotItem(i.Key, i.Key, i.State)).ToList() },
+    };
+}

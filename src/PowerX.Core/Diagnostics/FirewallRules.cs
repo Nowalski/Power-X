@@ -8,6 +8,10 @@ public enum FwAction { Block, Allow }
 
 public sealed record FirewallProfileState(bool DomainOn, bool PrivateOn, bool PublicOn)
 {
+    /// <summary>False when the firewall could not be asked. The three values are then placeholders,
+    /// not a reading.</summary>
+    public bool Known { get; init; } = true;
+
     public bool AllOn => DomainOn && PrivateOn && PublicOn;
     public bool AnyOff => !DomainOn || !PrivateOn || !PublicOn;
 }
@@ -62,7 +66,7 @@ public static class FirewallRules
         try
         {
             var type = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
-            if (type is null) return new FirewallProfileState(true, true, true);
+            if (type is null) return new FirewallProfileState(true, true, true) { Known = false };
             policy = Activator.CreateInstance(type);
             return new FirewallProfileState(
                 (bool)policy!.FirewallEnabled[1],   // NET_FW_PROFILE2_DOMAIN
@@ -71,7 +75,7 @@ public static class FirewallRules
         }
         catch (Exception)
         {
-            return new FirewallProfileState(true, true, true);
+            return new FirewallProfileState(true, true, true) { Known = false };
         }
         finally { Release(policy); }
     }
