@@ -104,56 +104,71 @@ public sealed partial class SecurityPage : Page
 
         Summary.Text = status.Detail
             ?? (status.Unprotected ? "No active real-time antivirus." : "Defender's own status and history. PowerX is not an antivirus.");
-        UnprotectedBar.IsOpen = status.Unprotected;
+        Design.Show(UnprotectedBar, status.Unprotected);
 
-        ModeText.Text = status.ModeText;
+        // When Defender could not be asked, everything below is a default, not a reading: no red
+        // "off", and no "No quick scan recorded" either.
+        bool known = status.Mode != DefenderMode.NotAvailable;
+        ModeText.Text = known ? status.ModeText : "Windows gave no information about Defender on this PC.";
+        Chips.Visibility = DefsText.Visibility = ScansText.Visibility = known ? Visibility.Visible : Visibility.Collapsed;
         Chips.Children.Clear();
-        // When Defender could not be asked, these are defaults, not readings: no red "off" for them.
-        if (status.Mode != DefenderMode.NotAvailable)
+        if (known)
         {
-            AddChip("Real-time", status.RealTimeProtection);
-            AddChip("Cloud", status.CloudProtection);
-            AddChip("Behavior monitor", status.BehaviorMonitor);
-            AddChip("Tamper protection", status.TamperProtection);
-            AddChip("Network protection", status.NetworkProtection);
-            AddChip($"PUA: {status.PuaProtection}", status.PuaProtection == "on", neutral: status.PuaProtection is "audit");
+            // Off is only a problem while Defender is the one protecting the PC. Beside another
+            // antivirus it is how Windows sets it up.
+            bool guarding = status.OtherAntivirus is null && status.Mode != DefenderMode.Passive;
+            // The preferences come from a second query. Without them cloud protection reads as
+            // off and PUA as unknown, and neither is something Windows said.
+            bool preferences = status.PuaProtection != "unknown";
+            AddChip("Real-time protection", status.RealTimeProtection, guarding ? ChipTone.Bad : ChipTone.Neutral);
+            AddChip("Cloud protection", preferences ? status.CloudProtection : null, guarding ? ChipTone.Caution : ChipTone.Neutral);
+            AddChip("Behavior monitor", status.BehaviorMonitor, guarding ? ChipTone.Caution : ChipTone.Neutral);
+            AddChip("Tamper protection", status.TamperProtection, guarding ? ChipTone.Caution : ChipTone.Neutral);
+            AddChip("Network inspection", status.NetworkProtection, guarding ? ChipTone.Caution : ChipTone.Neutral);
+            if (status.PuaProtection == "audit")
+                Chips.Children.Add(Design.Chip("Unwanted app blocking: audit only", ChipTone.Neutral));
+            else
+                AddChip("Unwanted app blocking", preferences ? status.PuaProtection == "on" : null, ChipTone.Neutral);
         }
 
-        DefsText.Text = string.IsNullOrEmpty(status.SignatureVersion)
-            ? "Definition version unknown."
-            : $"Definitions {status.SignatureVersion}, {status.SignatureAgeDays} day{Fmt.S(status.SignatureAgeDays)} old"
-              + (status.SignatureUpdated is { } su ? $" (updated {su.LocalDateTime:g})" : "")
-              + (status.ExclusionCount > 0 ? $".   {status.ExclusionCount} exclusion{Fmt.S(status.ExclusionCount)} configured." : ".");
-
-        ScansText.Text = (status.LastQuickScan is { } q ? $"Last quick scan {q.LocalDateTime:g}." : "No quick scan recorded.")
-                       + (status.LastFullScan is { } f ? $"   Last full scan {f.LocalDateTime:g}." : "");
-
-        RenderThreats(threats);
-    }
-
-    private void AddChip(string label, bool on, bool neutral = false)
-    {
-        var fg = neutral
-            ? (Brush)AppResources.Get("SystemFillColorCautionBrush")
-            : on ? (Brush)AppResources.Get("SystemFillColorSuccessBrush")
-                 : (Brush)AppResources.Get("SystemFillColorCriticalBrush");
-        Chips.Children.Add(new Border
+        // Defender reports 65535 days when it never had definitions.
+        string age = status.SignatureAgeDays switch
         {
-            Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(9, 3, 9, 4),
-            Child = new TextBlock { Text = (on || neutral ? "" : "off ") + label, FontSize = 11, Foreground = fg },
-        });
+            <= 0 => "",
+            >= 65535 => ", never updated",
+            var days => $", {days} day{Fmt.S(days)} old",
+        };
+        DefsText.Text = (string.IsNullOrEmpty(status.SignatureVersion)
+                ? "Definition version unknown"
+                : $"Definitions {status.SignatureVersion}{age}"
+                  + (status.SignatureUpdated is { } su ? $" (updated {su.LocalDateTime:g})" : ""))
+            + (status.ExclusionCount > 0 ? $"  ·  {status.ExclusionCount} exclusion{Fmt.S(status.ExclusionCount)} configured" : "");
+
+        ScansText.Text = (status.LastQuickScan is { } q ? $"Last quick scan {q.LocalDateTime:g}" : "No quick scan recorded")
+                       + (status.LastFullScan is { } f ? $"  ·  Last full scan {f.LocalDateTime:g}" : "");
+
+        RenderThreats(threats, known);
     }
 
-    private void RenderThreats(IReadOnlyList<DefenderThreat> threats)
+    /// <summary>One protection with its state in words, so the colour only repeats it.</summary>
+    private void AddChip(string label, bool? on, ChipTone whenOff) =>
+        Chips.Children.Add(on switch
+        {
+            true => Design.Chip(label + ": on", ChipTone.Good),
+            false => Design.Chip(label + ": off", whenOff),
+            null => Design.Chip(label + ": unknown"),
+        });
+
+    private void RenderThreats(IReadOnlyList<DefenderThreat> threats, bool known)
     {
         ThreatList.Children.Clear();
         if (threats.Count == 0)
         {
             ThreatList.Children.Add(new TextBlock
             {
-                Text = "Nothing recorded. Defender has not reported any detections on this machine.",
+                Text = known
+                    ? "Nothing recorded. Anything Defender detects on this PC is listed here."
+                    : "Defender's history could not be read.",
                 Style = (Style)AppResources.Get("MutedStyle"),
             });
             return;
@@ -174,25 +189,35 @@ public sealed partial class SecurityPage : Page
             Controls.ShrinkRow.SetShrinkMin(name, 80);
             ToolTipService.SetToolTip(name, t.Name);
             head.Children.Add(name);
-            head.Children.Add(Chip(t.Severity, t.Severity is "Severe" or "High"
-                ? (Brush)AppResources.Get("SystemFillColorCriticalBrush")
-                : t.Severity == "Moderate" ? (Brush)AppResources.Get("SystemFillColorCautionBrush")
-                : (Brush)AppResources.Get("TextFillColorSecondaryBrush")));
-            head.Children.Add(Chip(t.State.ToString().ToLowerInvariant(),
-                t.State == DefenderThreatState.ActionFailed
-                    ? (Brush)AppResources.Get("SystemFillColorCriticalBrush")
-                    : (Brush)AppResources.Get("TextFillColorSecondaryBrush")));
+            head.Children.Add(Design.Chip(t.Severity == "Unknown" ? "Severity unknown" : t.Severity, t.Severity switch
+            {
+                "Severe" or "High" => ChipTone.Bad,
+                "Moderate" => ChipTone.Caution,
+                _ => ChipTone.Neutral,
+            }));
+            head.Children.Add(t.State switch
+            {
+                DefenderThreatState.ActionFailed => Design.Chip("Action failed", ChipTone.Bad),
+                DefenderThreatState.Cleaned or DefenderThreatState.Quarantined or DefenderThreatState.Removed
+                    or DefenderThreatState.Blocked => Design.Chip(t.State.ToString(), ChipTone.Good),
+                DefenderThreatState.Allowed => Design.Chip("Allowed", ChipTone.Caution),
+                DefenderThreatState.Unknown => Design.Chip("Outcome unknown"),
+                _ => Design.Chip(t.State.ToString()),
+            });
             if (t.Active)
-                head.Children.Add(Chip("still active", (Brush)AppResources.Get("SystemFillColorCriticalBrush")));
+                head.Children.Add(Design.Chip("Still active", ChipTone.Bad));
             row.Children.Add(head);
 
-            row.Children.Add(new TextBlock
+            // No time reported comes through as year 1.
+            var where = new TextBlock
             {
-                Text = t.When.LocalDateTime.ToString("ddd d MMM yyyy, HH:mm")
-                     + (t.Resource is { } r ? $"   {r}" : ""),
+                Text = (t.When.Year < 2000 ? "Date unknown" : t.When.LocalDateTime.ToString("ddd d MMM yyyy, HH:mm"))
+                     + (t.Resource is { } r ? $"  ·  {r}" : ""),
                 FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
-            });
+            };
+            ToolTipService.SetToolTip(where, where.Text);
+            row.Children.Add(where);
 
             ThreatList.Children.Add(new Border
             {
@@ -264,6 +289,7 @@ public sealed partial class SecurityPage : Page
         HashText.Visibility = Visibility.Collapsed;
         Design.Show(HashResultBar, false);
 
+        bool hashed = false;
         try
         {
             string sha256;
@@ -277,6 +303,7 @@ public sealed partial class SecurityPage : Page
                 HashText.Visibility = Visibility.Visible;
                 sha256 = await HashLookup.Sha256FileAsync(input, cts.Token);
                 HashText.Text = "SHA-256  " + sha256;
+                hashed = true;
             }
             else
             {
@@ -307,6 +334,8 @@ public sealed partial class SecurityPage : Page
         finally
         {
             CheckButton.IsEnabled = true;
+            // A file that could not be read left "Hashing the file…" standing under the error.
+            if (!hashed) HashText.Visibility = Visibility.Collapsed;
             if (_hashCts == cts) _hashCts = null;
             cts.Dispose();
         }
@@ -319,15 +348,4 @@ public sealed partial class SecurityPage : Page
         HashResultBar.Message = message;
         Design.Show(HashResultBar, true);
     }
-
-    // ---------------------------------------------------------------- helpers
-
-    private static Border Chip(string text, Brush fg) => new()
-    {
-        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
-        CornerRadius = new CornerRadius(4),
-        Padding = new Thickness(7, 1, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
-    };
 }
