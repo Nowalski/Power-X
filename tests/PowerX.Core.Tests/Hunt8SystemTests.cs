@@ -116,3 +116,25 @@ public class Hunt8NetworkTests
         line.Should().Contain("*").And.Contain("no reply").And.NotContain("ms").And.NotContain("0.0.0.0");
     }
 }
+
+public class Hunt8TelemetryTests
+{
+    [Fact]
+    public void The_default_refresh_rate_marker_does_not_overflow()
+    {
+        GpuMetricsProvider.ToInt(uint.MaxValue).Should().Be(0);
+        GpuMetricsProvider.ToInt(144u).Should().Be(144);
+        GpuMetricsProvider.ToInt(null).Should().Be(0);
+    }
+
+    [Fact]
+    public void An_exact_adapter_name_wins_over_a_longer_one()
+    {
+        GpuAdapter A(string name, string driver) => new() { Name = name, DriverVersion = driver };
+        var wmi = new[] { A("NVIDIA GeForce RTX 4070 Ti", "1"), A("NVIDIA GeForce RTX 4070", "2") };
+
+        GpuMetricsProvider.MatchByName(wmi, "NVIDIA GeForce RTX 4070")!.DriverVersion.Should().Be("2");
+        GpuMetricsProvider.MatchByName(wmi, "GeForce RTX 4070 Ti")!.DriverVersion.Should().Be("1");
+        GpuMetricsProvider.MatchByName(wmi, "AMD Radeon").Should().BeNull();
+    }
+}

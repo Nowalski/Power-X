@@ -51,7 +51,14 @@ public sealed class GpuMetricsProvider : IDisposable
         try
         {
             if (Pdh.PdhOpenQueryW(0, 0, out _query) != 0) { _query = 0; _broken = true; return; }
-            Pdh.PdhAddEnglishCounterW(_query, @"\GPU Engine(*)\Utilization Percentage", 0, out _engineCounter);
+            // Without this counter there is nothing to show, and only _broken leads to another try.
+            // It is missing while a display driver is being replaced.
+            if (Pdh.PdhAddEnglishCounterW(_query, @"\GPU Engine(*)\Utilization Percentage", 0, out _engineCounter) != 0)
+            {
+                CloseQuery();
+                _broken = true;
+                return;
+            }
             Pdh.PdhAddEnglishCounterW(_query, @"\GPU Adapter Memory(*)\Dedicated Usage", 0, out _dedicatedCounter);
             Pdh.PdhAddEnglishCounterW(_query, @"\GPU Adapter Memory(*)\Shared Usage", 0, out _sharedCounter);
             Pdh.PdhCollectQueryData(_query);
@@ -81,7 +88,11 @@ public sealed class GpuMetricsProvider : IDisposable
         try
         {
             if (Pdh.PdhCollectQueryData(_query) != 0)
+            {
+                // A query that has stopped delivering is opened again like one that never opened.
+                if (NowMs - _lastOpenAttemptMs >= (long)RetryInterval.TotalMilliseconds) _broken = true;
                 return ProviderResult<GpuMetrics>.NotAvailable("No GPU counter data");
+            }
 
             // Group engine utilisation by adapter LUID — embedded in every instance name
             // (…luid_0xHHHHHHHH_0xLLLLLLLL…) and the only way to tell two GPUs' numbers apart —
@@ -308,10 +319,7 @@ public sealed class GpuMetricsProvider : IDisposable
         var list = new List<GpuAdapter>();
         foreach (var (d, displayName) in deduped)
         {
-            var match = wmi.FirstOrDefault(w =>
-                string.Equals(w.Name, d.Description, StringComparison.OrdinalIgnoreCase)
-                || w.Name.Contains(d.Description, StringComparison.OrdinalIgnoreCase)
-                || d.Description.Contains(w.Name, StringComparison.OrdinalIgnoreCase));
+            var match = MatchByName(wmi, d.Description);
             list.Add(new GpuAdapter
             {
                 Name = displayName,
@@ -336,6 +344,14 @@ public sealed class GpuMetricsProvider : IDisposable
 
         return list;
     }
+
+    /// <summary>The WMI adapter with this name; a partial match counts only when no name is equal,
+    /// or an "RTX 4070" next to an "RTX 4070 Ti" got the other card's driver version and mode.</summary>
+    internal static GpuAdapter? MatchByName(IReadOnlyList<GpuAdapter> wmi, string description) =>
+        wmi.FirstOrDefault(w => string.Equals(w.Name, description, StringComparison.OrdinalIgnoreCase))
+        ?? wmi.FirstOrDefault(w =>
+            w.Name.Contains(description, StringComparison.OrdinalIgnoreCase)
+            || description.Contains(w.Name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The hardware adapters to list, each with the name to show. A virtual/indirect-display
@@ -390,11 +406,16 @@ public sealed class GpuMetricsProvider : IDisposable
                 });
             }
         }
-        catch (ManagementException) { /* WMI unavailable */ }
+        catch (Exception) { /* WMI unavailable or stopped (ManagementException, COMException) */ }
         return list;
-
-        static int ToInt(object? v) => v is null ? 0 : Convert.ToInt32(v);
     }
+
+    /// <summary>
+    /// A display-mode field. CurrentRefreshRate is unsigned and 0xFFFFFFFF means "the adapter's
+    /// default rate"; converting that overflowed, and the exception took the whole GPU sample with it.
+    /// </summary>
+    internal static int ToInt(object? v) =>
+        long.TryParse(v?.ToString(), out long n) && n is > 0 and <= int.MaxValue ? (int)n : 0;
 
     private void CloseQuery()
     {
