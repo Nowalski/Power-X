@@ -38,8 +38,14 @@ public sealed record MemoryHardware
     /// <summary>WMI query — a few hundred ms. Call off the UI thread.</summary>
     public static MemoryHardware Query()
     {
-        SystemInfoNative.GetPhysicallyInstalledSystemMemory(out ulong installedKb);
-        ulong total = installedKb * 1024;
+        // The installed size comes from the SMBIOS tables, which some virtual machines and boards
+        // fill in badly; the call then fails and this used to show 0 bytes of memory.
+        ulong total = SystemInfoNative.GetPhysicallyInstalledSystemMemory(out ulong installedKb) ? installedKb * 1024 : 0;
+        if (total == 0)
+        {
+            var mem = new Kernel32.MEMORYSTATUSEX { dwLength = (uint)System.Runtime.InteropServices.Marshal.SizeOf<Kernel32.MEMORYSTATUSEX>() };
+            if (Kernel32.GlobalMemoryStatusEx(ref mem)) total = mem.ullTotalPhys;   // what Windows can use
+        }
         int slotsTotal = 0;
         ulong maxCapacity = 0;
         var modules = new List<MemoryModule>();

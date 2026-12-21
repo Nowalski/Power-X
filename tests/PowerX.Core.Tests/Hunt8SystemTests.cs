@@ -205,6 +205,20 @@ public class Hunt8DiagnosticsTests
         ReliabilityHistory.MsiFailed("MsiInstaller", "", ["P", "1", "1033", "1603"], 1033).Should().BeTrue();
     }
 
+    [Fact]
+    public void A_memory_test_that_tested_nothing_is_not_clean()
+    {
+        new MemoryTestResult(0, 1, TimeSpan.Zero, 0, []).Clean.Should().BeFalse();
+        new MemoryTestResult(1024, 1, TimeSpan.Zero, 0, []).Clean.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_disk_without_a_status_is_not_called_healthy()
+    {
+        StorageInfo.HealthText(null).Should().Be("Unknown");
+        StorageInfo.HealthText((ushort)0).Should().Be("Healthy");
+    }
+
     private static ConfigSnapshot Services(params (string Key, string State)[] items) => new()
     {
         TakenAt = DateTimeOffset.UnixEpoch,

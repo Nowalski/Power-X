@@ -21,8 +21,9 @@ public sealed record MemoryTestResult(
     /// look (it used to be shown as "No errors").</summary>
     public bool Passed => Errors.Count == 0;
 
-    /// <summary>Every requested pass ran and found nothing.</summary>
-    public bool Clean => Passed && !Cancelled;
+    /// <summary>Every requested pass ran and found nothing. With too little free memory nothing
+    /// is tested at all, and that is not a clean result either.</summary>
+    public bool Clean => Passed && !Cancelled && BytesTested > 0;
 }
 
 /// <summary>

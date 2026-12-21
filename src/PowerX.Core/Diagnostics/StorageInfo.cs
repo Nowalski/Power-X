@@ -42,7 +42,7 @@ public static class StorageInfo
                     FreeBytes = (ulong)d.TotalFreeSpace,
                 });
             }
-            catch (IOException) { /* transient */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* transient, or locked by BitLocker */ }
         }
         return list;
     }
@@ -69,7 +69,7 @@ public static class StorageInfo
                     MediaType = ToInt(o["MediaType"]) switch { 3 => "HDD", 4 => "SSD", 5 => "SCM", _ => "Unknown" },
                     BusType = BusName(ToInt(o["BusType"])),
                     SizeBytes = ToULong(o["Size"]),
-                    Health = ToInt(o["HealthStatus"]) switch { 0 => "Healthy", 1 => "Warning", 2 => "Unhealthy", _ => "Unknown" },
+                    Health = HealthText(o["HealthStatus"]),
                     TemperatureC = rel.Temp > 0 ? rel.Temp : null,
                     WearPercent = rel.Wear >= 0 ? rel.Wear : null,
                 });
@@ -106,6 +106,13 @@ public static class StorageInfo
         1 => "SCSI", 2 => "ATAPI", 3 => "ATA", 4 => "1394", 5 => "SSA", 6 => "Fibre Channel",
         7 => "USB", 8 => "RAID", 9 => "iSCSI", 10 => "SAS", 11 => "SATA", 12 => "SD", 13 => "MMC",
         17 => "NVMe", _ => "Unknown",
+    };
+
+    /// <summary>MSFT_PhysicalDisk.HealthStatus in words. 0 is "Healthy", so a disk that reports no
+    /// status at all must not be read as 0.</summary>
+    internal static string HealthText(object? status) => status is null ? "Unknown" : ToInt(status) switch
+    {
+        0 => "Healthy", 1 => "Warning", 2 => "Unhealthy", _ => "Unknown",
     };
 
     private static int ToInt(object? v) => v is null ? 0 : Convert.ToInt32(v);

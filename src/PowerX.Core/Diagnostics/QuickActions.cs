@@ -23,7 +23,11 @@ public static partial class QuickActions
                 {
                     try
                     {
-                        if (p.SessionId == session) p.Kill();
+                        if (p.SessionId != session) continue;
+                        p.Kill();
+                        // Kill only asks. Without this the check below still saw the old Explorer,
+                        // took it for the new one, and nothing was started if none came back.
+                        p.WaitForExit(3000);
                     }
                     catch (Exception) { /* already gone */ }
                 }
