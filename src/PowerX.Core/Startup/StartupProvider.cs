@@ -355,7 +355,9 @@ public static class StartupProvider
     /// reachable now, so it could not be checked either way.</summary>
     /// <param name="wow32">The entry comes from a WOW6432Node key (see <see cref="Wow32Candidates"/>).</param>
     internal static (string? Exe, bool Broken, bool Unavailable) ResolveExe(string command, bool wow32 = false)
-        => ResolveExe(command, wow32, File.Exists, RootAvailable, Environment.GetEnvironmentVariable);
+        // Full paths only: a bare name ("helper.exe --tray") is not looked up by Windows in PowerX's
+        // current directory, and a file of that name there would be shown, and delayed, in its place.
+        => ResolveExe(command, wow32, p => Path.IsPathFullyQualified(p) && File.Exists(p), RootAvailable, Environment.GetEnvironmentVariable);
 
     /// <summary><see cref="ResolveExe(string, bool)"/> with the file system and environment passed
     /// in, so the decision can be tested without real drives.</summary>

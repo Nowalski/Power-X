@@ -260,3 +260,44 @@ public class Hunt8ProcessTests
         ProcessActions.SetPriority(pid, ProcessPriority.Normal, started).Success.Should().BeTrue();
     }
 }
+
+public class Hunt8StartupTests
+{
+    private static string TaskFor(string program) => StartupDelay.BuildTaskXml(
+        new StartupDelay.DelayTaskSpec("Updater", program, "", null, 30, AllUsers: true, UserId: null));
+
+    [Fact]
+    public void A_shared_old_delay_task_belongs_to_the_entry_whose_program_it_starts()
+    {
+        const string cmd64 = @"""C:\Program Files\A\updater.exe"" /bg", cmd32 = @"C:\Program Files (x86)\B\updater.exe /bg";
+        string xml = TaskFor(@"C:\Program Files (x86)\B\updater.exe");
+
+        StartupDelay.LegacyTaskFitsView(StartupSource.RunMachine32, cmd32, cmd64, xml).Should().BeTrue();
+        StartupDelay.LegacyTaskFitsView(StartupSource.RunMachine, cmd64, cmd32, xml).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(@"C:\Same\updater.exe")]
+    [InlineData(@"C:\Elsewhere\other.exe")]
+    public void When_the_program_does_not_decide_exactly_one_entry_gets_the_task(string program)
+    {
+        const string cmd = @"C:\Same\updater.exe";
+        StartupDelay.LegacyTaskFitsView(StartupSource.RunMachine, cmd, cmd, TaskFor(program)).Should().BeTrue();
+        StartupDelay.LegacyTaskFitsView(StartupSource.RunMachine32, cmd, cmd, TaskFor(program)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Without_a_namesake_the_task_stays_with_its_entry() =>
+        StartupDelay.LegacyTaskFitsView(StartupSource.RunMachine32, "x.exe", null, TaskFor(@"C:\y.exe")).Should().BeTrue();
+
+    /// <summary>Checked against the test process's own current directory, without changing it.</summary>
+    [Fact]
+    public void A_bare_program_name_is_not_looked_up_in_the_current_directory()
+    {
+        string name = $"powerx-hunt8-{Guid.NewGuid():N}.exe";
+        string planted = Path.Combine(Environment.CurrentDirectory, name);
+        File.WriteAllText(planted, "");
+        try { StartupProvider.ResolveExe(name + " --tray").Exe.Should().BeNull(); }
+        finally { File.Delete(planted); }
+    }
+}

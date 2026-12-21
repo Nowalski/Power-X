@@ -44,9 +44,47 @@ public static class StartupDelay
         if (current != legacy && ScheduledTasks.GetEnabled($@"\{TaskFolder}\{current}") is not null)
             names.Add(current);
         if (ScheduledTasks.GetXml($@"\{TaskFolder}\{legacy}") is { } xml
-            && LegacyTaskBelongsTo(e, xml, UserRunHasValue(e.Name)))
+            && LegacyTaskBelongsTo(e, xml, UserRunHasValue(e.Name))
+            && (!IsAllUsers(e) || LegacyTaskFitsView(e.Source, e.Command, OtherViewCommand(e), xml)))
             names.Add(legacy);
         return names;
+    }
+
+    /// <summary>The command of the same-named entry in the other machine Run key (64-bit for a
+    /// 32-bit entry and the other way round), or null when there is none.</summary>
+    private static string? OtherViewCommand(StartupEntry e)
+    {
+        var other = e.Source == StartupSource.RunMachine ? StartupSource.RunMachine32 : StartupSource.RunMachine;
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(StartupProvider.RegistryLocation(other)!.Value.SubKey);
+            return key?.GetValue(e.Name)?.ToString();
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>
+    /// Whether an old shared-name task for all users is this entry's, when the 64-bit and the
+    /// 32-bit Run key both have an entry by that name. Both used to claim it, so undoing the delay
+    /// of one deleted the other's task and left that program switched off for good. The task goes
+    /// to the entry whose program it starts; if that does not tell them apart, to the 64-bit one.
+    /// </summary>
+    internal static bool LegacyTaskFitsView(StartupSource source, string command, string? otherCommand, string taskXml)
+    {
+        if (otherCommand is null) return true;
+        string? program = null;
+        try { program = XDocument.Parse(taskXml).Descendants().FirstOrDefault(x => x.Name.LocalName == "Command")?.Value; }
+        catch (System.Xml.XmlException) { /* cannot tell: the 64-bit entry's */ }
+
+        bool mine = Starts(command, program), others = Starts(otherCommand, program);
+        return mine != others ? mine : source == StartupSource.RunMachine;
+
+        static bool Starts(string command, string? program)
+        {
+            if (string.IsNullOrWhiteSpace(program)) return false;
+            string file = Environment.ExpandEnvironmentVariables(Programs.InstalledPrograms.SplitCommand(command).File);
+            return string.Equals(file.Trim('"'), program.Trim().Trim('"'), StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     private static bool UserRunHasValue(string name)
