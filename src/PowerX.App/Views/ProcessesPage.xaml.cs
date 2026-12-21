@@ -249,7 +249,7 @@ public sealed partial class ProcessesPage : Page
     {
         string state = FreezeButton.IsChecked == true ? " · frozen"
             : HoldOrder ? " · order held while you point at the list" : "";
-        Summary.Text = $"{snap.TotalProcesses} processes · {snap.TotalThreads} threads{state}";
+        Summary.Text = $"{snap.TotalProcesses:N0} processes · {snap.TotalThreads:N0} threads{state}";
     }
 
     // ---------------------------------------------------------------- tiles and header totals
@@ -289,13 +289,22 @@ public sealed partial class ProcessesPage : Page
         _totals["mem"].Text = MemValue.Text;
         _totals["io"].Text = DiskValue.Text;
         _totals["thr"].Text = snap.TotalThreads.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
-        _totals["cpu"].Foreground = cpu >= 70 ? Design.LoadBrush(cpu) : _defaultTotalBrush;
-        _totals["mem"].Foreground = mem >= 70 ? Design.LoadBrush(mem) : _defaultTotalBrush;
+        _totals["cpu"].Foreground = TotalBrush(cpu);
+        _totals["mem"].Foreground = TotalBrush(mem);
     }
 
     private readonly Dictionary<string, TextBlock> _totals = [];
     private readonly Dictionary<string, TextBlock> _labels = [];
     private Brush? _defaultTotalBrush;
+
+    /// <summary>A header total's colour. The theme's status colours, not the gauges' orange, which
+    /// is too pale for text on a light card.</summary>
+    private Brush? TotalBrush(double pct) => pct switch
+    {
+        >= 90 => AppResources.Brush("SystemFillColorCriticalBrush"),
+        >= 70 => AppResources.Brush("SystemFillColorCautionBrush"),
+        _ => _defaultTotalBrush,
+    };
 
     /// <summary>Two-line headers: the total on top, the column's name and sort arrow under it.</summary>
     private void InitHeaders()
@@ -826,6 +835,8 @@ public sealed partial class ProcessesPage : Page
     private Controls.ResizeGrid[]? _grips;
     private Rectangle[] Dividers => _dividers ??= [Div0, Div1, Div2, Div3, Div4];
     private Rectangle[]? _dividers;
+    private Rectangle[] HotLines => _hotLines ??= [Hot0, Hot1, Hot2, Hot3, Hot4];
+    private Rectangle[]? _hotLines;
 
     /// <summary>Centres each grip on its column boundary.</summary>
     private void PositionGrips()
@@ -840,10 +851,11 @@ public sealed partial class ProcessesPage : Page
 
     private void HighlightGrip(int index, bool on)
     {
-        var d = Dividers[index];
-        d.Width = on ? 2 : 1;
-        d.Height = on ? 30 : 20;
-        d.Fill = (Brush)(on ? Resources["GripHot"] : Resources["GripCold"]);
+        // The two lines are drawn in XAML with theme colours; this only picks one. It used to look
+        // up two brushes that are not in the page's resources, which threw on every hover, press
+        // and release: no highlight, and a finished drag was never saved.
+        Dividers[index].Opacity = on ? 0 : 1;
+        HotLines[index].Opacity = on ? 1 : 0;
     }
 
     private void ApplyColumns(Grid grid)

@@ -40,10 +40,10 @@
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
 
-        <!-- Command bar buttons: icon and label, flat until hovered, as in Task Manager. -->
+        <!-- Command bar buttons: icon and label. The standard fill, like Group and Freeze beside
+             them: flat ones had an outline only while disabled, so selecting a process made the
+             buttons look as if they had gone away. -->
         <Style x:Key="BarButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="Padding" Value="10,5" />
         </Style>
         <!-- The right-click menu of a process line. One menu for the whole list, opened by
@@ -228,7 +228,7 @@
                     <TextBlock Text="Freeze" />
                 </StackPanel>
             </ToggleButton>
-            <Button Grid.Column="6" Style="{StaticResource BarButton}" Padding="8,5" VerticalAlignment="Stretch" ToolTipService.ToolTip="More options" AutomationProperties.Name="More options">
+            <Button Grid.Column="6" Style="{StaticResource BarButton}" Padding="8,5" VerticalAlignment="Stretch" ToolTipService.ToolTip="More" AutomationProperties.Name="More">
                 <FontIcon Glyph="&#xE712;" FontSize="14" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">

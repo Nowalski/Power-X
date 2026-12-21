@@ -252,6 +252,12 @@ public sealed class ProcessRow : INotifyPropertyChanged
         CpuBar = Design.CpuBar(Math.Max(cpu, MemPercent(mem, totalRam) * 2.2));
     }
 
+    /// <summary>What a screen reader says for the row: a list item without a name of its own reads
+    /// its content's text, which was this class's name.</summary>
+    public override string ToString() => IsSection
+        ? SectionTitle
+        : $"{DisplayName}, {(IsGroup ? $"{_memberCount} processes" : $"PID {PidText}")}, CPU {(_cpuRaw < 0.05 ? "idle" : CpuText)}, memory {WorkingSet}, disk {Io}";
+
     public ulong WorkingSetBytes => _memRaw == ulong.MaxValue ? 0 : _memRaw;
 
     private static double MemPercent(ulong workingSet, ulong totalRam) =>
