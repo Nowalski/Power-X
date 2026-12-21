@@ -96,11 +96,13 @@ public sealed partial class CrashPage : Page
             + string.Join(" · ", insights.GroupBy(i => i.Kind)
                 .Select(g => $"{g.Count()} {KindWord(g.Key, g.Count() != 1)}"));
 
-        foreach (var i in insights)
-            List.Children.Add(BuildCard(i));
+        // Only the newest report opens by itself: with every confident one open, a bad month was
+        // pages of small print before the second crash came into view.
+        for (int n = 0; n < insights.Count; n++)
+            List.Children.Add(BuildCard(insights[n], open: n == 0));
     }
 
-    private Border BuildCard(CrashInsight i)
+    private Expander BuildCard(CrashInsight i, bool open)
     {
         // A WrapPanel, as on Startup: a horizontal StackPanel measured a long subject (a full
         // module path, a stop code with its driver) at infinite width, so it was cut off at the
@@ -112,25 +114,26 @@ public sealed partial class CrashPage : Page
             Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
         });
-        header.Children.Add(Chip(KindWord(i.Kind), KindBrush(i.Kind)));
-        header.Children.Add(Chip(ConfWord(i.Confidence), ConfBrush(i.Confidence)));
+        header.Children.Add(Design.Chip(KindWord(i.Kind), KindTone(i.Kind)));
+        // How sure PowerX is says nothing good or bad about the crash, so it takes no colour.
+        header.Children.Add(Design.Chip(ConfWord(i.Confidence)));
         header.Children.Add(new TextBlock
         {
             Text = i.When.LocalDateTime.ToString("ddd d MMM, HH:mm"),
-            FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
+            FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+            Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
         });
 
-        var body = new StackPanel { Spacing = 10, Margin = new Thickness(0, 6, 0, 2) };
+        var body = new StackPanel { Spacing = 16 };
         AddSection(body, "Observed facts", i.Facts);
         AddSection(body, "Likely cause", i.LikelyCauses);
         AddSection(body, "What you can try", i.Remediation);
-        AddSection(body, "Still missing", i.Missing, tertiary: true);
+        AddSection(body, "Still missing", i.Missing, muted: true);
 
         if (i.ArtifactPath is { } path)
         {
-            var open = new Button { Content = "Open the report folder", Margin = new Thickness(0, 4, 0, 0) };
-            open.Click += (_, _) =>
+            var folder = new Button { Content = "Open the report folder" };
+            folder.Click += (_, _) =>
             {
                 try
                 {
@@ -140,49 +143,55 @@ public sealed partial class CrashPage : Page
                 }
                 catch (Exception ex) { App.Log("Crash.OpenFolder", ex); }
             };
-            body.Children.Add(open);
+            body.Children.Add(folder);
         }
         body.Children.Add(new TextBlock
         {
-            Text = $"Source: {i.Source}. PowerX did not download symbols, open a dump in a debugger, or upload anything.",
-            FontSize = 11, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
+            Text = $"Source: {i.Source}", FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
         });
 
+        // The Expander is the card: wrapped in a second card, it showed as a box inside a box.
         var expander = new Expander
         {
             Header = header,
             Content = body,
+            Padding = new Thickness(16, 14, 16, 16),
+            CornerRadius = new CornerRadius(8),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            IsExpanded = i.Confidence >= CrashConfidence.Moderate,
+            IsExpanded = open,
         };
-        return new Border
-        {
-            Style = (Style)AppResources.Get("CardStyle"),
-            Padding = new Thickness(6, 0, 6, 0),
-            Child = expander,
-        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(expander,
+            $"{i.Subject}, {KindWord(i.Kind)}, {ConfWord(i.Confidence)}, {i.When.LocalDateTime:g}");
+        return expander;
     }
 
-    private static void AddSection(StackPanel host, string title, IReadOnlyList<string> lines, bool tertiary = false)
+    private static void AddSection(StackPanel host, string title, IReadOnlyList<string> lines, bool muted = false)
     {
         if (lines.Count == 0) return;
-        host.Children.Add(new TextBlock
+        var section = new StackPanel { Spacing = 4 };
+        section.Children.Add(new TextBlock
         {
-            Text = title, FontSize = 12,
+            Text = title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
         });
+        var brush = (Brush)AppResources.Get(muted ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush");
         foreach (var l in lines)
-            host.Children.Add(new TextBlock
-            {
-                Text = (l.StartsWith("  ") ? "" : "•  ") + l.Trim(),
-                FontSize = 12, TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(l.StartsWith("  ") ? 14 : 0, 0, 0, 0),
-                Foreground = tertiary
-                    ? (Brush)AppResources.Get("TextFillColorTertiaryBrush")
-                    : (Brush)AppResources.Get("TextFillColorPrimaryBrush"),
-            });
+        {
+            // Two columns, so a wrapped line continues under its text and not under the bullet.
+            // An indented line belongs to the one above it (a stack frame) and has no bullet.
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            if (!l.StartsWith("  "))
+                row.Children.Add(new TextBlock { Text = "\u2022", FontSize = 12, Foreground = brush });
+            var text = new TextBlock { Text = l.Trim(), FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = brush };
+            Grid.SetColumn(text, 1);
+            row.Children.Add(text);
+            section.Children.Add(row);
+        }
+        host.Children.Add(section);
     }
 
     private TextBlock Note(string text) => new()
@@ -213,21 +222,10 @@ public sealed partial class CrashPage : Page
         _ => "insufficient evidence",
     };
 
-    private Border Chip(string text, Brush fg) => new()
+    private static ChipTone KindTone(CrashKind k) => k switch
     {
-        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
-        CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
+        CrashKind.Bugcheck => ChipTone.Bad,
+        CrashKind.AppHang => ChipTone.Caution,
+        _ => ChipTone.Neutral,
     };
-
-    private static Brush KindBrush(CrashKind k) => (Brush)AppResources.Get(
-        k == CrashKind.Bugcheck ? "SystemFillColorCriticalBrush"
-        : k == CrashKind.AppHang ? "SystemFillColorCautionBrush"
-        : "TextFillColorSecondaryBrush");
-
-    private static Brush ConfBrush(CrashConfidence c) => (Brush)AppResources.Get(
-        c == CrashConfidence.High ? "SystemFillColorSuccessBrush"
-        : c == CrashConfidence.Moderate ? "SystemFillColorCautionBrush"
-        : "TextFillColorTertiaryBrush");
 }
