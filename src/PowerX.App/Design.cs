@@ -4,6 +4,9 @@ using Windows.UI;
 
 namespace PowerX.App;
 
+/// <summary>What a <see cref="Design.Chip"/> says about the thing it labels.</summary>
+internal enum ChipTone { Neutral, Good, Caution, Bad, Info }
+
 /// <summary>Shared visual helpers. Heat washes work on both light and dark (translucent over the row).</summary>
 internal static class Design
 {
@@ -31,6 +34,34 @@ internal static class Design
 
     public static void CollapseOnClose(Microsoft.UI.Xaml.Controls.InfoBar bar) =>
         bar.Closed += (s, _) => s.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    /// <summary>
+    /// The small label beside a name (a state, a kind, a count), the same on every page. The fill is
+    /// the theme's own status background: the layer fill the pages used before is nearly the card's
+    /// colour in the light theme, so labels there read as stray text with odd gaps around it.
+    /// </summary>
+    public static Microsoft.UI.Xaml.Controls.Border Chip(string text, ChipTone tone = ChipTone.Neutral)
+    {
+        var (background, foreground) = tone switch
+        {
+            ChipTone.Good => ("SystemFillColorSuccessBackgroundBrush", "SystemFillColorSuccessBrush"),
+            ChipTone.Caution => ("SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush"),
+            ChipTone.Bad => ("SystemFillColorCriticalBackgroundBrush", "SystemFillColorCriticalBrush"),
+            ChipTone.Info => ("SystemFillColorAttentionBackgroundBrush", "SystemFillColorAttentionBrush"),
+            _ => ("SystemFillColorNeutralBackgroundBrush", "TextFillColorSecondaryBrush"),
+        };
+        return new Microsoft.UI.Xaml.Controls.Border
+        {
+            Background = Services.AppResources.Brush(background),
+            CornerRadius = new Microsoft.UI.Xaml.CornerRadius(4),
+            Padding = new Microsoft.UI.Xaml.Thickness(7, 1, 7, 2),
+            VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Center,
+            Child = new Microsoft.UI.Xaml.Controls.TextBlock
+            {
+                Text = text, FontSize = 11, Foreground = Services.AppResources.Brush(foreground),
+            },
+        };
+    }
 
     /// <summary>Windows' Settings > Accessibility > Visual effects > Animation effects.</summary>
     public static bool AnimationsEnabled

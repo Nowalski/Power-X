@@ -33,6 +33,9 @@ Every separator is the same 1 px `stroke.divider` line the navigation pane draws
 
 Spacing: 16 px between the blocks of a page (header, cards), 12 px between the rows of a list page's grid, 18 px card padding, 10 to 12 px between items inside a card.
 
+## Labels
+`Design.Chip(text, tone)` is the only small label beside a name: 11 px text, 4 px radius, a visible fill in both themes. Tones: Neutral (facts), Good, Caution, Bad, Info. Colour repeats what the word says, never replaces it. Facts that are not a state (a path, a publisher, a date) are plain muted text, not a label.
+
 ## Heat map
 Resource cells get a background wash whose alpha rises with intensity; the numeric value is always shown.
 - Below 20 percent: none. 20 to 50: heat 1. 50 to 80: heat 2. 80 to 95: heat 3. Above 95: heat 4.
