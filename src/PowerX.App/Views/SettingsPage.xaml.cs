@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -34,7 +33,7 @@ public sealed partial class SettingsPage : Page
 
         var info = SystemInfoProvider.Collect();
         var ver = typeof(SettingsPage).Assembly.GetName().Version;
-        AboutText.Text = $"PowerX {ver?.ToString(3)}  ·  {(info.IsElevated ? "running as administrator" : "not elevated, some features are off")}";
+        AboutText.Text = $"PowerX {ver?.ToString(3)} · {(info.IsElevated ? "running as administrator" : "not elevated, some features are off")}";
         AboutRuntime.Text = $"{info.WindowsEdition} build {info.BuildString} · {info.Architecture} · .NET {Environment.Version}";
         _loaded = true;
     }
@@ -161,7 +160,12 @@ public sealed partial class SettingsPage : Page
         AppSettings.Current.Save();
         // Live: recolours the accent brushes every control already uses (see AccentTheme).
         AccentTheme.Apply();
+        var focus = ((Button)sender).FocusState;
         BuildAccentSwatches(hex);
+        // The swatches were rebuilt, so the focused one is gone: hand focus to its replacement,
+        // or the next Tab press starts again from the top of the page.
+        if (AccentSwatches.Children.OfType<Button>().FirstOrDefault(b => (string)b.Tag == hex) is { } again)
+            again.Loaded += (_, _) => again.Focus(focus == FocusState.Unfocused ? FocusState.Programmatic : focus);
     }
 
     private static Windows.UI.Color Hex(string hex)
@@ -239,7 +243,7 @@ public sealed partial class SettingsPage : Page
         finally
         {
             ReportButton.IsEnabled = true;
-            ReportButton.Content = "Create system report";
+            ReportButton.Content = "Create";
         }
 
         // No MinWidth: a ContentDialog clamps its content to ContentDialogMaxWidth (548 by
@@ -267,48 +271,41 @@ public sealed partial class SettingsPage : Page
         };
         dialog.Resources["ContentDialogMaxWidth"] = 760.0;   // as ProcessesPage.ShowDetails does
 
-        while (true)
+        dialog.SecondaryButtonClick += (_, args) =>
         {
-            var result = await Services.Dialogs.ShowAsync(dialog);
-            if (result == ContentDialogResult.Secondary)
-            {
-                Services.Clip.SetText(md);
-                continue;   // keep the dialog open so they can also save
-            }
-            if (result == ContentDialogResult.Primary)
-            {
-                try
-                {
-                    var path = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                        $"PowerX-report-{DateTime.Now:yyyy-MM-dd-HHmm}.md");
-                    await File.WriteAllTextAsync(path, md);   // off the UI thread: Desktop may be a OneDrive folder
-                    // Opened unelevated: the .md viewer is usually an editor, which should not
-                    // run as administrator just because PowerX does.
-                    var opened = PowerX.Core.Processes.ShellLauncher.Open(path);
-                    if (!opened.Success)
-                        await Info("Report saved", $"Saved to {path}, but it could not be opened: {opened.Message}");
-                }
-                catch (Exception ex)
-                {
-                    App.Log("SystemReport.Save", ex);
-                    await Info("Could not save the report", ex.Message);
-                }
-            }
-            return;
+            args.Cancel = true;   // stay open, so the report can still be read or saved
+            Services.Clip.SetText(md);
+            dialog.SecondaryButtonText = "Copied";
+        };
+
+        if (await Services.Dialogs.ShowAsync(dialog) != ContentDialogResult.Primary) return;
+        try
+        {
+            var path = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                $"PowerX-report-{DateTime.Now:yyyy-MM-dd-HHmm}.md");
+            await File.WriteAllTextAsync(path, md);   // off the UI thread: Desktop may be a OneDrive folder
+            // Opened unelevated: the .md viewer is usually an editor, which should not
+            // run as administrator just because PowerX does.
+            var opened = PowerX.Core.Processes.ShellLauncher.Open(path);
+            if (!opened.Success)
+                await Info("Report saved", $"Saved to {path}, but it could not be opened: {opened.Message}");
+        }
+        catch (Exception ex)
+        {
+            App.Log("SystemReport.Save", ex);
+            await Info("Could not save the report", ex.Message);
         }
     }
 
     private Task Info(string title, string body) => Services.Dialogs.InfoAsync(title, body, XamlRoot);
 
-    private void OpenLogs_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    private async void OpenLogs_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
-        try
-        {
-            Directory.CreateDirectory(AppSettings.LogFolder);
-            Process.Start(new ProcessStartInfo(AppSettings.LogFolder) { UseShellExecute = true });
-        }
+        // A failure here only shows up in the Open below, which reports it.
+        try { Directory.CreateDirectory(AppSettings.LogFolder); }
         catch (Exception ex) { App.Log("OpenLogs", ex); }
+        await OpenUnelevated(AppSettings.LogFolder, "Could not open the logs folder");
     }
 
     private async void RestoreTweaks_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
@@ -326,7 +323,9 @@ public sealed partial class SettingsPage : Page
         try
         {
             var engine = new TweakEngine(TweakCatalog.Default);
-            var applied = engine.GetAllStatus().Where(t => t.State == TweakState.Applied).Select(t => t.Definition.Id).ToList();
+            // Reads every tweak's registry values and services, so not on the UI thread.
+            var applied = await Task.Run(() => engine.GetAllStatus()
+                .Where(t => t.State == TweakState.Applied).Select(t => t.Definition.Id).ToList());
             if (applied.Count == 0)
             {
                 await Info("Nothing to restore", "No PowerX tweaks are currently applied.");
@@ -367,6 +366,7 @@ public sealed partial class SettingsPage : Page
 
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
+        ExportButton.IsEnabled = false;
         try
         {
             var bundle = await Task.Run(ConfigBundleService.Export);
@@ -388,10 +388,12 @@ public sealed partial class SettingsPage : Page
             App.Log("Config.Export", ex);
             await Info("Export failed", ex.Message);
         }
+        finally { ExportButton.IsEnabled = true; }
     }
 
     private async void Import_Click(object sender, RoutedEventArgs e)
     {
+        ImportButton.IsEnabled = false;
         try
         {
             string? path = Services.NativeFileDialog.PickFile(Hwnd, "Choose a PowerX setup file");
@@ -498,5 +500,6 @@ public sealed partial class SettingsPage : Page
             App.Log("Config.Import", ex);
             await Info("Import failed", ex.Message);
         }
+        finally { ImportButton.IsEnabled = true; }
     }
 }

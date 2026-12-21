@@ -1,8 +1,7 @@
 <Page
     x:Class="PowerX.App.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:ctl="using:PowerX.App.Controls">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer Style="{StaticResource PageScrollStyle}">
         <StackPanel x:Name="Root" Spacing="16" Padding="0,0,0,24">
             <StackPanel Style="{StaticResource PageHeaderStyle}">
@@ -50,7 +49,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="2">
                             <TextBlock Text="Theme" />
-                            <TextBlock Style="{StaticResource MutedStyle}" Text="Match Windows, or force a theme." />
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap" Text="Match Windows, or force a theme." />
                         </StackPanel>
                         <ComboBox x:Name="ThemeBox" AutomationProperties.Name="Theme" Grid.Column="1" Width="180" VerticalAlignment="Center"
                                   SelectionChanged="Theme_Changed">
@@ -68,7 +67,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="2">
                             <TextBlock Text="Window material" />
-                            <TextBlock Style="{StaticResource MutedStyle}"
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                        Text="Mica tints the desktop wallpaper behind the app. Acrylic is a stronger blur. None is a solid background and the cheapest to render." />
                         </StackPanel>
                         <ComboBox x:Name="BackdropBox" AutomationProperties.Name="Window material" Grid.Column="1" Width="180" VerticalAlignment="Center"
@@ -80,12 +79,18 @@
                     </Grid>
                     <Border Style="{StaticResource RowDividerStyle}" />
 
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="Accent colour" />
-                        <TextBlock Style="{StaticResource MutedStyle}"
-                                   Text="'System' follows your Windows accent." />
-                        <StackPanel x:Name="AccentSwatches" Orientation="Horizontal" Spacing="8" Margin="0,4,0,0" />
-                    </StackPanel>
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Accent colour" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                   Text="System follows your Windows accent." />
+                        </StackPanel>
+                        <StackPanel x:Name="AccentSwatches" Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
+                    </Grid>
                 </StackPanel>
             </Border>
 
@@ -101,7 +106,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="2">
                             <TextBlock Text="Sampling interval" />
-                            <TextBlock Style="{StaticResource MutedStyle}"
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                        Text="How often PowerX queries Windows. Charts animate smoothly regardless." />
                         </StackPanel>
                         <ComboBox x:Name="IntervalBox" AutomationProperties.Name="Sampling interval" Grid.Column="1" Width="180" VerticalAlignment="Center"
@@ -156,23 +161,23 @@
                         <StackPanel Spacing="2" VerticalAlignment="Center">
                             <TextBlock Text="Check for updates automatically" />
                             <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                                       Text="A bar at the top of the window says when a new version is out." />
+                                       Text="Once a day PowerX reads a small version file from the public repo, and a bar at the top of the window says when a new version is out. Nothing is downloaded or installed until you confirm." />
                         </StackPanel>
                         <ToggleSwitch x:Name="AutoUpdateSwitch" Grid.Column="1" AutomationProperties.Name="Check for updates automatically" VerticalAlignment="Center"
                                       MinWidth="0" OnContent="On" OffContent="Off" Toggled="AutoUpdate_Toggled" />
                     </Grid>
-                    <!-- A Grid so a failed check's reason can wrap instead of running off the card. -->
-                    <Grid ColumnSpacing="10">
+                    <Border Style="{StaticResource RowDividerStyle}" />
+                    <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="CheckUpdatesButton" Content="Check now" Click="CheckUpdates_Click" VerticalAlignment="Center" />
-                        <TextBlock x:Name="UpdateCheckStatus" Grid.Column="1" Style="{StaticResource MutedStyle}"
-                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Check for updates" TextWrapping="Wrap" />
+                            <TextBlock x:Name="UpdateCheckStatus" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button x:Name="CheckUpdatesButton" AutomationProperties.Name="Check for updates now" Grid.Column="1" Content="Check now" Click="CheckUpdates_Click" VerticalAlignment="Center" MinWidth="120" />
                     </Grid>
-                    <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                               Text="PowerX checks a small version file in the public repo once a day. When an update has a verified installer it can download and run it after you confirm. Otherwise it just points you to the releases page." />
                 </StackPanel>
             </Border>
 
@@ -180,16 +185,44 @@
                 <StackPanel Spacing="12">
                     <TextBlock Text="Maintenance" Style="{StaticResource SectionHeaderStyle}" />
                     <Border Style="{StaticResource CardDividerStyle}" />
-                    <!-- WrapPanel so the three buttons stack at the minimum window width instead of clipping. -->
-                    <ctl:WrapPanel HorizontalSpacing="10" VerticalSpacing="10">
-                        <Button Content="Open logs folder" Click="OpenLogs_Click" />
-                        <Button Content="Restore all PowerX tweaks" Click="RestoreTweaks_Click" />
-                        <Button x:Name="ReportButton" Content="Create system report" Click="Report_Click" />
-                    </ctl:WrapPanel>
-                    <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                               Text="Restore all PowerX tweaks reverts every tweak this tool applied back to the Windows default, using the change history." />
-                    <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                               Text="The system report collects hardware, OS, storage, applied tweaks, recent changes and an event-log and crash summary into one text file for support. The user name, machine name and MAC addresses are redacted. You see the full text before it is saved." />
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Logs folder" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                   Text="Error and diagnostic logs PowerX writes on this PC." />
+                        </StackPanel>
+                        <Button AutomationProperties.Name="Open logs folder" Grid.Column="1" Content="Open" Click="OpenLogs_Click" VerticalAlignment="Center" MinWidth="120" />
+                    </Grid>
+                    <Border Style="{StaticResource RowDividerStyle}" />
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Restore all PowerX tweaks" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                   Text="Puts every applied tweak back to the Windows default. You are asked before anything changes." />
+                        </StackPanel>
+                        <Button AutomationProperties.Name="Restore all PowerX tweaks" Grid.Column="1" Content="Restore…" Click="RestoreTweaks_Click" VerticalAlignment="Center" MinWidth="120" />
+                    </Grid>
+                    <Border Style="{StaticResource RowDividerStyle}" />
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="System report" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                   Text="One text file for support: hardware, Windows, storage, applied tweaks, recent changes, and an event log and crash summary. User name, machine name and MAC addresses are redacted, and you see the full text before it is saved." />
+                        </StackPanel>
+                        <Button x:Name="ReportButton" AutomationProperties.Name="Create system report" Grid.Column="1" Content="Create" Click="Report_Click" VerticalAlignment="Center" MinWidth="120" />
+                    </Grid>
                 </StackPanel>
             </Border>
 
@@ -197,12 +230,31 @@
                 <StackPanel Spacing="12">
                     <TextBlock Text="Share this setup" Style="{StaticResource SectionHeaderStyle}" />
                     <Border Style="{StaticResource CardDividerStyle}" />
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button x:Name="ExportButton" Content="Export setup…" Click="Export_Click" />
-                        <Button x:Name="ImportButton" Content="Import setup…" Click="Import_Click" />
-                    </StackPanel>
-                    <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                               Text="Export writes the tweaks you have applied (and, optionally, the curated apps you removed) to a small JSON file you can move to another PC or share. Import shows exactly what it would change and asks before applying anything. No machine or user detail is included." />
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Export setup" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                   Text="Writes the tweaks you have applied to a small JSON file you can move to another PC or share. No machine or user detail is included." />
+                        </StackPanel>
+                        <Button x:Name="ExportButton" AutomationProperties.Name="Export setup" Grid.Column="1" Content="Export…" Click="Export_Click" VerticalAlignment="Center" MinWidth="120" />
+                    </Grid>
+                    <Border Style="{StaticResource RowDividerStyle}" />
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Import setup" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                   Text="Shows exactly what a setup file would change and asks before applying anything." />
+                        </StackPanel>
+                        <Button x:Name="ImportButton" AutomationProperties.Name="Import setup" Grid.Column="1" Content="Import…" Click="Import_Click" VerticalAlignment="Center" MinWidth="120" />
+                    </Grid>
                 </StackPanel>
             </Border>
 
@@ -211,12 +263,13 @@
                     <TextBlock Text="About" Style="{StaticResource SectionHeaderStyle}" />
                     <Border Style="{StaticResource CardDividerStyle}" />
                     <StackPanel Spacing="2">
-                        <TextBlock x:Name="AboutText" Style="{StaticResource MonoStyle}" />
-                        <TextBlock x:Name="AboutRuntime" Style="{StaticResource MutedStyle}" />
+                        <TextBlock x:Name="AboutText" TextWrapping="Wrap" />
+                        <TextBlock x:Name="AboutRuntime" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
                     </StackPanel>
                     <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                Text="PowerX is an open-source Windows control center. There is no telemetry. Everything stays on this machine, and every change is written to the local change history." />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <!-- Pulled left by the link's own padding so its text lines up with the text above. -->
+                    <StackPanel Orientation="Horizontal" Spacing="0" Margin="-11,0,0,0">
                         <HyperlinkButton Content="Project on GitHub" Click="OpenProject_Click" />
                         <HyperlinkButton Content="Change history" Click="OpenHistory_Click" />
                         <HyperlinkButton Content="Third-party notices" Click="OpenNotices_Click" />
