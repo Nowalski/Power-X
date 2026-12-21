@@ -1,12 +1,18 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using PowerX.Core.Diagnostics;
 using PowerX.App.Services;
 
 namespace PowerX.App.Views;
 
-public sealed record FirewallVm(string Name, string Detail, string Tag, Brush TagBrush, Visibility FlagVisible);
+/// <summary>One rule's row. <paramref name="Effect"/> says in words what the rule does; whether it
+/// deserves attention is the label's job, so an ordinary inbound rule is not coloured as a warning.</summary>
+public sealed record FirewallVm(string Name, string FullName, string Detail, string Effect, bool WorthReviewing, bool Enabled)
+{
+    // A new element on every read: list rows are recycled, and one element cannot sit in two of them.
+    public UIElement? FlagChip => WorthReviewing ? Design.Chip("Worth a look", ChipTone.Caution) : null;
+    public UIElement? OffChip => Enabled ? null : Design.Chip("Off");
+}
 
 public sealed partial class FirewallPage : Page
 {
@@ -45,7 +51,18 @@ public sealed partial class FirewallPage : Page
                 r.WorthReviewing ? "yes" : "no",
             ]));
 
+    /// <summary>The page is cached, so without this it kept the rules it read on the first visit
+    /// for the whole run, whatever was changed in Windows since.</summary>
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
+
     private async Task LoadAsync()
+    {
+        RefreshButton.IsEnabled = false;
+        try { await ReadAsync(); }
+        finally { RefreshButton.IsEnabled = true; }
+    }
+
+    private async Task ReadAsync()
     {
         Summary.Text = "Reading firewall rules…";
         FirewallProfileState state;
@@ -91,12 +108,8 @@ public sealed partial class FirewallPage : Page
     {
         int review = _all.Count(r => r.WorthReviewing);
         Summary.Text = $"{_all.Count} rule{Fmt.S(_all.Count)}, {_all.Count(r => r.Enabled)} enabled."
-                     + (review > 0 ? $"  {review} broad inbound-allow rule{Fmt.S(review)} worth a look." : "")
-                     + "  Read-only; PowerX does not change firewall rules.";
-
-        var caution = (Brush)AppResources.Get("SystemFillColorCautionBrush");
-        var ok = (Brush)AppResources.Get("TextFillColorSecondaryBrush");
-        var crit = (Brush)AppResources.Get("SystemFillColorCriticalBrush");
+                     + (review > 0 ? $" {review} let{(review == 1 ? "s" : "")} any program in and {(review == 1 ? "is" : "are")} worth a look." : "")
+                     + " PowerX shows rules but never changes them.";
 
         IEnumerable<FirewallRule> shown = _all;
         if (_dir == 1) shown = shown.Where(r => r.Direction == FwDirection.In);
@@ -120,26 +133,39 @@ public sealed partial class FirewallPage : Page
             if (r.Public) profiles.Add("public");
 
             string prog = string.IsNullOrWhiteSpace(r.Program)
-                ? (string.IsNullOrWhiteSpace(r.Service) ? "any program" : "service: " + r.Service)
+                ? (string.IsNullOrWhiteSpace(r.Service) || r.Service == "*" ? "Any program" : "Service: " + r.Service)
                 : System.IO.Path.GetFileName(r.Program);
-            string ports = r.Direction == FwDirection.In
-                ? (string.IsNullOrWhiteSpace(r.LocalPorts) ? "" : $"local {r.LocalPorts}")
-                : (string.IsNullOrWhiteSpace(r.RemotePorts) ? "" : $"remote {r.RemotePorts}");
+            // The port on this PC for an inbound rule, the port on the other side for an outbound one.
+            string port = r.Direction == FwDirection.In ? r.LocalPorts : r.RemotePorts;
+            string ports = string.IsNullOrWhiteSpace(port) || port == "*" ? "" : $"port {port}";
+            string networks = profiles.Count switch
+            {
+                0 => "",
+                3 => "all networks",
+                _ => string.Join(" and ", profiles) + $" network{Fmt.S(profiles.Count)}",
+            };
+            string protocol = r.Protocol == "any" ? "any protocol" : r.Protocol;
 
-            string detail = string.Join("  ", new[] { prog, r.Protocol, ports, string.Join("/", profiles), r.Enabled ? null : "disabled" }
-                .Where(x => !string.IsNullOrEmpty(x)));
+            string detail = string.Join("  ·  ", new[] { prog, protocol, ports, networks }.Where(x => !string.IsNullOrEmpty(x)));
+            string effect = (r.Action == FwAction.Allow ? "Allows " : "Blocks ") + (r.Direction == FwDirection.In ? "inbound" : "outbound");
 
-            string tag = $"{(r.Direction == FwDirection.In ? "IN" : "OUT")} {(r.Action == FwAction.Allow ? "allow" : "block")}";
-            var tagBrush = r.Action == FwAction.Allow
-                ? (r.Direction == FwDirection.In ? caution : ok)
-                : ok;
-
-            return new FirewallVm(r.Name, detail, tag, tagBrush, r.WorthReviewing ? Visibility.Visible : Visibility.Collapsed);
+            return new FirewallVm(ShownName(r.Name), r.Name, detail, effect, r.WorthReviewing, r.Enabled);
         }).ToList();
         List.ItemsSource = rows;
 
         EmptyText.Text = Fmt.NoMatch("rules", _filter, _all.Count, "No firewall rules were found.",
-            _dir != 0 ? "choose All" : null, _reviewOnly ? "turn off Worth a look" : null);
+            _dir != 0 ? "choose All directions" : null, _reviewOnly ? "turn off Worth a look" : null);
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Rules that Store apps add can carry a resource reference instead of a name:
+    /// "@{Microsoft.Todos_2.1.0.0_x64__8wekyb3d8bbwe?ms-resource://…}". Show the package's own
+    /// name out of it; the full text stays in the tooltip and the export.</summary>
+    private static string ShownName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "(rule without a name)";
+        if (!name.StartsWith("@{", StringComparison.Ordinal)) return name;
+        int end = name.IndexOfAny(['_', '?', '}']);
+        return end > 2 ? name[2..end] : name;
     }
 }

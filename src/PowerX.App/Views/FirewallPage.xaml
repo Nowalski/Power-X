@@ -37,15 +37,26 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <!-- The export and the link to Windows' own console are in the More menu: with Refresh
+                 as a sixth item in the row the search box had no room left in a small window. -->
             <TextBox x:Name="Filter" AutomationProperties.Name="Search firewall rules" Grid.Column="0" PlaceholderText="Search rules, programs…" TextChanged="Filter_Changed" />
             <ComboBox x:Name="DirBox" AutomationProperties.Name="Direction" Grid.Column="1" SelectedIndex="0" SelectionChanged="Filter_Toggled">
-                <ComboBoxItem Content="All" />
+                <ComboBoxItem Content="All directions" />
                 <ComboBoxItem Content="Inbound" />
                 <ComboBoxItem Content="Outbound" />
             </ComboBox>
             <ToggleButton x:Name="ReviewOnly" Grid.Column="2" Content="Worth a look" Click="Toggle_Click" />
-            <Button x:Name="ExportButton" Grid.Column="3" Content="Export CSV…" Click="Export_Click" />
-            <Button x:Name="OpenFw" Grid.Column="4" Content="Windows Firewall" Click="OpenFw_Click" />
+            <Button x:Name="RefreshButton" Grid.Column="3" Content="Refresh" Click="Refresh_Click" />
+            <Button x:Name="MoreButton" Grid.Column="4" Padding="8,5" VerticalAlignment="Stretch"
+                    AutomationProperties.Name="More firewall actions" ToolTipService.ToolTip="More">
+                <FontIcon Glyph="&#xE712;" FontSize="14" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutItem Text="Export CSV…" Click="Export_Click" />
+                        <MenuFlyoutItem Text="Open Windows Defender Firewall" Click="OpenFw_Click" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
         </Grid>
 
         <!-- Empty state: a filter that matches nothing must not leave a blank panel. -->
@@ -74,19 +85,18 @@
                                      the card. As on Services, the name gives way and the chip stays. -->
                                 <ctl:ShrinkRow Spacing="8">
                                     <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"
-                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}"
+                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FullName}"
                                                ctl:ShrinkRow.ShrinkOrder="1" ctl:ShrinkRow.ShrinkMin="80" />
-                                    <Border CornerRadius="4" Padding="7,1,7,2" VerticalAlignment="Center"
-                                            Background="{ThemeResource LayerFillColorDefaultBrush}" Visibility="{x:Bind FlagVisible}">
-                                        <TextBlock Text="worth a look" FontSize="11" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                                    </Border>
+                                    <!-- Design.Chip labels, made in the view model: the one label style of the app. -->
+                                    <ContentPresenter Content="{x:Bind FlagChip}" VerticalAlignment="Center" />
+                                    <ContentPresenter Content="{x:Bind OffChip}" VerticalAlignment="Center" />
                                 </ctl:ShrinkRow>
                                 <TextBlock Text="{x:Bind Detail}" FontSize="12" TextTrimming="CharacterEllipsis"
                                            ToolTipService.ToolTip="{x:Bind Detail}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
-                            <TextBlock Grid.Column="1" Text="{x:Bind Tag}" VerticalAlignment="Center"
-                                       Style="{StaticResource MonoStyle}" Foreground="{x:Bind TagBrush}" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind Effect}" VerticalAlignment="Center" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </Grid>
                     </Border>
                 </DataTemplate>
