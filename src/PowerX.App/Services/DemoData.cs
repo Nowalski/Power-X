@@ -27,15 +27,24 @@ internal static class DemoData
     public static SystemInfo PcInfo(SystemInfo real) => real with
     {
         WindowsEdition = "Windows 11 Pro", DisplayVersion = "25H2", Build = 26200, UpdateBuildRevision = 7462,
-        CpuName = "AMD Ryzen 7 9800X3D 8-Core Processor",
+        CpuName = CpuSpec.Name,
+    };
+
+    /// <summary>The processor behind the sample load, so the CPU page does not describe the real one.</summary>
+    public static CpuInfo CpuSpec { get; } = new()
+    {
+        Name = "AMD Ryzen 7 9800X3D 8-Core Processor", Vendor = "AMD",
+        Packages = 1, PhysicalCores = 8, LogicalProcessors = 16, HyperThreading = true, IsHybrid = false,
+        VirtualizationFirmwareEnabled = true, SecondLevelAddressTranslation = true,
+        BaseClockMhz = 4700, MaxClockMhz = 5200,
+        Caches = [new(1, "Unified", 640 << 10), new(2, "Unified", 8 << 20), new(3, "Unified", 96 << 20)],
     };
 
     public static CpuMetrics Cpu(long tick)
     {
         double total = Wave(tick, 27, 9, 23, 0) + Wave(tick, 0, 4, 6.5, 0.3);
         total = Math.Clamp(total, 4, 96);
-        // As many as this PC has: the CPU page shows the real specification beside these bars.
-        var cores = new double[Environment.ProcessorCount];
+        var cores = new double[CpuSpec.LogicalProcessors];
         for (int i = 0; i < cores.Length; i++)
             cores[i] = Math.Clamp(Wave(tick + i * 5, total, 22, 7 + i % 4, i * 0.11), 1, 100);
         return new CpuMetrics

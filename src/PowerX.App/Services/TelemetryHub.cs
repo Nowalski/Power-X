@@ -119,7 +119,7 @@ public sealed class TelemetryHub
     /// picker and cards when it sees a new value.</summary>
     public int GpuAdaptersVersion => GpuMetricsProvider.AdaptersVersion;
 
-    public CpuInfo CpuInfo { get; } = SafeCpuInfo();
+    public CpuInfo CpuInfo { get; } = DemoData.Active ? DemoData.CpuSpec : SafeCpuInfo();
 
     private Task<MemoryHardware>? _memHardware;
     public Task<MemoryHardware> GetMemoryHardwareAsync() => _memHardware ??= Task.Run(MemoryHardware.Query);
