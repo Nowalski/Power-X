@@ -19,8 +19,7 @@ public sealed partial class TweaksPage : Page
     {
         InitializeComponent();
         PageLayout.LeftCap(this, Root, 1320);
-        BuildProfileStrip();
-        Rebuild();
+        BuildProfileStrip();   // the tweak list follows in OnNavigatedTo
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -321,18 +320,35 @@ public sealed partial class TweaksPage : Page
     private void Filter_Changed(object sender, TextChangedEventArgs e)
     {
         _filter = Filter.Text.Trim();
-        Rebuild();
+        Refilter();
     }
 
     private void RecOnly_Click(object sender, RoutedEventArgs e)
     {
         _recOnly = RecOnly.IsChecked == true;
-        Rebuild();
+        Refilter();
     }
+
+    /// <summary>The states from the last <see cref="Rebuild"/>, for the search box and the filter:
+    /// only a visit or a finished change can alter them, and reading ~100 tweaks from the registry
+    /// and service manager on every key made typing lag.</summary>
+    private IReadOnlyList<TweakStatus> _statuses = [];
 
     private void Rebuild()
     {
-        var all = _engine.GetAllStatus();
+        _statuses = _engine.GetAllStatus();
+        RenderList();
+    }
+
+    private void Refilter()
+    {
+        RenderList();
+        ApplyBusy();   // while a change runs, the summary line goes on saying what it is doing
+    }
+
+    private void RenderList()
+    {
+        var all = _statuses;
         int applied = all.Count(s => s.State == TweakState.Applied);
         Summary.Text = $"{all.Count} tweak{Fmt.S(all.Count)} · {applied} applied";
 
@@ -485,8 +501,6 @@ public sealed partial class TweaksPage : Page
             Revert(observedOn ?? currentlyOn);
             await Dialogs.InfoAsync("Change finished with an issue", rec.Message ?? "Unknown error.", XamlRoot);
         }
-
-        Summary.Text = $"{_engine.Catalog.Count} tweak{Fmt.S(_engine.Catalog.Count)} · {_engine.GetAllStatus().Count(s => s.State == TweakState.Applied)} applied";
 
         if (rec.PreviousState != rec.ResultingState && def.Restart != RestartScope.None)
         {
