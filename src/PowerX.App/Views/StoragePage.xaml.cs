@@ -51,6 +51,7 @@ public sealed partial class StoragePage : Page
     private DispatcherQueueTimer? _clock;
     private DispatcherQueueTimer? _searchTimer;
     private object? _contentKey;
+    private string _scanStyle = "AccentButtonStyle";
     private (StorageTree Tree, int Dir, StorageView View)? _listOf;
 
     /// <summary>The list on screen as CSV (file name, header, rows), set by whichever view drew
@@ -84,6 +85,7 @@ public sealed partial class StoragePage : Page
         _settingRoot = false;
 
         Map.ItemInvoked += Map_ItemInvoked;
+        Design.CollapseOnClose(RecycleBar);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -178,7 +180,16 @@ public sealed partial class StoragePage : Page
         _searchTimer?.Stop();   // text typed just before the click belongs to the folder being left
         StorageSession.CurrentDir = dir;
         StorageSession.NameFilter = "";
+        // The row (or crumb, or Up at the top) that had the keyboard focus is gone after this,
+        // which sent the next Tab back to the start of the window: go on from the first row.
+        bool keyboard = XamlRoot is not null
+            && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is Control { FocusState: FocusState.Keyboard };
         StorageSession.Raise();
+        if (keyboard) DispatcherQueue.TryEnqueue(() =>
+        {
+            if (List.Children.OfType<Button>().FirstOrDefault() is { } first) first.Focus(FocusState.Keyboard);
+            else if (UpButton.IsEnabled) UpButton.Focus(FocusState.Keyboard);
+        });
     }
 
     private void View_Click(object sender, RoutedEventArgs e)
@@ -292,7 +303,11 @@ public sealed partial class StoragePage : Page
 
         RescanButton.IsEnabled = !scanning;
         ScanText.Text = tree is not null && CurrentRootText() is { } typed && tree.FindFolder(typed) == StorageTree.Root ? "Rescan" : "Scan";
-        StopButton.IsEnabled = scanning;
+        // Scan is the main action until there is something to look at; from then on the accent
+        // belongs to the view that is picked.
+        string style = tree is null ? "AccentButtonStyle" : "DefaultButtonStyle";
+        if (style != _scanStyle) RescanButton.Style = (Style)AppResources.Get(_scanStyle = style);
+        StopButton.Visibility = scanning ? Visibility.Visible : Visibility.Collapsed;
         ProgressCard.Visibility = scanning ? Visibility.Visible : Visibility.Collapsed;
         if (scanning) RenderProgress();
         UpdateClock(scanning);
@@ -468,7 +483,7 @@ public sealed partial class StoragePage : Page
             RecycleBar.Title = "Sending to the Recycle Bin\u2026";
             RecycleBar.Message = busy;
             RecycleBar.IsClosable = false;
-            RecycleBar.IsOpen = true;
+            Design.Show(RecycleBar, true);
         }
         else if (StorageSession.RecycleResult is { } r)
         {
@@ -476,9 +491,9 @@ public sealed partial class StoragePage : Page
             RecycleBar.Title = r.Title;
             RecycleBar.Message = r.Message;
             RecycleBar.IsClosable = true;
-            RecycleBar.IsOpen = true;
+            Design.Show(RecycleBar, true);
         }
-        else RecycleBar.IsOpen = false;
+        else Design.Show(RecycleBar, false);
     }
 
     private void RenderSummary(StorageTree tree)
@@ -487,7 +502,7 @@ public sealed partial class StoragePage : Page
         var parts = new System.Collections.Generic.List<string>();
         if (StorageSession.Error is { } err)
             parts.Add($"The last scan of {StorageSession.ErrorPath} failed ({err}); this is the one before it.");
-        parts.Add($"{Fmt.Bytes((ulong)Math.Max(0, root.Size))} in {root.Files:N0} files and {root.Folders:N0} folders " +
+        parts.Add($"{Fmt.Bytes((ulong)Math.Max(0, root.Size))} in {root.Files:N0} file{(root.Files == 1 ? "" : "s")} and {root.Folders:N0} folder{(root.Folders == 1 ? "" : "s")} " +
                   $"({Fmt.Bytes((ulong)Math.Max(0, root.Allocated))} on disk), scanned {Fmt.Ago(DateTimeOffset.Now - tree.ScannedAt)}.");
         if (!tree.Complete) parts.Add("Stopped before the end: these are the figures so far.");
         if (root.OnlineOnly > 0) parts.Add($"Plus {Fmt.Bytes((ulong)root.OnlineOnly)} of online-only cloud files, which take no space here.");
@@ -528,6 +543,9 @@ public sealed partial class StoragePage : Page
             }
         }
         UpButton.IsEnabled = dir != StorageTree.Root;
+        // A deep path is wider than a small window: show its end, where you are, not its start.
+        CrumbScroll.UpdateLayout();
+        CrumbScroll.ChangeView(CrumbScroll.ScrollableWidth, null, null, disableAnimation: true);
     }
 
     private void RenderViewRow(int dir)
@@ -594,9 +612,9 @@ public sealed partial class StoragePage : Page
         if (StorageSession.ShowMap && live.Folders.Any(f => f.Bytes > 0))
         {
             Map.Visibility = Visibility.Visible;
-            Map.SetItems(live.Folders.Where(f => f.Bytes > 0).Select(f => new TreemapItem(
+            Map.SetItems(MapBlocks(live.Folders.Where(f => f.Bytes > 0).OrderByDescending(f => f.Bytes).Select(f => new TreemapItem(
                 f.Name, $"{Fmt.Bytes((ulong)f.Bytes)} so far", f.Bytes, FolderBrush, null,
-                $"{System.IO.Path.Combine(root, f.Name)}\n{Fmt.Bytes((ulong)f.Bytes)} in {f.Files:N0} files so far")).ToList());
+                $"{System.IO.Path.Combine(root, f.Name)}\n{Fmt.Bytes((ulong)f.Bytes)} in {f.Files:N0} files so far"))));
         }
 
         var rows = live.Folders.Select(f => (f.Name, f.Bytes, f.Files, Folder: true)).ToList();
@@ -623,7 +641,7 @@ public sealed partial class StoragePage : Page
         ShrinkRow.SetShrinkOrder(nameText, 2);
         ShrinkRow.SetShrinkMin(nameText, 80);
         title.Children.Add(nameText);
-        if (files > 0) title.Children.Add(Tertiary($"{files:N0} file{(files == 1 ? "" : "s")} so far"));
+        if (files > 0) title.Children.Add(Fact($"{files:N0} file{(files == 1 ? "" : "s")} so far"));
         var left = new StackPanel();
         left.Children.Add(title);
         left.Children.Add(Bar((double)bytes / total, folder ? FolderBrush : Fill(FileCategory.Other)));
@@ -704,13 +722,13 @@ public sealed partial class StoragePage : Page
         if (StorageSession.ShowMap && children.Any(c => c.Size > 0))
         {
             Map.Visibility = Visibility.Visible;
-            Map.SetItems(children.Where(c => c.Size > 0).Take(80).Select(c => new TreemapItem(
+            Map.SetItems(MapBlocks(children.Where(c => c.Size > 0).Select(c => new TreemapItem(
                 c.Name,
                 $"{Fmt.Bytes((ulong)c.Size)} \u00B7 {Percent(c.Size, parentSize)}",
                 c.Size,
                 Fill(c.IsDirectory ? null : c.Category),
                 c,
-                ItemTooltip(tree, c))).ToList());
+                ItemTooltip(tree, c)))));
         }
 
         AddFilterNote(children.Count, all.Count, "items");
@@ -741,7 +759,7 @@ public sealed partial class StoragePage : Page
         }
         long max = Math.Max(1, files[0].Size);
         foreach (var file in files) List.Children.Add(ItemRow(tree, file, max, relativeTo: dir, barIsShareOfParent: false));
-        List.Children.Add(Muted($"The {files.Count} largest files below this folder. Online-only cloud files are left out: they take no space here."));
+        List.Children.Add(Muted($"The {files.Count} largest file{Fmt.S(files.Count)} below this folder. Online-only cloud files are left out: they take no space here."));
     }
 
     private void RenderTypes(StorageTree tree, int dir)
@@ -773,7 +791,7 @@ public sealed partial class StoragePage : Page
             var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             title.Children.Add(swatch);
             title.Children.Add(new TextBlock { Text = c.Label, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center });
-            title.Children.Add(Tertiary($"{c.Files:N0} file{(c.Files == 1 ? "" : "s")}"));
+            title.Children.Add(Fact($"{c.Files:N0} file{(c.Files == 1 ? "" : "s")}"));
             var left = new StackPanel();
             left.Children.Add(title);
             left.Children.Add(Bar((double)c.Bytes / total, Fill(c.Category)));
@@ -823,7 +841,7 @@ public sealed partial class StoragePage : Page
                 Value = p?.FilesDone ?? 0,
             });
             panel.Children.Add(Muted(p is null
-                ? "Looking for files of the same size..."
+                ? "Looking for files of the same size\u2026"
                 : $"{p.Stage}: {p.FilesDone:N0} of {p.FilesTotal:N0} files, {Fmt.Bytes((ulong)p.BytesRead)} read."));
             List.Children.Add(panel);
             return;
@@ -864,7 +882,7 @@ public sealed partial class StoragePage : Page
             ShrinkRow.SetShrinkOrder(name, 2);
             ShrinkRow.SetShrinkMin(name, 80);
             title.Children.Add(name);
-            title.Children.Add(Tertiary($"{Fmt.Bytes((ulong)g.Size)} each, {Fmt.Bytes((ulong)g.Reclaimable)} could be freed"));
+            title.Children.Add(Fact($"{Fmt.Bytes((ulong)g.Size)} each, {Fmt.Bytes((ulong)g.Reclaimable)} could be freed"));
             card.Children.Add(title);
             foreach (var path in g.Paths)
             {
@@ -967,17 +985,17 @@ public sealed partial class StoragePage : Page
         if (relativeTo is int baseDir && !item.IsDirectory && item.ParentDir != baseDir)
         {
             string rel = System.IO.Path.GetRelativePath(tree.PathOf(baseDir), tree.PathOf(item.ParentDir));
-            var relText = Tertiary(rel);
+            var relText = Fact(rel);
             relText.TextTrimming = TextTrimming.CharacterEllipsis;
             ShrinkRow.SetShrinkOrder(relText, 1);
             title.Children.Add(relText);
         }
-        if (item.IsDirectory && item.Files > 0) title.Children.Add(Tertiary($"{item.Files:N0} file{(item.Files == 1 ? "" : "s")}"));
+        if (item.IsDirectory && item.Files > 0) title.Children.Add(Fact($"{item.Files:N0} file{(item.Files == 1 ? "" : "s")}"));
         if (showModified && item.LastWriteUtc > DateTime.MinValue)
-            title.Children.Add(Tertiary($"changed {item.LastWriteUtc.ToLocalTime():d MMM yyyy}"));
+            title.Children.Add(Fact($"changed {item.LastWriteUtc.ToLocalTime():d MMM yyyy}"));
         if (item.OnlineOnly > 0)
-            title.Children.Add(Tertiary(item.IsDirectory ? $"+{Fmt.Bytes((ulong)item.OnlineOnly)} online-only" : "online-only"));
-        if (item.Denied) title.Children.Add(Tertiary("access denied"));
+            title.Children.Add(Fact(item.IsDirectory ? $"+{Fmt.Bytes((ulong)item.OnlineOnly)} online-only" : "online-only"));
+        if (item.Denied) title.Children.Add(Fact("access denied"));
 
         var left = new StackPanel();
         left.Children.Add(title);
@@ -1046,7 +1064,7 @@ public sealed partial class StoragePage : Page
             Background = AppResources.Brush("CardBackgroundFillColorDefaultBrush"),
             BorderBrush = AppResources.Brush("CardStrokeColorDefaultBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12, 9, 12, 11),
             Margin = new Thickness(0, 2, 0, 2),
             Content = content,
@@ -1066,14 +1084,13 @@ public sealed partial class StoragePage : Page
             Style = (Style)AppResources.Get("MonoStyle"),
             TextAlignment = TextAlignment.Right,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Foreground = AppResources.Brush("TextFillColorSecondaryBrush"),
         });
         if (percent is not null)
             panel.Children.Add(new TextBlock
             {
                 Text = percent, Style = (Style)AppResources.Get("MonoStyle"), FontSize = 11, TextAlignment = TextAlignment.Right,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                Foreground = AppResources.Brush("TextFillColorTertiaryBrush"),
+                Foreground = AppResources.Brush("TextFillColorSecondaryBrush"),
             });
         return panel;
     }
@@ -1099,10 +1116,10 @@ public sealed partial class StoragePage : Page
         Text = text, Style = (Style)AppResources.Get("MutedStyle"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4),
     };
 
-    private static TextBlock Tertiary(string text) => new()
+    private static TextBlock Fact(string text) => new()
     {
-        Text = text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap,
-        Foreground = AppResources.Brush("TextFillColorTertiaryBrush"),
+        Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap,
+        Foreground = AppResources.Brush("TextFillColorSecondaryBrush"),
     };
 
     // ---------------------------------------------------------------- colours
@@ -1123,6 +1140,39 @@ public sealed partial class StoragePage : Page
     };
 
     private static readonly Dictionary<FileCategory, Brush> CategoryBrushes = new();
+
+    // The folder blue, one step darker for each smaller folder, so neighbours on the map can be
+    // told apart. Darker only: the labels on top are white.
+    private static readonly Brush[] FolderShades = Enumerable.Range(0, 7).Select(i =>
+    {
+        double k = 1 - i * 0.075;
+        return (Brush)new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, (byte)(0x3F * k), (byte)(0x7B * k), (byte)(0xE0 * k)));
+    }).ToArray();
+
+    /// <summary>Below this share of the map a block is a sliver with no room for its name.</summary>
+    private const double SmallestBlock = 0.015;
+
+    /// <summary>The blocks of a map, given largest first: folders shaded by rank, and everything
+    /// too small to be labelled drawn as one block that says how many items it stands for.</summary>
+    private static List<TreemapItem> MapBlocks(IEnumerable<TreemapItem> largestFirst)
+    {
+        var all = largestFirst.ToList();
+        double total = all.Sum(i => i.Value);
+        int keep = Math.Min(80, all.Count(i => i.Value >= total * SmallestBlock));
+        if (all.Count - keep < 2) keep = Math.Min(80, all.Count);   // one small item is better off as itself
+        int folder = 0;
+        var blocks = all.Take(keep).Select(i => ReferenceEquals(i.Fill, FolderBrush)
+            ? i with { Fill = FolderShades[Math.Min(folder++, FolderShades.Length - 1)] } : i).ToList();
+        var rest = all.Skip(keep).ToList();
+        if (rest.Count > 0)
+        {
+            string size = Fmt.Bytes(rest.Sum(i => i.Value));
+            blocks.Add(new TreemapItem($"{rest.Count:N0} smaller", size, rest.Sum(i => i.Value), Fill(FileCategory.Other), null,
+                $"{rest.Count:N0} smaller items, {size} together:\n" + string.Join("\n", rest.Take(8).Select(i => $"{i.Label}  {i.Detail}"))
+                + (rest.Count > 8 ? "\n\u2026" : "")));
+        }
+        return blocks;
+    }
 
     /// <summary>The folder blue, or a file type's colour, for bars, swatches and the map (which
     /// darkens any fill that is too light for its white labels).</summary>
@@ -1146,7 +1196,7 @@ public sealed partial class StoragePage : Page
         btn.Click += (_, _) => Menu(path, isDir, item, size).ShowAt(btn);
         string name = System.IO.Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } n ? n : path;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn, $"More actions for {name}");
-        ToolTipService.SetToolTip(btn, "Open, copy path, send to Recycle Bin");
+        ToolTipService.SetToolTip(btn, "More");
         return btn;
     }
 
@@ -1166,7 +1216,7 @@ public sealed partial class StoragePage : Page
         copy.Click += (_, _) => Services.Clip.SetText(path);
         menu.Items.Add(copy);
         menu.Items.Add(new MenuFlyoutSeparator());
-        var recycle = new MenuFlyoutItem { Text = "Send to Recycle Bin...", Icon = new FontIcon { Glyph = "\uE74D" } };
+        var recycle = new MenuFlyoutItem { Text = "Send to Recycle Bin\u2026", Icon = new FontIcon { Glyph = "\uE74D" } };
         if (StorageSafety.WhyNotRemovable(path, _protected) is { } why)
         {
             recycle.IsEnabled = false;
