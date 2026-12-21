@@ -51,12 +51,16 @@
                     CornerRadius="4" Padding="8,4" Visibility="Collapsed"
                     Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                <StackPanel Orientation="Horizontal" Spacing="6">
+                <Grid ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
                     <FontIcon x:Name="ScanBadgeIcon" Glyph="&#xE945;" FontSize="12"
                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <TextBlock x:Name="ScanBadgeText" FontSize="12" TextTrimming="CharacterEllipsis"
+                    <TextBlock x:Name="ScanBadgeText" Grid.Column="1" FontSize="12" TextTrimming="CharacterEllipsis"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
+                </Grid>
             </Border>
         </Grid>
 
@@ -182,7 +186,7 @@
             </Grid>
         </StackPanel>
 
-        <ScrollViewer Grid.Row="4" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
+        <ScrollViewer x:Name="ListScroll" Grid.Row="4" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
             <StackPanel Spacing="4" Padding="0,0,0,16">
                 <ctl:Treemap x:Name="Map" Height="230" Margin="0,0,0,8" Visibility="Collapsed" />
                 <StackPanel x:Name="List" Spacing="4" />

@@ -51,6 +51,7 @@ public sealed partial class StoragePage : Page
     private DispatcherQueueTimer? _clock;
     private DispatcherQueueTimer? _searchTimer;
     private object? _contentKey;
+    private (StorageTree Tree, int Dir, StorageView View)? _listOf;
 
     /// <summary>The list on screen as CSV (file name, header, rows), set by whichever view drew
     /// it; null when there is nothing to export.</summary>
@@ -172,8 +173,9 @@ public sealed partial class StoragePage : Page
 
     /// <summary>Open another folder. The type and size filters stay (they are choices about what
     /// to look at); the name search is of the folder that was on screen, so it is cleared.</summary>
-    private static void Navigate(int dir)
+    private void Navigate(int dir)
     {
+        _searchTimer?.Stop();   // text typed just before the click belongs to the folder being left
         StorageSession.CurrentDir = dir;
         StorageSession.NameFilter = "";
         StorageSession.Raise();
@@ -239,8 +241,9 @@ public sealed partial class StoragePage : Page
         StorageSession.Raise();
     }
 
-    private static void ClearFilters()
+    private void ClearFilters()
     {
+        _searchTimer?.Stop();
         StorageSession.TypeFilter = null;
         StorageSession.MinBytes = 0;
         StorageSession.NameFilter = "";
@@ -323,7 +326,9 @@ public sealed partial class StoragePage : Page
         }
 
         int dir = Math.Clamp(StorageSession.CurrentDir, 0, tree.FolderCount - 1);
-        if (tree.IsRemoved(dir)) dir = StorageTree.Root;
+        // The open folder, or one above it, went to the Recycle Bin: the nearest one still there.
+        for (int d = dir; d != StorageTree.Root; d = tree.Parent(d))
+            if (tree.IsRemoved(d)) dir = tree.Parent(d);
         StorageSession.CurrentDir = dir;
         RenderSummary(tree);
         RenderCrumbs(tree, dir);
@@ -347,6 +352,11 @@ public sealed partial class StoragePage : Page
                 default: RenderFolders(tree, dir); break;
             }
         });
+        // Another folder or view starts at its top. The same list redrawn (a filter, an item
+        // recycled, another visit to the page) stays where it was scrolled to.
+        if (_listOf is { } was && !(ReferenceEquals(was.Tree, tree) && was.Dir == dir && was.View == view))
+            ListScroll.ChangeView(null, 0, null, disableAnimation: true);
+        _listOf = (tree, dir, view);
         ExportButton.IsEnabled = _export is not null;
     }
 
@@ -1179,8 +1189,10 @@ public sealed partial class StoragePage : Page
         if (DemoData.Active) return;
         try
         {
+            // The trailing backslash matters: without it the shell tries "path.exe" first, so a
+            // folder "setup" beside a setup.exe would start that program, as administrator.
             var psi = isDir && System.IO.Directory.Exists(path)
-                ? new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }
+                ? new System.Diagnostics.ProcessStartInfo(path.TrimEnd('\\') + "\\") { UseShellExecute = true }
                 : new System.Diagnostics.ProcessStartInfo(
                     System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
                     $"/select,\"{path}\"") { UseShellExecute = true };

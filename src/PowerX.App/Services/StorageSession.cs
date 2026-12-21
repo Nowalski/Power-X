@@ -186,6 +186,7 @@ internal static class StorageSession
         DuplicateProgress = null;
         DuplicatesDir = dir;
         Duplicates = null;
+        DateTimeOffset lastRaise = default;
         var cts = _dupCts = new CancellationTokenSource();
         Raise();
         try
@@ -201,6 +202,10 @@ internal static class StorageSession
                 var progress = new Progress<DuplicateProgress>(p =>
                 {
                     if (!FindingDuplicates || cts.IsCancellationRequested) return;
+                    // One report per group of same-size files, thousands a second on a big folder.
+                    var now = DateTimeOffset.Now;
+                    if (now - lastRaise < ProgressInterval) return;
+                    lastRaise = now;
                     DuplicateProgress = p;
                     Raise();
                 });
