@@ -175,6 +175,36 @@ public class Hunt8DiagnosticsTests
         Defender.AgeDays(3).Should().Be(3);
     }
 
+    [Fact]
+    public void One_power_loss_logged_twice_counts_once()
+    {
+        var boot = new DateTimeOffset(2026, 9, 1, 8, 0, 0, TimeSpan.Zero);
+        PowerEvent E(PowerEventKind kind, DateTimeOffset when) => new() { Kind = kind, When = when };
+
+        new ReliabilitySummary
+        {
+            PowerEvents =
+            [
+                E(PowerEventKind.KernelPowerLoss, boot.AddSeconds(4)), E(PowerEventKind.UnexpectedShutdown, boot.AddSeconds(12)),
+                E(PowerEventKind.UnexpectedShutdown, boot.AddDays(3)),
+            ],
+        }.UnexpectedShutdowns.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData(1033u, 1033)]
+    [InlineData(0xC0001771u, 6001)]
+    [InlineData(null, 0)]
+    public void Event_ids_with_severity_bits_are_read(object? identifier, int id) =>
+        ReliabilityHistory.EventIdOf(identifier).Should().Be(id);
+
+    [Fact]
+    public void An_install_that_started_a_restart_did_not_fail()
+    {
+        ReliabilityHistory.MsiFailed("MsiInstaller", "", ["P", "1", "1033", "1641"], 1033).Should().BeFalse();
+        ReliabilityHistory.MsiFailed("MsiInstaller", "", ["P", "1", "1033", "1603"], 1033).Should().BeTrue();
+    }
+
     private static ConfigSnapshot Services(params (string Key, string State)[] items) => new()
     {
         TakenAt = DateTimeOffset.UnixEpoch,

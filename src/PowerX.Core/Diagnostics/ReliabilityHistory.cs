@@ -73,7 +73,15 @@ public sealed record ReliabilitySummary
     /// turned off). Shown as-is; never an exception.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 
-    public int UnexpectedShutdowns => PowerEvents.Count(e => e.IsProblem);
+    /// <summary>
+    /// How many times the PC went down unexpectedly. Windows logs one such incident twice at the
+    /// next start, as Kernel-Power 41 and as EventLog 6008, so an "unexpected" entry next to a
+    /// power-loss entry is the same shutdown and is not counted again.
+    /// </summary>
+    public int UnexpectedShutdowns => PowerEvents.Count(e =>
+        e.Kind == PowerEventKind.KernelPowerLoss
+        || (e.Kind == PowerEventKind.UnexpectedShutdown
+            && !PowerEvents.Any(k => k.Kind == PowerEventKind.KernelPowerLoss && (k.When - e.When).Duration() <= TimeSpan.FromMinutes(5))));
     public int AppFailures => Records.Count(r => r.Category == ReliabilityCategory.AppFailure);
     public int WindowsFailures => Records.Count(r => r.Category == ReliabilityCategory.WindowsFailure);
     public int FailedUpdates => Records.Count(r => r.Category == ReliabilityCategory.Update && r.Failed);
@@ -217,7 +225,7 @@ public static class ReliabilityHistory
                     {
                         if (o["TimeGenerated"] is not string tg) continue;
                         string source = o["SourceName"]?.ToString() ?? "";
-                        int id = o["EventIdentifier"] is { } v ? Convert.ToInt32(v, CultureInfo.InvariantCulture) : 0;
+                        int id = EventIdOf(o["EventIdentifier"]);
                         string product = TidyProduct(o["ProductName"]?.ToString()?.Trim() ?? "");
                         string message = o["Message"]?.ToString()?.Trim() ?? "";
                         string[] inserts = o["InsertionStrings"] as string[] ?? [];
@@ -341,8 +349,17 @@ public static class ReliabilityHistory
             status = s3;
         if (status is null && System.Text.RegularExpressions.Regex.Match(message, @"status:\s*(\d+)") is { Success: true } m)
             status = m.Groups[1].Value;
-        return status is not null and not ("0" or "3010");
+        return status is not null and not ("0" or "3010" or "1641");   // 3010 and 1641: installed, restart needed or started
     }
+
+    /// <summary>
+    /// The event ID in an EventIdentifier. The upper 16 bits can hold the severity and facility
+    /// (0xC0001234); as an int that overflowed and the record was silently left out.
+    /// </summary>
+    internal static int EventIdOf(object? identifier) =>
+        long.TryParse(Convert.ToString(identifier, CultureInfo.InvariantCulture), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long id)
+            ? (int)(id & 0xFFFF)
+            : 0;
 
     /// <summary>Group a reliability record the way Reliability Monitor's rows do. Public for tests.</summary>
     public static (ReliabilityCategory Category, bool Failed) Classify(string source, int eventId) => (source, eventId) switch
