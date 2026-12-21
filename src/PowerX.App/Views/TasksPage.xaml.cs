@@ -168,7 +168,11 @@ public sealed partial class TasksPage : Page
     {
         if (sender is not ToggleSwitch { Tag: ScheduledTaskInfo t } sw) return;
         if (sw.IsOn == t.Enabled) return;
-        if (Services.DemoData.Active) return;
+        if (Services.DemoData.Active)
+        {
+            sw.Toggled -= Toggle_Toggled; sw.IsOn = t.Enabled; sw.Toggled += Toggle_Toggled;
+            return;
+        }
 
         var r = ScheduledTasks.SetEnabled(t.Path, sw.IsOn);
         if (!r.Success)

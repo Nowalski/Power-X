@@ -28,8 +28,8 @@ public sealed partial class StartupPage : Page
 
     private async Task LoadAsync()
     {
-        int gen = ++_loadGen;
-        _loaded = false;
+        int gen = ++_loadGen;   // the list on screen stays searchable until the new one is in
+        RefreshButton.IsEnabled = false;
         List<StartupEntry> entries;
         BootTimeline? boot;
         IReadOnlyList<BootItem> bootItems;
@@ -52,9 +52,11 @@ public sealed partial class StartupPage : Page
             App.Log("Startup.Enumerate", ex);
             if (gen != _loadGen) return;
             Summary.Text = "Could not read startup entries: " + ex.Message;
+            RefreshButton.IsEnabled = true;
             return;
         }
         if (gen != _loadGen) return;   // a newer load is running and shows its own result
+        RefreshButton.IsEnabled = true;
         _entries = entries;
         _bootItems = bootItems;
         int broken = _entries.Count(e => e.Broken);
@@ -123,6 +125,8 @@ public sealed partial class StartupPage : Page
 
     private BootItem? BootFor(StartupEntry e) => BootPerformance.MatchEntry(_bootItems, e);
 
+    private void Refresh_Click(object sender, RoutedEventArgs e) => _ = LoadAsync();
+
     private void Filter_Changed(object sender, TextChangedEventArgs e)
     {
         _filter = Filter.Text.Trim();
@@ -180,6 +184,12 @@ public sealed partial class StartupPage : Page
             titleRow.Children.Add(Chip("all users", AppResources.Brush("TextFillColorTertiaryBrush")));
         if (entry.Broken)
             titleRow.Children.Add(Chip("program missing", AppResources.Brush("SystemFillColorCriticalBrush")));
+        if (entry.Unavailable)
+        {
+            var away = Chip("drive or share not connected", AppResources.Brush("SystemFillColorCautionBrush"));
+            ToolTipService.SetToolTip(away, "The program is on a drive or network share that is not reachable right now, so PowerX could not check whether it is still there.");
+            titleRow.Children.Add(away);
+        }
         if (BootFor(entry) is { Impact: not StartupImpact.NotMeasured } b)
         {
             var brush = b.Impact switch
