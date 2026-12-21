@@ -35,7 +35,7 @@
                 <ComboBoxItem Content="All" />
                 <ComboBoxItem Content="Running" />
                 <ComboBoxItem Content="Stopped" />
-                <ComboBoxItem Content="Automatic" />
+                <ComboBoxItem Content="Starts automatically" />
             </ComboBox>
             <Button x:Name="ExportButton" Grid.Column="2" Content="Export CSV…" Click="Export_Click" />
             <Button x:Name="RefreshButton" Grid.Column="3" Content="Refresh" Click="Refresh_Click" />
@@ -69,13 +69,14 @@
                                     <TextBlock Text="{x:Bind DisplayName}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"
                                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                ctl:ShrinkRow.ShrinkOrder="1" ctl:ShrinkRow.ShrinkMin="80" />
-                                    <Border Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" FontSize="11" />
-                                    </Border>
-                                    <TextBlock Text="critical" FontSize="11" Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                                               VerticalAlignment="Center" Visibility="{x:Bind CriticalVisibility}" />
+                                    <!-- Design.Chip labels, made in the view model: the one label style of the app. -->
+                                    <ContentPresenter Content="{x:Bind StatusChip, Mode=OneWay}" VerticalAlignment="Center" />
+                                    <ContentPresenter Content="{x:Bind CoreChip}" VerticalAlignment="Center" />
                                 </ctl:ShrinkRow>
-                                <TextBlock Text="{x:Bind Description, Mode=OneWay}" FontSize="12" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                <!-- One line, the rest on hover: two-line descriptions made every row a different
+                                     height and put five services on a small screen. -->
+                                <TextBlock Text="{x:Bind DescriptionLine, Mode=OneWay}" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                           ToolTipService.ToolTip="{x:Bind DescriptionTip, Mode=OneWay}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                            Text="{x:Bind NameAndStartMode, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
@@ -85,8 +86,9 @@
                                     Content="{x:Bind StartStopLabel, Mode=OneWay}" Tag="{x:Bind Name}" Click="StartStop_Click"
                                     AutomationProperties.Name="{x:Bind StartStopName, Mode=OneWay}"
                                     ToolTipService.ToolTip="{x:Bind StartStopName, Mode=OneWay}" />
-                            <Button Grid.Column="2" VerticalAlignment="Center" Content="…" Padding="10,5,10,6" Tag="{x:Bind Name}"
-                                    AutomationProperties.Name="{x:Bind MoreActionsName}" ToolTipService.ToolTip="{x:Bind MoreActionsName}">
+                            <Button Grid.Column="2" VerticalAlignment="Center" Padding="8,5" Tag="{x:Bind Name}"
+                                    AutomationProperties.Name="{x:Bind MoreActionsName}" ToolTipService.ToolTip="More">
+                                <FontIcon Glyph="&#xE712;" FontSize="14" />
                                 <Button.Flyout>
                                     <MenuFlyout>
                                         <MenuFlyoutItem Text="Restart" Tag="{x:Bind Name}" Click="Restart_Click"

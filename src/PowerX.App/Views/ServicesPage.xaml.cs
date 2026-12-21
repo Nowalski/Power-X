@@ -25,7 +25,6 @@ public sealed partial class ServicesPage : Page
 
     private async Task LoadAsync()
     {
-        _loaded = false;
         RefreshButton.IsEnabled = false;
         IReadOnlyList<ServiceEntry> entries;
         try
@@ -108,12 +107,32 @@ public sealed partial class ServicesPage : Page
         if (Vm(sender) is not { } vm || vm.Busy) return;
         bool starting = !vm.IsRunning;
 
-        if (!starting && vm.IsCritical &&
-            !await Confirm(vm, $"Stop {vm.DisplayName}?", "This is a core Windows service. Stopping it can make the system unstable until you restart."))
-            return;
+        // The row's button is off while the service starts or stops, and a control that is
+        // switched off loses the keyboard focus. Give it back at the end, unless the user has
+        // moved on from where Windows put it.
+        var button = sender as Button;
+        var state = button?.FocusState ?? FocusState.Unfocused;
+        vm.SetBusy(true);
+        object? parked = Focused();
+        try
+        {
+            if (!starting && vm.IsCritical &&
+                !await Confirm(vm, $"Stop {vm.DisplayName}?", "This is a core Windows service. Stopping it can make the system unstable until you restart."))
+                return;
 
-        await Run(vm, () => starting ? CoreServices.Start(vm.Name) : CoreServices.Stop(vm.Name), starting ? "start" : "stop");
+            await Run(vm, () => starting ? CoreServices.Start(vm.Name) : CoreServices.Stop(vm.Name), starting ? "start" : "stop");
+        }
+        finally
+        {
+            vm.SetBusy(false);
+            // The Tag: scrolled away meanwhile, the button may be another service's by now.
+            if (state != FocusState.Unfocused && button?.Tag as string == vm.Name && ReferenceEquals(Focused(), parked))
+                button.Focus(state);
+        }
     }
+
+    private object? Focused() =>
+        XamlRoot is { } root ? Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) : null;
 
     private async void Restart_Click(object sender, RoutedEventArgs e)
     {

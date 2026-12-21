@@ -15,7 +15,25 @@ public sealed class ServiceVm : INotifyPropertyChanged
     public string Name => Entry.Name;
     public string Description => string.IsNullOrWhiteSpace(Entry.Description)
         ? Entry.ImagePath : Entry.Description;
+
+    /// <summary>The description on one line: some carry line breaks, and a tooltip shows the rest.</summary>
+    public string DescriptionLine => Description.ReplaceLineEndings(" ");
+    /// <summary>Null, not "", when there is nothing to say: an empty text would still pop up a box.</summary>
+    public string? DescriptionTip => Description.Length > 0 ? Description : null;
+
     public string StatusText => Entry.StatusText;
+
+    /// <summary>The labels beside the name. A new element on every read: list rows are recycled,
+    /// and one element cannot sit in two of them.</summary>
+    public UIElement StatusChip => Design.Chip(StatusText, Entry.Status switch
+    {
+        ServiceControllerStatus.Running => ChipTone.Good,
+        ServiceControllerStatus.Stopped => ChipTone.Neutral,
+        _ => ChipTone.Caution,
+    });
+
+    /// <summary>A fact about the service, not a warning: stopping one asks first.</summary>
+    public UIElement? CoreChip => Entry.IsCritical ? Design.Chip("Core Windows service") : null;
     public string StartModeText => Entry.StartModeText;
 
     /// <summary>The metadata line under the description. Plenty of services have a short name
@@ -23,11 +41,10 @@ public sealed class ServiceVm : INotifyPropertyChanged
     /// rendering fault, so it is only shown when it actually adds something.</summary>
     public string NameAndStartMode =>
         string.Equals(Entry.Name, Entry.DisplayName, StringComparison.OrdinalIgnoreCase)
-            ? $"start: {Entry.StartModeText}"
-            : $"{Entry.Name}  ·  start: {Entry.StartModeText}";
+            ? $"Start type: {Entry.StartModeText}"
+            : $"{Entry.Name}  ·  Start type: {Entry.StartModeText}";
     public bool IsRunning => Entry.Status == ServiceControllerStatus.Running;
     public bool IsCritical => Entry.IsCritical;
-    public Visibility CriticalVisibility => Entry.IsCritical ? Visibility.Visible : Visibility.Collapsed;
     public string StartStopLabel => IsRunning ? "Stop" : "Start";
 
     /// <summary>Screen-reader names and tooltips for the row's buttons, naming the service: a
@@ -55,7 +72,7 @@ public sealed class ServiceVm : INotifyPropertyChanged
 
     private void RaiseAll()
     {
-        foreach (var p in new[] { nameof(StatusText), nameof(StartModeText), nameof(NameAndStartMode), nameof(IsRunning), nameof(StartStopLabel), nameof(StartStopName), nameof(Description) })
+        foreach (var p in new[] { nameof(StatusText), nameof(StatusChip), nameof(StartModeText), nameof(NameAndStartMode), nameof(IsRunning), nameof(StartStopLabel), nameof(StartStopName), nameof(Description), nameof(DescriptionLine), nameof(DescriptionTip) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p));
     }
 }
