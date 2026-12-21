@@ -1,0 +1,150 @@
+using System.Diagnostics;
+using FluentAssertions;
+using PowerX.Core.Diagnostics;
+using PowerX.Core.Diagnostics.Storage;
+using PowerX.Core.Programs;
+using PowerX.Core.Transactions;
+using Xunit;
+
+namespace PowerX.Core.Tests;
+
+/// <summary>Regression tests for the bugs found in the sweep after 0.1.33 (Core: cleanup, storage,
+/// updater, elevated launches).</summary>
+public sealed class Hunt8CoreTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "px-hunt8-" + Guid.NewGuid().ToString("N"));
+    private readonly List<string> _alsoDelete = [];
+
+    public Hunt8CoreTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose()
+    {
+        foreach (var d in _alsoDelete.Append(_root))
+            try { Directory.Delete(d, recursive: true); } catch (Exception) { /* temp */ }
+    }
+
+    private string Write(string relative, int bytes, DateTime? modifiedUtc = null)
+    {
+        string p = Path.Combine([_root, .. relative.Split('/')]);
+        Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+        File.WriteAllBytes(p, new byte[bytes]);
+        if (modifiedUtc is { } m) Age(p, m, folder: false);
+        return p;
+    }
+
+    private static void Age(string path, DateTime utc, bool folder)
+    {
+        if (folder)
+        {
+            if (OperatingSystem.IsWindows()) Directory.SetCreationTimeUtc(path, utc);
+            Directory.SetLastWriteTimeUtc(path, utc);
+        }
+        else
+        {
+            if (OperatingSystem.IsWindows()) File.SetCreationTimeUtc(path, utc);
+            File.SetLastWriteTimeUtc(path, utc);
+        }
+    }
+
+    private static CleanupTarget Target(string id, string path, TimeSpan minAge = default) =>
+        new() { Id = id, Name = id, Description = "test", Paths = [path], MinAge = minAge };
+
+    // ---------------------------------------------------------------- cleanup
+
+    [Fact]
+    public void A_new_empty_folder_in_temp_is_left_for_the_installer_that_just_made_it()
+    {
+        var old = DateTime.UtcNow.AddDays(-5);
+        string temp = Path.Combine(_root, "Temp");
+        Write("Temp/stale/setup.log", 10, old);
+        string fresh = Directory.CreateDirectory(Path.Combine(temp, "nsx41.tmp")).FullName;
+        string emptyOld = Directory.CreateDirectory(Path.Combine(temp, "abandoned")).FullName;
+        Age(Path.Combine(temp, "stale"), old, folder: true);
+        Age(emptyOld, old, folder: true);
+
+        var r = CleanupScanner.Clean(Target("user-temp", temp, CleanupScanner.TempMinAge), new PortableCleanupFs(), null, CancellationToken.None);
+
+        r.Deleted.Should().Be(1);
+        Directory.Exists(fresh).Should().BeTrue("it is seconds old: something is about to use it");
+        Directory.Exists(emptyOld).Should().BeFalse();
+        Directory.Exists(Path.Combine(temp, "stale")).Should().BeFalse("emptying an old folder must not make it look new");
+        Directory.Exists(temp).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Without_an_age_limit_empty_folders_still_go()
+    {
+        string cache = Path.Combine(_root, "Cache");
+        Write("Cache/a/b/x.bin", 10);
+        CleanupScanner.Clean(Target("edge-cache", cache), new PortableCleanupFs(), null, CancellationToken.None);
+        Directory.GetFileSystemEntries(cache).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(@"C:\Temp\setup.", @"\\?\C:\Temp\setup.")]
+    [InlineData(@"C:\Temp\old. \x.log", @"\\?\C:\Temp\old. \x.log")]
+    [InlineData(@"C:\Temp\nul", @"\\?\C:\Temp\nul")]
+    [InlineData(@"C:\Temp\aux.js", @"\\?\C:\Temp\aux.js")]
+    [InlineData(@"C:\Temp\COM1.log", @"\\?\C:\Temp\COM1.log")]
+    [InlineData(@"\\server\share\a.", @"\\?\UNC\server\share\a.")]
+    [InlineData(@"C:\Temp\setup.exe", @"C:\Temp\setup.exe")]
+    [InlineData(@"C:\Temp\.config\console.log", @"C:\Temp\.config\console.log")]
+    [InlineData(@"C:\Temp\..\x.", @"C:\Temp\..\x.")]
+    [InlineData(@"\\?\C:\Temp\a.", @"\\?\C:\Temp\a.")]
+    [InlineData("/tmp/a.", "/tmp/a.")]
+    public void Names_win32_would_rewrite_are_opened_literally(string path, string expected) =>
+        CleanupScanner.VerbatimPath(path).Should().Be(expected);
+
+    [Fact]
+    public void Deleting_a_file_whose_name_ends_in_a_dot_leaves_its_neighbour_alone()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // the name is only special to Win32
+        string neighbour = Write("setup", 5);
+        string dotted = @"\\?\" + neighbour + ".";
+        File.WriteAllBytes(dotted, new byte[7]);
+        CleanupScanner.RefuseRoot(_root, out string? final).Should().BeNull();
+
+        CleanupScanner.TryDeleteContained(neighbour + ".", isDirectory: false, final!, out long length).Should().BeTrue();
+
+        length.Should().Be(7);
+        File.Exists(neighbour).Should().BeTrue();
+        Directory.GetFileSystemEntries(_root).Should().ContainSingle();
+    }
+
+    // ---------------------------------------------------------------- time stamps
+
+    /// <summary>A folder holding one file whose modified time .NET cannot represent, or null when
+    /// this system cannot store one (needs Linux with tmpfs at /dev/shm).</summary>
+    private string? FolderWithBogusTime()
+    {
+        if (!OperatingSystem.IsLinux() || !Directory.Exists("/dev/shm")) return null;
+        string dir;
+        try { dir = Directory.CreateDirectory("/dev/shm/px-hunt8-" + Guid.NewGuid().ToString("N")).FullName; }
+        catch (Exception) { return null; }
+        _alsoDelete.Add(dir);
+        foreach (var n in new[] { "a.bin", "b.bin", "c.bin" }) File.WriteAllBytes(Path.Combine(dir, n), new byte[100]);
+        Directory.CreateDirectory(Path.Combine(dir, "sub"));
+        File.WriteAllBytes(Path.Combine(dir, "sub", "d.bin"), new byte[1000]);
+        foreach (var n in new[] { "a.bin", "b.bin", "c.bin" })
+        {
+            using var p = Process.Start("touch", ["-d", "@400000000000", Path.Combine(dir, n)]);
+            p.WaitForExit();
+            if (p.ExitCode != 0) return null;
+        }
+        return dir;
+    }
+
+    [Fact]
+    public void One_impossible_time_stamp_does_not_end_the_cleanup()
+    {
+        if (FolderWithBogusTime() is not { } dir) return;
+        var t = Target("edge-cache", dir);
+        CleanupScanner.Measure(t, new PortableCleanupFs(), CancellationToken.None);
+        t.SizeBytes.Should().Be(1300);
+        var aged = Target("user-temp", dir, CleanupScanner.TempMinAge);
+        CleanupScanner.Measure(aged, new PortableCleanupFs(), CancellationToken.None);
+        aged.SizeBytes.Should().Be(0, "an unknown age counts as new");
+        aged.RecentKept.Should().Be(4);
+        CleanupScanner.Clean(t, new PortableCleanupFs(), null, CancellationToken.None).Freed.Should().Be(1300);
+    }
+}

@@ -185,19 +185,34 @@ public static partial class CleanupScanner
         var e = new FileSystemEnumerable<FoundFile>(root,
             (ref FileSystemEntry en) =>
             {
-                DateTime w = en.LastWriteTimeUtc.UtcDateTime;
-                if (windows)
-                {
-                    DateTime c = en.CreationTimeUtc.UtcDateTime;
-                    if (c > w) w = c;
-                }
-                return new FoundFile(en.ToFullPath(), en.Length, w);
+                return new FoundFile(en.ToFullPath(), en.Length, Newest(ref en, windows));
             }, Recurse)
         {
             ShouldIncludePredicate = (ref FileSystemEntry en) =>
                 !en.IsDirectory && (all || FileSystemName.MatchesSimpleExpression(pattern, en.FileName)),
         };
         return e;
+    }
+
+    /// <summary>
+    /// The newer of an entry's created (Windows only) and last-written times. A time stamp outside
+    /// what .NET can hold (a damaged file, or one a driver wrote with a bogus time) throws when it
+    /// is read, which ended the whole walk: everything after that one file was neither measured nor
+    /// cleaned. Its age is unknown, so it counts as new and an age limit leaves it alone.
+    /// </summary>
+    private static DateTime Newest(ref FileSystemEntry en, bool windows)
+    {
+        try
+        {
+            DateTime w = en.LastWriteTimeUtc.UtcDateTime;
+            if (windows)
+            {
+                DateTime c = en.CreationTimeUtc.UtcDateTime;
+                if (c > w) w = c;
+            }
+            return w;
+        }
+        catch (ArgumentOutOfRangeException) { return DateTime.MaxValue; }
     }
 
     private static IEnumerable<FoundFile> SafeWalk(string root, string pattern)
@@ -432,11 +447,21 @@ public static partial class CleanupScanner
                 continue;
             }
 
+            // Folders made or changed too recently to be taken, listed before any file goes:
+            // deleting a file sets its folder's modified time to now, and then all look new.
+            HashSet<string> young = target.FilePattern == "*" && cutoff != DateTime.MaxValue
+                ? [.. SafeDirectories(root, newerThan: cutoff, ct)] : [];
+
             foreach (var f in SafeWalk(root, target.FilePattern))
             {
                 if (ct.IsCancellationRequested) break;
                 if (f.NewestUtc > cutoff) { recent++; continue; }
-                Count(f.Path, fs.Delete(f.Path, isDirectory: false, rootFinal, out long len), len);
+                var status = fs.Delete(f.Path, isDirectory: false, rootFinal, out long len);
+                Count(f.Path, status, len);
+                // A folder that held old files is one of those left behind, whatever its own date.
+                if (status == DeleteStatus.Deleted)
+                    for (string? d = Path.GetDirectoryName(f.Path); young.Count > 0 && d is not null && d.Length > root.Length; d = Path.GetDirectoryName(d))
+                        young.Remove(d);
                 if (progress is not null && sinceReport > 8 * 1024 * 1024)
                 {
                     progress.Report(freed);
@@ -446,9 +471,14 @@ public static partial class CleanupScanner
             // remove now-empty subdirectories (never the root itself). Deleting a directory by
             // handle fails on its own when it is not empty, so there is no emptiness race. Not
             // for a target that owns only some files here: the folders are not its to remove.
+            // An empty folder younger than MinAge stays as well: an installer that has just made
+            // its scratch folder in %TEMP% and not yet unpacked into it would lose it.
             if (target.FilePattern != "*" || ct.IsCancellationRequested) continue;
-            foreach (var dir in SafeEnumerateDirs(root).OrderByDescending(d => d.Length))
-                fs.Delete(dir, isDirectory: true, rootFinal, out _);
+            foreach (var dir in SafeDirectories(root, newerThan: null, ct).OrderByDescending(d => d.Length))
+            {
+                if (ct.IsCancellationRequested) break;
+                if (!young.Contains(dir)) fs.Delete(dir, isDirectory: true, rootFinal, out _);
+            }
         }
         progress?.Report(freed);
         return new CleanupOutcome(freed, deleted, failed) { InUse = inUse, KeptRecent = recent, Problems = problems };
@@ -567,6 +597,46 @@ public static partial class CleanupScanner
         return path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
     }
 
+    /// <summary>
+    /// <paramref name="path"/> so that Windows opens exactly the item a directory listing named.
+    /// Win32 drops trailing dots and spaces from every part of a plain path and reads names such as
+    /// "nul" or "aux.js" as devices, but NTFS allows such names (Git, WSL and archives make them).
+    /// Opening "setup." then opened its neighbour "setup": the wrong file was deleted, or a file
+    /// that should go was counted as protected on every run. The \\?\ form is taken literally.
+    /// Only for full paths from a listing; one with "." or ".." parts is returned as it is.
+    /// </summary>
+    internal static string VerbatimPath(string path)
+    {
+        bool unc = path.StartsWith(@"\\", StringComparison.Ordinal);
+        if (unc ? path.Length < 5 || path[2] is '?' or '.' : !IsDriveLetterPath(path)) return path;
+        if (path.Contains('/')) return ExtendedLengthPath(path);
+        bool literal = false;
+        foreach (var part in path.Split('\\', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part is "." or "..") return path;
+            literal |= NeedsVerbatim(part);
+        }
+        if (!literal) return ExtendedLengthPath(path);
+        return unc ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
+    }
+
+    /// <summary>A file or folder name that a plain Win32 path cannot address (see <see cref="VerbatimPath"/>).</summary>
+    internal static bool NeedsVerbatim(string name)
+    {
+        if (name.Length == 0) return false;
+        if (name[^1] is '.' or ' ') return true;
+        int dot = name.IndexOf('.');
+        string stem = (dot < 0 ? name : name[..dot]).TrimEnd(' ');
+        return stem.Length switch
+        {
+            3 => stem.Equals("con", StringComparison.OrdinalIgnoreCase) || stem.Equals("prn", StringComparison.OrdinalIgnoreCase)
+                 || stem.Equals("aux", StringComparison.OrdinalIgnoreCase) || stem.Equals("nul", StringComparison.OrdinalIgnoreCase),
+            4 => (stem.StartsWith("com", StringComparison.OrdinalIgnoreCase) || stem.StartsWith("lpt", StringComparison.OrdinalIgnoreCase))
+                 && stem[3] is (>= '1' and <= '9') or '\u00B9' or '\u00B2' or '\u00B3',
+            _ => false,
+        };
+    }
+
     /// <summary>Delete one item through a handle that never follows a link, only when its final path is inside <paramref name="rootFinal"/>.</summary>
     internal static bool TryDeleteContained(string path, bool isDirectory, string rootFinal, out long length) =>
         TryDeleteContained(path, isDirectory, rootFinal, out length, out _);
@@ -585,7 +655,7 @@ public static partial class CleanupScanner
         try
         {
             uint flags = FILE_FLAG_OPEN_REPARSE_POINT | (isDirectory ? FILE_FLAG_BACKUP_SEMANTICS : 0);
-            using var h = CreateFile(ExtendedLengthPath(path), DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_ALL, 0, OPEN_EXISTING, flags, 0);
+            using var h = CreateFile(VerbatimPath(path), DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_ALL, 0, OPEN_EXISTING, flags, 0);
             if (h.IsInvalid)
             {
                 if (Marshal.GetLastWin32Error() is ERROR_SHARING_VIOLATION or ERROR_LOCK_VIOLATION) status = DeleteStatus.InUse;
@@ -600,7 +670,7 @@ public static partial class CleanupScanner
                 try { length = RandomAccess.GetLength(h); }
                 catch (Exception)
                 {
-                    try { length = new FileInfo(path).Length; } catch (Exception) { length = 0; }
+                    try { length = new FileInfo(VerbatimPath(path)).Length; } catch (Exception) { length = 0; }
                 }
             }
 
@@ -632,9 +702,26 @@ public static partial class CleanupScanner
         }
     }
 
-    private static IEnumerable<string> SafeEnumerateDirs(string root)
+    /// <summary>The folders below <paramref name="root"/> (links left out), or only those created
+    /// or changed after <paramref name="newerThan"/>. Listed as far as they can be read: an error
+    /// part way keeps the ones found.</summary>
+    private static List<string> SafeDirectories(string root, DateTime? newerThan, CancellationToken ct)
     {
-        try { return Directory.EnumerateDirectories(root, "*", Recurse); }
-        catch (Exception) { return []; }
+        var dirs = new List<string>();
+        bool windows = OperatingSystem.IsWindows();
+        try
+        {
+            foreach (var d in new FileSystemEnumerable<string>(root, (ref FileSystemEntry en) => en.ToFullPath(), Recurse)
+                     {
+                         ShouldIncludePredicate = (ref FileSystemEntry en) =>
+                             en.IsDirectory && (newerThan is null || Newest(ref en, windows) > newerThan),
+                     })
+            {
+                if (ct.IsCancellationRequested) break;
+                dirs.Add(d);
+            }
+        }
+        catch (Exception) { /* the root became unreadable mid-walk */ }
+        return dirs;
     }
 }
