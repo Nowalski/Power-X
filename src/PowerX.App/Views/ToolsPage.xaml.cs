@@ -559,46 +559,49 @@ public sealed partial class ToolsPage : Page
         void Add(Panel row, string label, Action act)
         {
             var b = new Button { Content = label };
-            b.Click += (_, _) => { try { act(); } catch (Exception ex) { App.Log("shortcut", ex); } };
+            b.Click += (_, _) => { try { act(); } catch (Exception ex) { App.Log("shortcut", ex); _ = Info("Could not open this", ex.Message); } };
             row.Children.Add(b);
         }
 
-        void Open(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        // Settings pages, Windows Security and the user's own folders, with normal rights.
+        void Open(string target)
+        {
+            var r = ShellLauncher.Open(target);
+            if (!r.Success) _ = Info("Could not open this", r.Message);
+        }
 
-        void Run(string file, string args) => Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true });
-
-        Add(ShortcutRow1, "Hosts file", () => Run("notepad.exe",
+        Add(ShortcutRow1, "Hosts file", () => SystemTools.Run("notepad.exe",
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"drivers\etc\hosts")));
         // The shell namespace itself, so nothing is created on disk. The old way made a
         // "GodMode.{...}" folder in %TEMP% on every click.
-        Add(ShortcutRow1, "God Mode", () => Run("explorer.exe", "shell:::{ED7BA470-8E54-465E-825C-99712043E01C}"));
-        Add(ShortcutRow1, "Startup folder", () => PowerX.Core.Processes.ShellLauncher.Open(Environment.GetFolderPath(Environment.SpecialFolder.Startup)));
-        Add(ShortcutRow1, "Temp folder", () => PowerX.Core.Processes.ShellLauncher.Open(Path.GetTempPath()));
-        Add(ShortcutRow1, "SoftwareDistribution", () => Open(Path.Combine(
+        Add(ShortcutRow1, "God Mode", () => SystemTools.Run("explorer.exe", "shell:::{ED7BA470-8E54-465E-825C-99712043E01C}"));
+        Add(ShortcutRow1, "Startup folder", () => Open(Environment.GetFolderPath(Environment.SpecialFolder.Startup)));
+        Add(ShortcutRow1, "Temp folder", () => Open(Path.GetTempPath()));
+        Add(ShortcutRow1, "SoftwareDistribution", () => SystemTools.Run("explorer.exe", Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Windows), "SoftwareDistribution", "Download")));
-        Add(ShortcutRow1, "Fonts", () => Open("shell:fonts"));
+        Add(ShortcutRow1, "Fonts", () => SystemTools.Run("explorer.exe", "shell:fonts"));
 
-        Add(ShortcutRow2, "Event Viewer", () => Open("eventvwr.msc"));
-        Add(ShortcutRow2, "Reliability Monitor", () => Run("perfmon.exe", "/rel"));
-        Add(ShortcutRow2, "Resource Monitor", () => Open("resmon.exe"));
-        Add(ShortcutRow2, "Performance Monitor", () => Open("perfmon.exe"));
-        Add(ShortcutRow2, "DirectX Diagnostics", () => Open("dxdiag.exe"));
-        Add(ShortcutRow2, "System Info", () => Open("msinfo32.exe"));
-        Add(ShortcutRow2, "Memory Diagnostic", () => Open("MdSched.exe"));
+        Add(ShortcutRow2, "Event Viewer", () => SystemTools.OpenConsole("eventvwr.msc"));
+        Add(ShortcutRow2, "Reliability Monitor", () => SystemTools.Run("perfmon.exe", "/rel"));
+        Add(ShortcutRow2, "Resource Monitor", () => SystemTools.Run("resmon.exe"));
+        Add(ShortcutRow2, "Performance Monitor", () => SystemTools.Run("perfmon.exe"));
+        Add(ShortcutRow2, "DirectX Diagnostics", () => SystemTools.Run("dxdiag.exe"));
+        Add(ShortcutRow2, "System Info", () => SystemTools.Run("msinfo32.exe"));
+        Add(ShortcutRow2, "Memory Diagnostic", () => SystemTools.Run("MdSched.exe"));
 
-        Add(ShortcutRow3, "Device Manager", () => Open("devmgmt.msc"));
-        Add(ShortcutRow3, "Services", () => Open("services.msc"));
-        Add(ShortcutRow3, "Task Scheduler", () => Open("taskschd.msc"));
-        Add(ShortcutRow3, "Disk Management", () => Open("diskmgmt.msc"));
+        Add(ShortcutRow3, "Device Manager", () => SystemTools.OpenConsole("devmgmt.msc"));
+        Add(ShortcutRow3, "Services", () => SystemTools.OpenConsole("services.msc"));
+        Add(ShortcutRow3, "Task Scheduler", () => SystemTools.OpenConsole("taskschd.msc"));
+        Add(ShortcutRow3, "Disk Management", () => SystemTools.OpenConsole("diskmgmt.msc"));
         // Home editions have neither the Group Policy editor nor the Local Users and Groups
         // snap-in; there the buttons only opened an "MMC could not create the snap-in" error.
         bool home = IsHomeEdition();
-        if (!home) Add(ShortcutRow3, "Group Policy", () => Open("gpedit.msc"));
-        Add(ShortcutRow3, "Registry Editor", () => Open("regedit.exe"));
-        if (!home) Add(ShortcutRow3, "Local Users & Groups", () => Open("lusrmgr.msc"));
-        Add(ShortcutRow3, "Programs & Features", () => Open("appwiz.cpl"));
-        Add(ShortcutRow3, "Optional Features", () => Open("optionalfeatures.exe"));
-        Add(ShortcutRow3, "Advanced system properties", () => Open("SystemPropertiesAdvanced.exe"));
+        if (!home) Add(ShortcutRow3, "Group Policy", () => SystemTools.OpenConsole("gpedit.msc"));
+        Add(ShortcutRow3, "Registry Editor", () => SystemTools.Run("regedit.exe"));
+        if (!home) Add(ShortcutRow3, "Local Users & Groups", () => SystemTools.OpenConsole("lusrmgr.msc"));
+        Add(ShortcutRow3, "Programs & Features", () => SystemTools.Run("control.exe", "appwiz.cpl"));
+        Add(ShortcutRow3, "Optional Features", () => SystemTools.Run("optionalfeatures.exe"));
+        Add(ShortcutRow3, "Advanced system properties", () => SystemTools.Run("SystemPropertiesAdvanced.exe"));
 
         Add(ShortcutRow4, "Windows Update", () => Open("ms-settings:windowsupdate"));
         Add(ShortcutRow4, "Startup apps", () => Open("ms-settings:startupapps"));
@@ -734,7 +737,7 @@ public sealed partial class ToolsPage : Page
 
     private void DiskMgmt_Click(object sender, RoutedEventArgs e)
     {
-        try { Process.Start(new ProcessStartInfo("diskmgmt.msc") { UseShellExecute = true }); }
+        try { SystemTools.OpenConsole("diskmgmt.msc"); }
         catch (Exception ex) { App.Log("DiskMgmt", ex); }
     }
 

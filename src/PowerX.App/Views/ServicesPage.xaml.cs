@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.ServiceProcess;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -147,7 +146,7 @@ public sealed partial class ServicesPage : Page
 
     private void OpenMsc_Click(object sender, RoutedEventArgs e)
     {
-        try { Process.Start(new ProcessStartInfo("services.msc") { UseShellExecute = true }); }
+        try { Services.SystemTools.OpenConsole("services.msc"); }
         catch (Exception ex) { App.Log("services.msc", ex); }
     }
 

@@ -29,7 +29,7 @@ public sealed partial class FirewallPage : Page
 
     private void OpenFw_Click(object sender, RoutedEventArgs e)
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("wf.msc") { UseShellExecute = true }); }
+        try { SystemTools.OpenConsole("wf.msc"); }
         catch (Exception ex) { App.Log("Firewall.Open", ex); }
     }
 
