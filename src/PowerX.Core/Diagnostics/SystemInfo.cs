@@ -54,7 +54,7 @@ public static class SystemInfoProvider
             Architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString(),
             InstallDate = install,
             CpuName = ReadCpuName(),
-            LogicalProcessors = Environment.ProcessorCount,
+            LogicalProcessors = Interop.Kernel32.SystemLogicalProcessorCount(),
             TotalPhysicalMemory = mem.ullTotalPhys,
             MachineName = Environment.MachineName,
             IsElevated = PrivilegeCheck.IsElevated(),

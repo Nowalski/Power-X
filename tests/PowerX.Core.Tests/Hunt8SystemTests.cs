@@ -137,4 +137,16 @@ public class Hunt8TelemetryTests
         GpuMetricsProvider.MatchByName(wmi, "GeForce RTX 4070 Ti")!.DriverVersion.Should().Be("1");
         GpuMetricsProvider.MatchByName(wmi, "AMD Radeon").Should().BeNull();
     }
+
+    [Fact]
+    public void Times_of_every_processor_group_add_up()
+    {
+        var cpus = new NtDll.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[96];
+        for (int i = 0; i < cpus.Length; i++) { cpus[i].IdleTime = 1; cpus[i].KernelTime = 3; cpus[i].UserTime = 2; }
+        CpuMetricsProvider.Sum(cpus).Should().Be((96L, 288L, 192L));
+    }
+
+    [Fact]
+    public void Processor_groups_cover_every_processor() =>
+        Kernel32.ProcessorGroupSizes().Sum().Should().Be(Kernel32.SystemLogicalProcessorCount());
 }

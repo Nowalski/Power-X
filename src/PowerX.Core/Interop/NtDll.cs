@@ -19,6 +19,16 @@ internal static partial class NtDll
         uint systemInformationLength,
         out uint returnLength);
 
+    /// <summary>The same query with an input: for per-processor times, the processor group to read.</summary>
+    [LibraryImport("ntdll.dll")]
+    internal static unsafe partial int NtQuerySystemInformationEx(
+        int systemInformationClass,
+        void* inputBuffer,
+        uint inputBufferLength,
+        nint systemInformation,
+        uint systemInformationLength,
+        out uint returnLength);
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION
     {

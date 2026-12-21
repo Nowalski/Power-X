@@ -70,6 +70,23 @@ internal static partial class Kernel32
     [LibraryImport("kernel32.dll")]
     internal static partial int GetActiveProcessorCount(ushort groupNumber);
 
+    [LibraryImport("kernel32.dll")]
+    private static partial ushort GetActiveProcessorGroupCount();
+
+    /// <summary>Active logical processors of each processor group. One entry on almost every PC;
+    /// Windows splits a machine with more than 64 into several.</summary>
+    internal static int[] ProcessorGroupSizes()
+    {
+        try
+        {
+            var sizes = new int[GetActiveProcessorGroupCount()];
+            for (int i = 0; i < sizes.Length; i++) sizes[i] = GetActiveProcessorCount((ushort)i);
+            if (sizes.Length > 0 && sizes.All(n => n > 0)) return sizes;
+        }
+        catch (Exception) { /* not Windows */ }
+        return [SystemLogicalProcessorCount()];
+    }
+
     internal const ushort ALL_PROCESSOR_GROUPS = 0xffff;
 
     /// <summary>

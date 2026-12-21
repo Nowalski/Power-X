@@ -155,6 +155,7 @@ public sealed record CpuInfo
     {
         int size = Marshal.SizeOf<SystemInfoNative.PROCESSOR_POWER_INFORMATION>() * logicalCount;
         nint buffer = Marshal.AllocHGlobal(size);
+        unsafe { new Span<byte>((void*)buffer, size).Clear(); }   // unfilled entries read as 0 MHz, not as leftover heap data
         try
         {
             uint status = SystemInfoNative.CallNtPowerInformation(
