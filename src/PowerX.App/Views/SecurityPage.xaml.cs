@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using PowerX.Core.Diagnostics;
+using PowerX.Core.Startup;
 using PowerX.App.Services;
 
 namespace PowerX.App.Views;
@@ -18,6 +19,51 @@ public sealed partial class SecurityPage : Page
         PageLayout.LeftCap(this, Root, 1000);
         _onPage = true;
         _ = LoadAsync();
+        _ = LoadAutostartAsync();
+    }
+
+    /// <summary>The autostart findings Health check reports (the same ones: Low is left to
+    /// <c>powerx autoruns</c>); its button leads here, so they have to be on this page.</summary>
+    private async Task LoadAutostartAsync()
+    {
+        if (Services.DemoData.Active) return;
+        List<AutostartHijack> found;
+        try
+        {
+            found = await Task.Run(() => AutostartHijacks.Read().Findings
+                .Where(f => f.Severity != RecommendationImpact.Low).ToList());
+        }
+        catch (Exception ex)
+        {
+            App.Log("Security.Autostart", ex);
+            return;
+        }
+        if (!_onPage || found.Count == 0) return;
+
+        AutostartList.Children.Clear();
+        foreach (var f in found)
+        {
+            var row = new StackPanel { Spacing = 2 };
+            row.Children.Add(new TextBlock
+            {
+                Text = f.Title, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"), TextWrapping = TextWrapping.Wrap,
+                Foreground = (Brush)AppResources.Get(f.Severity == RecommendationImpact.High
+                    ? "SystemFillColorCriticalBrush" : "SystemFillColorCautionBrush"),
+            });
+            row.Children.Add(new TextBlock { Text = f.Explanation, Style = (Style)AppResources.Get("MutedStyle"), TextWrapping = TextWrapping.Wrap });
+            row.Children.Add(new TextBlock
+            {
+                Text = $"{f.Location}\n{f.ValueName} = {f.Value}",
+                Style = (Style)AppResources.Get("MonoStyle"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
+            });
+            AutostartList.Children.Add(new Border
+            {
+                Style = (Style)AppResources.Get("CardStyle"),
+                Padding = new Thickness(12, 8, 12, 8),
+                Child = row,
+            });
+        }
+        AutostartCard.Visibility = Visibility.Visible;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

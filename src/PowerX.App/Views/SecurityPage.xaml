@@ -19,6 +19,17 @@
                      Title="No active antivirus"
                      Message="This machine has no real-time antivirus running. Turn Microsoft Defender or another antivirus back on." />
 
+            <!-- Only on screen when something was found: what Health check's "Open Security" refers to -->
+            <Border x:Name="AutostartCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Unusual autostart settings" Style="{StaticResource SectionHeaderStyle}" />
+                    <Border Style="{StaticResource CardDividerStyle}" />
+                    <TextBlock Style="{StaticResource MutedStyle}" FontSize="12" TextWrapping="Wrap"
+                               Text="Registry values that make Windows start or load something besides its own files. Malware uses them, and so do some legitimate tools. PowerX only reports them and never changes them." />
+                    <StackPanel x:Name="AutostartList" Spacing="6" />
+                </StackPanel>
+            </Border>
+
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="10">
                     <TextBlock Text="Microsoft Defender" Style="{StaticResource SectionHeaderStyle}" />
