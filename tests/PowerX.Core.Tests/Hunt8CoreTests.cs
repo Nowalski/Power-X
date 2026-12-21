@@ -127,6 +127,27 @@ public sealed class Hunt8CoreTests : IDisposable
         CleanupScanner.RecycleBinOutcome((10_000, 5), null, null, false).Should().BeEquivalentTo(new CleanupOutcome(0, 0, 5));
     }
 
+    [Fact]
+    public void Damaged_history_lines_neither_break_the_totals_nor_get_copied_on()
+    {
+        string path = Path.Combine(_root, "history.jsonl");
+        File.WriteAllLines(path,
+        [
+            "root:x:0:0:not a run at all",
+            """{"When":"2026-12-01T10:00:00+00:00","Items":null}""",
+            """{"When":"2026-12-01T10:00:00+00:00","Items":[null]}""",
+        ]);
+        CleanupInsights.Record(new CleanupRun
+        {
+            When = DateTimeOffset.UtcNow, Items = [new CleanupRunItem { Id = "a", Name = "A", FreedBytes = 5 }],
+        }, path);
+
+        var runs = CleanupInsights.History(path);
+        runs.Should().ContainSingle();
+        CleanupInsights.Totals(runs).FreedBytes.Should().Be(5);
+        File.ReadAllText(path).Should().NotContain("not a run at all");
+    }
+
     // ---------------------------------------------------------------- time stamps
 
     /// <summary>A folder holding one file whose modified time .NET cannot represent, or null when

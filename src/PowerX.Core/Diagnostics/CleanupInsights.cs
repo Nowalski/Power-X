@@ -357,7 +357,10 @@ public static class CleanupInsights
         if (path is null) return;
         try
         {
-            var lines = File.Exists(path) ? File.ReadAllLines(path).ToList() : [];
+            // Only lines that are runs are carried over. The file is the user's: a link put in its
+            // place would otherwise have this elevated copy hand them the text of a file they may
+            // not read, and a damaged line would push a real run out of the last MaxHistory.
+            var lines = File.Exists(path) ? File.ReadLines(path).Where(l => ParseRun(l) is not null).ToList() : [];
             lines.Add(JsonSerializer.Serialize(run, Json));
             if (lines.Count > MaxHistory) lines = lines.Skip(lines.Count - MaxHistory).ToList();
             string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -365,6 +368,17 @@ public static class CleanupInsights
             File.Move(tmp, path, overwrite: true);
         }
         catch (Exception) { /* history is a convenience */ }
+    }
+
+    /// <summary>One history line, or null when it is not a complete run: "Items": null and null
+    /// entries deserialize without a word and then throw in every total made from them.</summary>
+    private static CleanupRun? ParseRun(string line)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<CleanupRun>(line, Json) is { Items: not null } r && r.Items.All(i => i is not null) ? r : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     /// <summary>Past runs, newest first. Unreadable lines are skipped.</summary>
@@ -378,8 +392,7 @@ public static class CleanupInsights
             foreach (var line in File.ReadAllLines(path).Reverse())
             {
                 if (list.Count >= max) break;
-                try { if (JsonSerializer.Deserialize<CleanupRun>(line, Json) is { } r) list.Add(r); }
-                catch (JsonException) { }
+                if (ParseRun(line) is { } r) list.Add(r);
             }
         }
         catch (Exception) { }
