@@ -103,7 +103,9 @@ public sealed partial class ReliabilityPage : Page
               + $"and {Plural(s.FailedUpdates, "failed update")}.";
 
         Design.Show(RebootBar, s.PendingReboot.Pending);
-        RebootBar.Message = string.Join("\n", s.PendingReboot.Reasons);
+        RebootBar.Message = s.PendingReboot.Reasons.Count > 1
+            ? string.Join("\n", s.PendingReboot.Reasons.Select(r => "\u2022  " + r))
+            : string.Join("\n", s.PendingReboot.Reasons);
 
         Tiles.Children.Clear();
         Tiles.Children.Add(Tile("Up for", FormatSpan(s.Uptime),
