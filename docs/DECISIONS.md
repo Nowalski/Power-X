@@ -4,6 +4,18 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-052 - Visual polish: one label, words for every state, the accent on the safe choice
+**Date** 2026-12-21
+**Decision** A second pass over every page, in three parallel reviews from real screenshots in both themes and at 1024x700.
+- **Labels come from one place** (`Design.Chip` with a `ChipTone`). A label states something the row needs to be judged by; IDs, logs and other plain facts are plain text.
+- **A state is always said in words**, with colour only as support. Unknown is neither green nor red.
+- **The accent marks the safe choice.** On Tweaks it moved from the most aggressive profile to Recommended.
+- **No dead controls.** Debloat packages that Windows keeps are listed last, without a tick box. Rare actions (Firewall export, Windows' own console) sit in a More menu.
+- **A flipped switch updates its own row**, so the list keeps its place and the keyboard focus.
+**Status** Done.
+
+---
+
 ## D-051 - Bug hunt: exact names, no user-level overrides for elevated launches, unknown is not off
 **Date** 2026-12-21
 **Decision** Three parallel reviews (cleanup and storage, system data and CLI, app) after 0.1.33. The rules that came out of it:
