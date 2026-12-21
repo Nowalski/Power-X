@@ -17,12 +17,29 @@
                     <TextBlock Text="One click applies a named set. You see exactly what changes and confirm first, and every item stays individually reversible."
                                Style="{StaticResource MutedStyle}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left" />
                 </StackPanel>
-                <!-- Cards fill the row: as many columns as fit at 232 px, widened to share the width
-                     (five across at 1600 px, two at 1024 px), so no empty band is left on the right.
-                     Every card takes the height of the tallest one at that width, which keeps the
+                <!-- Four cards that fill the row: four across at 1600 px, two by two at 1024 px. The
+                     code-behind keeps the panel from settling on three, which left a hole beside
+                     the fourth. Every card takes the height of the tallest one at that width, which keeps the
                      buttons on one line and never trims a description. -->
                 <ctl:WrapPanel x:Name="ProfileStrip" HorizontalSpacing="12" VerticalSpacing="12"
-                               MinItemWidth="232" />
+                               MinItemWidth="232" SizeChanged="ProfileStrip_SizeChanged" />
+
+                <!-- Undoing everything is not one more profile to choose from: a row of its own, where
+                     its name fits on one line at every width. -->
+                <Border Style="{StaticResource CardStyle}" Padding="16,12" Margin="0,4,0,0">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="RestoreName" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="RestoreText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button x:Name="RestoreButton" Grid.Column="1" Content="Preview &amp; restore" VerticalAlignment="Center"
+                                AutomationProperties.Name="Preview and restore Windows defaults" Click="ProfileApply_Click" />
+                    </Grid>
+                </Border>
             </StackPanel>
 
             <InfoBar IsOpen="True" Severity="Informational" IsClosable="False"

@@ -39,12 +39,25 @@ public sealed partial class TweaksPage : Page
 
     private void Session_Changed(object? sender, EventArgs e)
     {
-        if (!TweakSession.Busy) Rebuild();
+        if (!TweakSession.Busy) RefreshRows();
         ApplyBusy();
     }
 
-    /// <summary>The per-tweak switches, to switch them off while a change runs.</summary>
-    private readonly List<(ToggleSwitch Switch, bool Togglable)> _toggles = [];
+    /// <summary>A tweak's row on screen: the parts that change with its state.</summary>
+    private sealed class Row(ToggleSwitch toggle, TextBlock hint)
+    {
+        public ToggleSwitch Switch { get; } = toggle;
+        public TextBlock Hint { get; } = hint;
+        public bool Togglable { get; set; }
+    }
+
+    /// <summary>The rows on screen, by tweak id.</summary>
+    private readonly Dictionary<string, Row> _rows = new(StringComparer.Ordinal);
+
+    /// <summary>The tweak or profile whose change this page started. Its own switch or button stays
+    /// enabled while it runs, because a control that is switched off loses the keyboard focus. A
+    /// second press does nothing: <see cref="TweakSession"/> takes one change at a time.</summary>
+    private string? _activeId;
 
     /// <summary>
     /// While any tweak change runs (here or in Settings), the profile buttons and every switch
@@ -54,8 +67,8 @@ public sealed partial class TweaksPage : Page
     private void ApplyBusy()
     {
         bool busy = TweakSession.Busy;
-        foreach (var b in _profileButtons) b.IsEnabled = !busy;
-        foreach (var (sw, togglable) in _toggles) sw.IsEnabled = togglable && !busy;
+        foreach (var b in _profileButtons) b.IsEnabled = !busy || (string)b.Tag == _activeId;
+        foreach (var (id, row) in _rows) row.Switch.IsEnabled = row.Togglable && (!busy || id == _activeId);
         if (busy && TweakSession.Activity is { } what) Summary.Text = what;
     }
 
@@ -67,7 +80,25 @@ public sealed partial class TweaksPage : Page
         ProfileStrip.Children.Clear();
         _profileButtons.Clear();
         foreach (var profile in Profiles.All)
-            ProfileStrip.Children.Add(BuildProfileCard(profile));
+        {
+            if (profile.Tone != ProfileTone.Restore)
+            {
+                ProfileStrip.Children.Add(BuildProfileCard(profile));
+                continue;
+            }
+            RestoreName.Text = profile.Name;
+            RestoreText.Text = profile.Description;
+            RestoreButton.Tag = profile.Id;
+            _profileButtons.Add(RestoreButton);
+        }
+    }
+
+    /// <summary>Four columns or two, never three: where three cards of 232 px would fit but not
+    /// four, a wider minimum makes it two by two.</summary>
+    private void ProfileStrip_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double min = e.NewSize.Width is >= 720 and < 964 ? 320 : 232;
+        if (ProfileStrip.MinItemWidth != min) ProfileStrip.MinItemWidth = min;
     }
 
     private static (string Tone, string Glyph, Windows.UI.Color Color) ProfileLook(ProfileTone tone) => tone switch
@@ -133,9 +164,7 @@ public sealed partial class TweaksPage : Page
         head.Children.Add(badge);
         head.Children.Add(titleText);
 
-        var count = profile.Tone == ProfileTone.Restore
-            ? "Undoes every applied tweak"
-            : $"{profile.TweakIds.Count} tweak{Fmt.S(profile.TweakIds.Count)} · all reversible";
+        var count = $"{profile.TweakIds.Count} tweak{Fmt.S(profile.TweakIds.Count)} · all reversible";
 
         // No line cap: the strip sizes every card to the tallest description at the current width.
         var desc = Muted(profile.Description, 12);
@@ -149,11 +178,14 @@ public sealed partial class TweaksPage : Page
         footer.Children.Add(Muted(count, 11, tertiary: true));
         var apply = new Button
         {
-            Content = profile.Tone == ProfileTone.Restore ? "Preview & restore" : "Preview & apply",
+            Content = "Preview & apply",
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Tag = profile.Id,
         };
-        if (profile.Tone == ProfileTone.Aggressive)
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(apply, $"Preview and apply {profile.Name}");
+        // The highlight goes to the safe set most people want. It used to sit on the aggressive
+        // one, which read as a suggestion for this PC; Health check makes that one where it applies.
+        if (profile.Tone == ProfileTone.Conservative)
             apply.Style = (Style)AppResources.Get("AccentButtonStyle");
         apply.Click += ProfileApply_Click;
         apply.IsEnabled = !TweakSession.Busy;
@@ -186,7 +218,13 @@ public sealed partial class TweaksPage : Page
         bool restore = profile.Tone == ProfileTone.Restore;
         // Taken before the preview is shown, so a double click (or a switch, or Settings) cannot
         // start a second change while this one is being confirmed or applied.
-        if (!TweakSession.TryBegin(restore ? "Restoring Windows defaults…" : $"Applying {profile.Name}…")) return;
+        string? before = _activeId;
+        _activeId = profile.Id;
+        if (!TweakSession.TryBegin(restore ? "Restoring Windows defaults…" : $"Applying {profile.Name}…"))
+        {
+            _activeId = before;
+            return;
+        }
         try
         {
             await ApplyProfileAsync(profile, restore);
@@ -199,6 +237,7 @@ public sealed partial class TweaksPage : Page
         finally
         {
             TweakSession.End();
+            _activeId = null;
         }
     }
 
@@ -340,17 +379,30 @@ public sealed partial class TweaksPage : Page
         RenderList();
     }
 
+    /// <summary>After a change: the same rows with their new states, updated where they are. Which
+    /// rows are shown does not depend on a state, and rebuilding them all took the keyboard focus
+    /// off the switch that had just been flipped.</summary>
+    private void RefreshRows()
+    {
+        _statuses = _engine.GetAllStatus();
+        foreach (var status in _statuses)
+            if (_rows.TryGetValue(status.Definition.Id, out var row)) ShowState(row, status);
+        UpdateSummary();
+    }
+
     private void Refilter()
     {
         RenderList();
         ApplyBusy();   // while a change runs, the summary line goes on saying what it is doing
     }
 
+    private void UpdateSummary() =>
+        Summary.Text = $"{_statuses.Count} tweak{Fmt.S(_statuses.Count)} · {_statuses.Count(s => s.State == TweakState.Applied)} applied";
+
     private void RenderList()
     {
         var all = _statuses;
-        int applied = all.Count(s => s.State == TweakState.Applied);
-        Summary.Text = $"{all.Count} tweak{Fmt.S(all.Count)} · {applied} applied";
+        UpdateSummary();
 
         IEnumerable<TweakStatus> shown = all;
         if (_recOnly) shown = shown.Where(s => s.Definition.Recommended);
@@ -363,7 +415,7 @@ public sealed partial class TweaksPage : Page
                 s.Definition.Tags.Any(t => t.Contains(_filter, StringComparison.OrdinalIgnoreCase)));
 
         Sections.Children.Clear();
-        _toggles.Clear();
+        _rows.Clear();
         foreach (var group in shown
                      .GroupBy(s => s.Definition.Category)
                      .OrderBy(g => g.Key))
@@ -371,7 +423,7 @@ public sealed partial class TweaksPage : Page
             Sections.Children.Add(new TextBlock
             {
                 Text = group.Key,
-                Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"),
+                Style = (Style)AppResources.Get("SectionHeaderStyle"),
                 Margin = new Thickness(2, 14, 0, 4),
             });
             foreach (var status in group.OrderByDescending(s => s.Definition.Recommended).ThenBy(s => s.Definition.Name))
@@ -392,33 +444,32 @@ public sealed partial class TweaksPage : Page
     {
         var d = status.Definition;
 
-        var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        chips.Children.Add(Chip(RiskLabel(d.Risk), Design.RiskBrush(d.Risk)));
-        if (d.Recommended)
-            chips.Children.Add(Chip("Recommended", (Brush)AppResources.Get("SystemFillColorSuccessBrush")));
-        if (d.Restart != RestartScope.None)
-            chips.Children.Add(Chip($"needs {d.Restart.Label()}", (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
-
         // Wraps, so a long name pushes its chips onto a second line instead of under the switch.
-        var title = new PowerX.App.Controls.WrapPanel { HorizontalSpacing = 10, VerticalSpacing = 4 };
+        var title = new PowerX.App.Controls.WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 4 };
         title.Children.Add(new TextBlock { Text = d.Name, Style = (Style)AppResources.Get("BodyStrongTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
-        title.Children.Add(chips);
+        if (d.Recommended) title.Children.Add(Design.Chip("Recommended", ChipTone.Good));
+        // Most tweaks are low risk; colour is kept for the ones to think about.
+        title.Children.Add(d.Risk switch
+        {
+            TweakRisk.Low => Design.Chip("Low risk"),
+            TweakRisk.Moderate => Design.Chip("Moderate risk", ChipTone.Caution),
+            TweakRisk.Advanced => Design.Chip(RiskLabel(d.Risk), ChipTone.Caution),
+            _ => Design.Chip(RiskLabel(d.Risk), ChipTone.Bad),
+        });
+        if (d.Restart != RestartScope.None)
+            title.Children.Add(Design.Chip($"Needs {d.Restart.Label()}"));
 
         var text = new StackPanel { Spacing = 3 };
         text.Children.Add(title);
         text.Children.Add(Muted(d.WhatItDoes, 13));
         text.Children.Add(Muted($"Downside: {d.Downside}", 12, tertiary: true));
-        if (!string.IsNullOrEmpty(status.Note))
-            text.Children.Add(Muted(status.Note!, 12, tertiary: true));
+        var hint = Muted("", 12, tertiary: true);
+        text.Children.Add(hint);
 
-        // Custom = some of a multi-value tweak's keys are set: treat as "off", let the user apply all.
-        bool togglable = status.State is TweakState.Applied or TweakState.Default or TweakState.Custom;
         // MinWidth 0, as on Startup and Scheduled tasks: the default 154 px left a wide empty gap
         // between "On" and the card edge. On and Off share one cell, so the switches still line up.
         var toggle = new ToggleSwitch
         {
-            IsOn = status.State == TweakState.Applied,
-            IsEnabled = togglable && !TweakSession.Busy,
             OnContent = "On",
             OffContent = "Off",
             VerticalAlignment = VerticalAlignment.Center,
@@ -427,12 +478,9 @@ public sealed partial class TweaksPage : Page
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, d.Name);
         toggle.Toggled += Toggle_Toggled;
-        _toggles.Add((toggle, togglable));
-
-        if (status.State == TweakState.Custom)
-            text.Children.Add(Muted("Partially configured. Turn it on to apply the rest, or off to restore defaults.", 12, tertiary: true));
-        else if (!togglable)
-            text.Children.Add(Muted(status.Note ?? "Not available on this edition or build of Windows.", 12, tertiary: true));
+        var row = _rows[d.Id] = new Row(toggle, hint);
+        ShowState(row, status);
+        toggle.IsEnabled = row.Togglable && (!TweakSession.Busy || d.Id == _activeId);
 
         var grid = new Grid { ColumnSpacing = 12 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -450,6 +498,30 @@ public sealed partial class TweaksPage : Page
         };
     }
 
+    /// <summary>Put a tweak's state into its row: the switch, and the line that explains a state
+    /// that is not simply on or off.</summary>
+    private void ShowState(Row row, TweakStatus status)
+    {
+        bool on = status.State == TweakState.Applied;
+        if (row.Switch.IsOn != on)
+        {
+            row.Switch.Toggled -= Toggle_Toggled;
+            row.Switch.IsOn = on;
+            row.Switch.Toggled += Toggle_Toggled;
+        }
+
+        // Custom = some of a multi-value tweak's keys are set: treat as "off", let the user apply all.
+        row.Togglable = status.State is TweakState.Applied or TweakState.Default or TweakState.Custom;
+        var lines = new List<string>();
+        if (!string.IsNullOrEmpty(status.Note)) lines.Add(status.Note);
+        if (status.State == TweakState.Custom)
+            lines.Add("Partly set. Switch it on to apply the rest.");
+        else if (!row.Togglable && lines.Count == 0)
+            lines.Add("Not available on this edition or build of Windows.");
+        row.Hint.Text = string.Join('\n', lines);
+        row.Hint.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private async void Toggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (sender is not ToggleSwitch { Tag: string id } sw) return;
@@ -464,7 +536,9 @@ public sealed partial class TweaksPage : Page
         void Revert(bool on) { sw.Toggled -= Toggle_Toggled; sw.IsOn = on; sw.Toggled += Toggle_Toggled; }
 
         // Another change is running (a profile, or Settings' restore): this one waits its turn.
-        if (!TweakSession.TryBegin($"Changing {def.Name}…")) { Revert(currentlyOn); return; }
+        string? before = _activeId;
+        _activeId = id;
+        if (!TweakSession.TryBegin($"Changing {def.Name}…")) { _activeId = before; Revert(currentlyOn); return; }
         TweakRecordView? rec = null;
         try
         {
@@ -488,6 +562,7 @@ public sealed partial class TweaksPage : Page
         finally
         {
             TweakSession.End();
+            _activeId = null;
         }
 
         if (!rec.Success)
@@ -525,14 +600,5 @@ public sealed partial class TweaksPage : Page
         FontSize = size,
         TextWrapping = TextWrapping.Wrap,
         Foreground = (Brush)AppResources.Get(tertiary ? "TextFillColorTertiaryBrush" : "TextFillColorSecondaryBrush"),
-    };
-
-    private Border Chip(string text, Brush fg) => new()
-    {
-        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
-        CornerRadius = new CornerRadius(4),
-        Padding = new Thickness(7, 1, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
     };
 }
