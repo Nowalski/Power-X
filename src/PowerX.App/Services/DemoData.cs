@@ -23,6 +23,13 @@ internal static class DemoData
     private static double Wave(long tick, double baseline, double amp, double periodTicks, double phase) =>
         Math.Clamp(baseline + amp * Math.Sin((tick / periodTicks + phase) * 2 * Math.PI), 0, 100);
 
+    /// <summary>The PC in the page header: sample hardware, like everything else in demo mode.</summary>
+    public static SystemInfo PcInfo(SystemInfo real) => real with
+    {
+        WindowsEdition = "Windows 11 Pro", DisplayVersion = "25H2", Build = 26200, UpdateBuildRevision = 7462,
+        CpuName = "AMD Ryzen 7 9800X3D 8-Core Processor",
+    };
+
     public static CpuMetrics Cpu(long tick)
     {
         double total = Wave(tick, 27, 9, 23, 0) + Wave(tick, 0, 4, 6.5, 0.3);

@@ -30,7 +30,7 @@ public sealed partial class HomePage : Page
         TopProcesses.ItemsSource = _top;
         for (int i = 0; i < TopCount; i++) _top.Add(new NameValueVm());
 
-        var info = SystemInfoProvider.Collect();
+        var info = DemoData.Active ? DemoData.PcInfo(SystemInfoProvider.Collect()) : SystemInfoProvider.Collect();
         bool showElevationWarning = !info.IsElevated && !DemoData.Active;
         SubHeadline.Text = $"{info.WindowsEdition} · build {info.BuildString} · {info.CpuName} · {Fmt.Bytes(info.TotalPhysicalMemory)} RAM"
                            + (showElevationWarning ? "  ·  not running as administrator" : "");
