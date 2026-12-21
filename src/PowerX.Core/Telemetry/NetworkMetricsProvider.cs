@@ -22,7 +22,9 @@ public sealed class NetworkMetricsProvider
     // The trade is that a change in the adapter *set* or in link state can be up to this old.
     private static readonly TimeSpan TopologyMaxAge = TimeSpan.FromSeconds(5);
     private NetworkInterface[] _nics = [];
-    private DateTimeOffset _nicsAt = DateTimeOffset.MinValue;
+    // Uptime, not the wall clock: when the clock was set back (time sync, dual boot) the age went
+    // negative and the adapter list stayed frozen until the clock had caught up.
+    private long _nicsAtMs;
 
     // What an enumerated interface reports about itself apart from its counters: names, MAC and
     // addresses. Windows captures all of it when the interface object is made, so it cannot
@@ -38,15 +40,15 @@ public sealed class NetworkMetricsProvider
     public NetworkMetricsProvider(ILogger<NetworkMetricsProvider>? log = null)
         => _log = log ?? NullLogger<NetworkMetricsProvider>.Instance;
 
-    private NetworkInterface[] Interfaces(DateTimeOffset now)
+    private NetworkInterface[] Interfaces()
     {
-        if (_nics.Length > 0 && now - _nicsAt < TopologyMaxAge) return _nics;
+        if (_nics.Length > 0 && Environment.TickCount64 - _nicsAtMs < (long)TopologyMaxAge.TotalMilliseconds) return _nics;
         _nics = NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
             .Where(n => !IsPseudoInterface(n))
             .ToArray();
         _info = new NicInfo?[_nics.Length];
-        _nicsAt = now;
+        _nicsAtMs = Environment.TickCount64;
         return _nics;
     }
 
@@ -58,7 +60,7 @@ public sealed class NetworkMetricsProvider
             var list = new List<NetworkInterfaceMetrics>();
             var next = new Dictionary<string, (long, long, DateTimeOffset)>();
 
-            var nics = Interfaces(now);
+            var nics = Interfaces();
             var infos = _info;
             for (int k = 0; k < nics.Length; k++)
             {

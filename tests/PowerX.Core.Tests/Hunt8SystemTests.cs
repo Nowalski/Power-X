@@ -83,3 +83,36 @@ public class Hunt8CrashTests
         finally { Directory.Delete(dir, recursive: true); }
     }
 }
+
+public class Hunt8NetworkTests
+{
+    private static NetworkConnection Bound(string address, bool exposed) => new()
+    {
+        Protocol = "UDP", Pid = 900, ProcessName = "svchost.exe", LocalAddress = address, LocalPort = 1900,
+        RemoteAddress = null, RemotePort = 0, State = "", IsListening = true, Exposed = exposed,
+    };
+
+    [Fact]
+    public void A_port_bound_to_loopback_and_the_lan_is_reachable()
+    {
+        var ports = ConnectionProvider.ListeningPorts([Bound("127.0.0.1", false), Bound("192.168.1.20", true)]);
+        ports.Should().ContainSingle().Which.Exposed.Should().BeTrue();
+
+        ConnectionProvider.ListeningPorts([Bound("127.0.0.1", false)]).Should().ContainSingle().Which.Exposed.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_router_on_the_way_shows_the_measured_time()
+    {
+        var router = IPAddress.Parse("10.0.0.1");
+        NetTools.HopLine(3, IPStatus.TtlExpired, reported: 0, measured: 17, router, "").Should().Contain("17 ms").And.Contain("10.0.0.1");
+        NetTools.HopLine(9, IPStatus.Success, reported: 21, measured: 30, router, "host").Should().Contain("21 ms").And.Contain("[host]");
+    }
+
+    [Fact]
+    public void A_hop_that_never_answered_has_no_time()
+    {
+        string line = NetTools.HopLine(4, IPStatus.TimedOut, 0, 4000, IPAddress.Any, "");
+        line.Should().Contain("*").And.Contain("no reply").And.NotContain("ms").And.NotContain("0.0.0.0");
+    }
+}

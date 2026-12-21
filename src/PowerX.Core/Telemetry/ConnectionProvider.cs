@@ -71,7 +71,9 @@ public static class ConnectionProvider
     public static IReadOnlyList<NetworkConnection> ListeningPorts(IReadOnlyList<NetworkConnection> conns) => conns
         .Where(c => c.IsListening)
         .GroupBy(c => (c.Protocol, c.LocalPort, c.Pid))
-        .Select(g => g.First())
+        // One port can be bound to loopback and to a LAN address at once (SSDP on UDP 1900 is).
+        // The table lists loopback first, and showing that row called the port "this PC only".
+        .Select(g => g.FirstOrDefault(c => c.Exposed) ?? g.First())
         .OrderBy(c => c.LocalPort)
         .ThenBy(c => c.Protocol, StringComparer.Ordinal)
         .ToList();

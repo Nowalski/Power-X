@@ -74,7 +74,12 @@ public static class NetworkAdapterControl
                 return ActionResult.Fail("Adapter not found. It may have been removed or renamed.");
 
             using var result = session.InvokeMethod(Namespace, instances.Current, enabled ? "Enable" : "Disable", null);
-            return ActionResult.Ok;
+            // The call itself can succeed while the method reports a failure in its return value
+            // (access denied, a driver that refuses); that used to be shown as done.
+            uint code = result?.ReturnValue?.Value is { } rv ? Convert.ToUInt32(rv) : 0;
+            return code == 0
+                ? ActionResult.Ok
+                : ActionResult.Fail($"Windows could not {(enabled ? "enable" : "disable")} the adapter (code {code}).");
         }
         catch (CimException cex) { return ActionResult.Fail(cex.Message); }
         catch (UnauthorizedAccessException) { return ActionResult.Fail("Administrator rights required."); }

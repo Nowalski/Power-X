@@ -19,7 +19,13 @@ public static class NetTools
         {
             try
             {
-                var reply = await ping.SendPingAsync(host, TimeSpan.FromSeconds(4), buffer, cancellationToken: ct);
+                PingReply reply;
+                try { reply = await ping.SendPingAsync(host, TimeSpan.FromSeconds(4), buffer, cancellationToken: ct); }
+                catch (PingException) when (i > 0)
+                {
+                    total++;   // the connection dropped part-way: an attempt that got no answer is a loss
+                    throw;
+                }
                 total++;
                 if (reply.Status == IPStatus.Success)
                 {
@@ -82,20 +88,41 @@ public static class NetTools
             var opts = new PingOptions(ttl, true);
             try
             {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 var reply = await ping.SendPingAsync(target, TimeSpan.FromSeconds(4), buffer, opts, ct);
+                clock.Stop();
                 string name = "";
                 if (reply.Address is not null && !reply.Address.Equals(IPAddress.Any))
                 {
                     try { name = (await Dns.GetHostEntryAsync(reply.Address.ToString(), ct)).HostName; } catch { }
                 }
-                onLine($"{ttl,2}  {reply.RoundtripTime,4} ms  {reply.Address}{(name.Length > 0 ? $"  [{name}]" : "")}");
+                onLine(HopLine(ttl, reply.Status, reply.RoundtripTime, clock.ElapsedMilliseconds, reply.Address, name));
                 if (reply.Status == IPStatus.Success) { onLine("\nTrace complete."); return; }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return;   // stopped by the user, not a hop that failed
             }
             catch (Exception ex)
             {
                 onLine($"{ttl,2}  *  {ex.Message}");
             }
         }
+    }
+
+    /// <summary>
+    /// One traceroute hop. .NET only fills in a reply's round-trip time when the target itself
+    /// answered, so every router on the way read "0 ms", and a hop that never answered read
+    /// "0 ms  0.0.0.0". Those hops use the time measured around the call instead.
+    /// </summary>
+    internal static string HopLine(int ttl, IPStatus status, long reported, long measured, IPAddress? address, string name)
+    {
+        if (status == IPStatus.TimedOut || address is null || address.Equals(IPAddress.Any))
+            return $"{ttl,2}     *     {(status == IPStatus.TimedOut ? "no reply" : status.ToString())}";
+
+        long ms = status == IPStatus.Success ? reported : measured;
+        string note = status is IPStatus.Success or IPStatus.TtlExpired or IPStatus.TimeExceeded ? "" : $"  ({status})";
+        return $"{ttl,2}  {ms,4} ms  {address}{(name.Length > 0 ? $"  [{name}]" : "")}{note}";
     }
 
     public static async Task DnsLookupAsync(string host, Action<string> onLine, CancellationToken ct)
