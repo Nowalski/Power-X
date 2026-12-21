@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace PowerX.Core.Diagnostics;
@@ -470,6 +471,19 @@ public static partial class CleanupScanner
                 Description = "Steam's web cache, game shader caches and download manifests. Games, saves and workshop items stay. Games compile shaders again on their next launch (a short stutter). Close Steam first.",
             };
 
+        // Steam libraries on other drives keep their own shader cache. A location of its own, not
+        // more folders of the one above: that one's size counts towards the system drive.
+        if (env.SteamPath is { } install)
+        {
+            var shaders = SteamLibraryShaderFolders(install, env);
+            if (shaders.Length > 0)
+                yield return new CleanupTarget
+                {
+                    Id = "steam-library-cache", Name = "Steam shader caches (other libraries)", Paths = shaders,
+                    Description = "Shader caches in the Steam libraries you added besides Steam's own folder. Games, saves and workshop items stay. Games compile shaders again on their next launch (a short stutter). Close Steam first.",
+                };
+        }
+
         if (local is not null)
         {
             string saved = Join(local, @"EpicGamesLauncher\Saved");
@@ -497,6 +511,46 @@ public static partial class CleanupScanner
                 Id = "gpu-installers", Name = "Graphics driver installer leftovers", Paths = gpu, NeedsAdmin = true, RecommendedDefault = true,
                 Description = "Setup files the NVIDIA and AMD driver installers unpacked to C:\\NVIDIA\\DisplayDriver and C:\\AMD. The driver is already installed; download a fresh installer if you ever need it again.",
             };
+    }
+
+    [GeneratedRegex("""^[ \t]*"(?:path|\d{1,4})"[ \t]+"((?:[^"\\\r\n]|\\.)+)"[ \t]*\r?$""", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex SteamLibraryPath();
+
+    /// <summary>The library folders listed in Steam's libraryfolders.vdf: "path" lines, or in files
+    /// of older clients the numbered lines themselves. (The "apps" list also has numbered lines, of
+    /// sizes; they are not paths and <see cref="AcceptEnvRoot"/> refuses them.)</summary>
+    internal static IReadOnlyList<string> ParseSteamLibraries(string vdf) =>
+        SteamLibraryPath().Matches(vdf)
+            .Select(m => m.Groups[1].Value.Replace(@"\\", @"\"))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>
+    /// The per-game folders (named by app id) in the shader cache of every other Steam library. The
+    /// list is a file any program of the user can rewrite, so each library passes the same checks as
+    /// a cache folder from an environment variable, and even then only numbered folders under
+    /// steamapps\shadercache are taken, never the library or the shader cache as a whole.
+    /// </summary>
+    internal static string[] SteamLibraryShaderFolders(string steamPath, CleanupEnvironment env)
+    {
+        string text;
+        try
+        {
+            var list = new FileInfo(Join(steamPath, @"steamapps\libraryfolders.vdf"));
+            if (!list.Exists || list.Length > 1024 * 1024) return [];
+            text = File.ReadAllText(list.FullName);
+        }
+        catch (Exception) { return []; }
+
+        return ParseSteamLibraries(text)
+            .Select(p => AcceptEnvRoot(p, env)).OfType<string>()
+            .Where(p => !SamePathText(p, steamPath))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(p => Join(p, @"steamapps\shadercache"))
+            .SelectMany(dir => SubfolderNames(dir)
+                .Where(n => n.Length <= 10 && n.All(char.IsAsciiDigit))
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .Select(n => Path.Combine(dir, n)))
+            .ToArray();
     }
 
     /// <summary>"Default", "Profile N" and the "WV2Profile_*" folders a WebView2 host (new Teams)

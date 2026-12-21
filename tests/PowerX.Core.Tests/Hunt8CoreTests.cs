@@ -148,6 +148,44 @@ public sealed class Hunt8CoreTests : IDisposable
         File.ReadAllText(path).Should().NotContain("not a run at all");
     }
 
+    // ---------------------------------------------------------------- Steam libraries
+
+    [Fact]
+    public void Steam_libraries_are_read_from_new_and_old_library_files()
+    {
+        const string current = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t\t\"label\"\t\t\"\"\n" +
+                               "\t\t\"apps\"\n\t\t{\n\t\t\t\"440\"\t\t\"25000000\"\n\t\t}\n\t}\n\t\"1\"\r\n\t{\r\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\r\n\t}\n}\n";
+        CleanupScanner.ParseSteamLibraries(current).Should().Contain([@"C:\Program Files (x86)\Steam", @"D:\SteamLibrary"]);
+        CleanupScanner.ParseSteamLibraries("\"LibraryFolders\"\n{\n\t\"1\"\t\t\"E:\\\\Games\"\n}").Should().Equal(@"E:\Games");
+        CleanupScanner.ParseSteamLibraries("").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Shader_caches_of_other_steam_libraries_are_offered_by_app_folder_only()
+    {
+        using var m = new FakeMachine();
+        string steam = m.Dir(m.Base, "Steam");
+        string lib = m.Dir(m.Profile, "SteamLibrary");
+        string app = m.Dir(lib, @"steamapps\shadercache\1091500");
+        m.Dir(lib, @"steamapps\shadercache\not-an-app");
+        m.Dir(lib, @"steamapps\common\Game");
+        // Outside the profile on the system drive, inside Windows, and relative: all refused.
+        m.Dir(m.Base, @"elsewhere\steamapps\shadercache\440");
+        m.Dir(m.Windows, @"steamapps\shadercache\440");
+        static string Q(string p) => p.Replace(@"\", @"\\");
+        m.Dir(steam, "steamapps");
+        File.WriteAllLines(FakeMachine.P(steam, @"steamapps\libraryfolders.vdf"),
+            new[] { steam, lib, Path.Combine(m.Base, "elsewhere"), m.Windows, "SteamLibrary" }.Select(p => $"\t\t\"path\"\t\t\"{Q(p)}\""));
+
+        var t = CleanupScanner.BuildTargets(m.Env(steam: steam)).Single(x => x.Id == "steam-library-cache");
+        t.Paths.Should().Equal(app);
+        t.Group.Should().Be(CleanupGroup.Apps);
+        t.RecommendedDefault.Should().BeFalse();
+
+        File.Delete(FakeMachine.P(steam, @"steamapps\libraryfolders.vdf"));
+        CleanupScanner.BuildTargets(m.Env(steam: steam)).Should().NotContain(x => x.Id == "steam-library-cache");
+    }
+
     // ---------------------------------------------------------------- time stamps
 
     /// <summary>A folder holding one file whose modified time .NET cannot represent, or null when

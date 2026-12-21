@@ -108,7 +108,7 @@ public static class CleanupInsights
         "edge-cache" or "chrome-cache" or "inet-cache" or "firefox-cache" or "brave-cache"
             or "vivaldi-cache" or "opera-cache" or "opera-gx-cache" => CleanupGroup.Browsers,
         "teams-cache" or "discord-cache" or "slack-cache" or "spotify-cache" or "zoom-cache" or "vscode-cache"
-            or "steam-cache" or "epic-cache" or "gpu-installers" => CleanupGroup.Apps,
+            or "steam-cache" or "steam-library-cache" or "epic-cache" or "gpu-installers" => CleanupGroup.Apps,
         "npm-cache" or "yarn-cache" or "pip-cache" or "nuget-cache" or "gradle-cache" or "cargo-cache"
             or "go-cache" or "pnpm-store" => CleanupGroup.Developer,
         "crash-dumps" or "kernel-dumps" or "setup-logs" => CleanupGroup.DiagnosticData,
