@@ -150,9 +150,15 @@ public static class SystemSnapshot
         e.Name,
         e.Enabled ? "enabled" : "disabled");
 
-    private static List<SnapshotItem> CaptureScheduledTasks() => ScheduledTasks.Enumerate()
-        .Select(t => new SnapshotItem(t.Path.ToLowerInvariant(), t.Name, t.Enabled ? "enabled" : "disabled"))
-        .ToList();
+    private static List<SnapshotItem> CaptureScheduledTasks()
+    {
+        var items = ScheduledTasks.Enumerate()
+            .Select(t => new SnapshotItem(t.Path.ToLowerInvariant(), t.Name, t.Enabled ? "enabled" : "disabled"))
+            .ToList();
+        // Enumerate returns an empty list when the Task Scheduler cannot be reached. Windows itself
+        // always has some, so empty means "not read" here, not "every task was removed".
+        return items.Count > 0 ? items : throw new InvalidOperationException("Task Scheduler returned no tasks.");
+    }
 
     private static List<SnapshotItem> CaptureServices() => ServiceProvider.Enumerate()
         .Where(s => s.StartMode is ServiceStartMode2.Automatic or ServiceStartMode2.AutomaticDelayed or ServiceStartMode2.Disabled)
@@ -213,7 +219,16 @@ public static class SystemSnapshot
     {
         Directory.CreateDirectory(Dir);
         string file = Path.Combine(Dir, FileNameFor(snapshot.TakenAt));
-        File.WriteAllText(file, JsonSerializer.Serialize(snapshot, Json));
+        // Written beside it and moved into place: the elevated app must not write through a link
+        // left at this predictable name, and a crash half-way must not leave a snapshot that
+        // cannot be loaded as the newest one.
+        string tmp = SafeFile.WriteNewTemp(file, JsonSerializer.Serialize(snapshot, Json));
+        try { File.Move(tmp, file, overwrite: true); }
+        catch (Exception)
+        {
+            try { File.Delete(tmp); } catch (Exception) { /* nothing else to try */ }
+            throw;
+        }
         Prune();
     }
 
@@ -310,8 +325,8 @@ public static class SystemSnapshot
 
             // Two entries can legitimately share a key (an installer that registers the same
             // display name twice), so collapse rather than let ToDictionary throw.
-            var before = ByKey(from.Items.GetValueOrDefault(cat));
-            var after = ByKey(to.Items.GetValueOrDefault(cat));
+            var before = ByKey(Comparable(cat, from.Items.GetValueOrDefault(cat)));
+            var after = ByKey(Comparable(cat, to.Items.GetValueOrDefault(cat)));
 
             foreach (var (key, item) in after)
             {
@@ -338,6 +353,27 @@ public static class SystemSnapshot
             .ToList();
 
         return new SnapshotDiff(from.TakenAt, to.TakenAt, changes);
+    }
+
+    /// <summary>
+    /// The items to compare. Windows makes a copy of every per-user service at each sign-in, named
+    /// after the original plus a new suffix ("WpnUserService_5e3c1"), so every restart showed a
+    /// dozen services as removed and added. The copies are left out when the original is listed.
+    /// </summary>
+    private static List<SnapshotItem>? Comparable(SnapshotCategory cat, List<SnapshotItem>? items)
+    {
+        if (cat != SnapshotCategory.Service || items is null) return items;
+        var names = items.Select(i => i.Key).ToHashSet();
+        return items.Where(i => PerUserServiceOf(i.Key) is not { } original || !names.Contains(original)).ToList();
+    }
+
+    /// <summary>"wpnuserservice" for "wpnuserservice_5e3c1"; null for a name without such a suffix.</summary>
+    internal static string? PerUserServiceOf(string key)
+    {
+        int cut = key.LastIndexOf('_');
+        return cut > 0 && key.Length - cut - 1 is >= 3 and <= 16 && key.AsSpan(cut + 1).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0
+            ? key[..cut]
+            : null;
     }
 
     private static Dictionary<string, SnapshotItem> ByKey(List<SnapshotItem>? items)

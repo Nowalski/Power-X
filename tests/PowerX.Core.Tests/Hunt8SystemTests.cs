@@ -180,4 +180,21 @@ public class Hunt8DiagnosticsTests
         TakenAt = DateTimeOffset.UnixEpoch,
         Items = new() { [SnapshotCategory.Service] = items.Select(i => new SnapshotItem(i.Key, i.Key, i.State)).ToList() },
     };
+
+    [Fact]
+    public void Per_user_service_copies_do_not_show_as_changes_after_a_sign_in()
+    {
+        var before = Services(("wpnuserservice", "Automatic"), ("wpnuserservice_5e3c1", "Automatic"), ("spooler", "Automatic"));
+        var after = Services(("wpnuserservice", "Automatic"), ("wpnuserservice_a01f2", "Automatic"), ("spooler", "Disabled"));
+
+        SystemSnapshot.Diff(before, after).Changes.Should().ContainSingle().Which.Label.Should().Be("spooler");
+    }
+
+    /// <summary>A suffix that merely looks like one, with no original beside it, is an ordinary service.</summary>
+    [Fact]
+    public void An_ordinary_service_with_a_number_in_its_name_is_still_compared()
+    {
+        var diff = SystemSnapshot.Diff(Services(("backup_2022", "Automatic")), Services(("backup_2025", "Automatic")));
+        diff.Changes.Should().HaveCount(2);
+    }
 }
