@@ -34,13 +34,13 @@
                 <ComboBoxItem Content="Last 7 days" />
                 <ComboBoxItem Content="Last 30 days" />
             </ComboBox>
-            <ToggleButton x:Name="WarnToggle" Grid.Column="2" Content="Warnings" Click="Reload" />
+            <ToggleButton x:Name="WarnToggle" Grid.Column="2" Content="Include warnings" Click="Reload" />
             <Button x:Name="ExportButton" Grid.Column="3" Content="Export CSV…" Click="Export_Click" />
             <Button x:Name="RefreshButton" Grid.Column="4" Content="Refresh" Click="Reload" />
         </Grid>
 
         <ScrollViewer Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
-            <StackPanel x:Name="List" Spacing="6" Padding="0,0,0,16" />
+            <StackPanel x:Name="List" Spacing="8" Padding="0,0,0,16" />
         </ScrollViewer>
     </Grid>
 </Page>

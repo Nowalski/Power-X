@@ -39,6 +39,7 @@ public sealed partial class EventLogPage : Page
         int gen = ++_loadGen;
         _loaded = false;
         RefreshButton.IsEnabled = false;
+        ExportButton.IsEnabled = false;
         Summary.Text = "Reading the event logs…";
         var window = WindowBox.SelectedIndex switch { 0 => TimeSpan.FromHours(24), 2 => TimeSpan.FromDays(30), _ => TimeSpan.FromDays(7) };
         bool warnings = WarnToggle.IsChecked == true;
@@ -55,12 +56,16 @@ public sealed partial class EventLogPage : Page
             App.Log("EventLog.Load", ex);
             if (gen != _loadGen) return;
             Summary.Text = "Could not read the event logs: " + ex.Message;
+            // The rows left from the load before are for another time range or level.
+            _all = [];
+            List.Children.Clear();
             RefreshButton.IsEnabled = true;
             return;
         }
         if (gen != _loadGen) return;   // a newer load is running and shows its own result
         RefreshButton.IsEnabled = true;
         _all = groups;
+        ExportButton.IsEnabled = groups.Count > 0;
         _loaded = true;
         Render();
     }
@@ -78,7 +83,7 @@ public sealed partial class EventLogPage : Page
             ? "Nothing logged in this window. That is a good sign."
             : $"{_all.Count} distinct {(_all.Count == 1 ? "entry" : "entries")}"
               + (parts.Count > 0 ? $": {string.Join(", ", parts)}" : "")
-              + ". Grouped by source and id, most frequent first.";
+              + ". Grouped by source and ID, critical ones first, then the most frequent.";
 
         IEnumerable<EventGroup> shown = _all;
         if (_filter.Length > 0)
@@ -104,16 +109,16 @@ public sealed partial class EventLogPage : Page
 
     private Border BuildRow(EventGroup g)
     {
-        var (levelText, brush) = g.Level switch
+        var (levelText, tone) = g.Level switch
         {
-            EventLevel2.Critical => ("critical", (Brush)AppResources.Get("SystemFillColorCriticalBrush")),
-            EventLevel2.Error => ("error", (Brush)AppResources.Get("SystemFillColorCriticalBrush")),
-            _ => ("warning", (Brush)AppResources.Get("SystemFillColorCautionBrush")),
+            EventLevel2.Critical => ("critical", ChipTone.Bad),
+            EventLevel2.Error => ("error", ChipTone.Bad),
+            _ => ("warning", ChipTone.Caution),
         };
 
-        var text = new StackPanel { Spacing = 2 };
+        var text = new StackPanel { Spacing = 4 };
         // ShrinkRow, as on Tasks: in a horizontal StackPanel a long provider name never trimmed
-        // and pushed the id, level and count chips off the card. Now the name gives way.
+        // and pushed the level and ID off the card. Now the name gives way.
         var head = new Controls.ShrinkRow { Spacing = 8 };
         var provider = new TextBlock
         {
@@ -125,10 +130,7 @@ public sealed partial class EventLogPage : Page
         Controls.ShrinkRow.SetShrinkMin(provider, 80);
         ToolTipService.SetToolTip(provider, g.Provider);
         head.Children.Add(provider);
-        head.Children.Add(Chip($"id {g.EventId}", (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
-        head.Children.Add(Chip(levelText, brush));
-        head.Children.Add(Chip($"x{g.Count}", (Brush)AppResources.Get("TextFillColorSecondaryBrush")));
-        head.Children.Add(Chip(g.Log.ToLowerInvariant(), (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
+        head.Children.Add(Design.Chip(levelText, tone));
         text.Children.Add(head);
 
         if (g.Explanation is { } why)
@@ -141,19 +143,19 @@ public sealed partial class EventLogPage : Page
             text.Children.Add(new TextBlock
             {
                 Text = g.SampleMessage, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-                Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
+                Foreground = (Brush)AppResources.Get("TextFillColorPrimaryBrush"),
             });
 
         text.Children.Add(new TextBlock
         {
-            Text = g.Count == 1
-                ? $"{g.LastSeen.LocalDateTime:g}"
-                : $"{g.Count} times, {g.FirstSeen.LocalDateTime:d} to {g.LastSeen.LocalDateTime:g}",
-            FontSize = 11,
-            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
+            Text = $"{g.Log} log \u00B7 Event ID {g.EventId} \u00B7 " + (g.Count == 1
+                ? $"once, {g.LastSeen.LocalDateTime:g}"
+                : $"{g.Count:N0} times, {g.FirstSeen.LocalDateTime:d} to {g.LastSeen.LocalDateTime:g}"),
+            FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
         });
 
-        return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = text };
+        return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(16, 12, 16, 12), Child = text };
     }
 
     // Exceptions (a file held open by Excel, a folder that cannot be written) are reported
@@ -169,12 +171,4 @@ public sealed partial class EventLogPage : Page
                 g.LastSeen.LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
                 g.Explanation ?? g.SampleMessage,
             ]));
-
-    private static Border Chip(string text, Brush fg) => new()
-    {
-        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
-        CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
-    };
 }
