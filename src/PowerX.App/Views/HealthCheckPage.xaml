@@ -29,21 +29,27 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="0" MinWidth="90">
                     <TextBlock x:Name="ScoreText" Style="{StaticResource MetricValueStyle}" FontSize="34" Text="—" />
-                    <TextBlock Text="out of 100" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    <TextBlock Text="out of 100" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                     <TextBlock x:Name="ScanHeadline" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Ready to scan" />
                     <TextBlock x:Name="ScanDetail" Style="{StaticResource MutedStyle}" FontSize="12" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
-                    <ToggleButton x:Name="DeepToggle" Content="Include WinSxS (slower)" />
+                    <!-- A check box, not a toggle button: switched on, that was a second accent
+                         button beside Scan. -->
+                    <CheckBox x:Name="DeepToggle" Content="Include WinSxS (slower)" MinWidth="0"
+                              ToolTipService.ToolTip="Also asks Windows how much of the component store can be cleaned up, which can take up to a minute" />
                     <Button x:Name="ScanButton" Content="Scan my PC" Style="{StaticResource AccentButtonStyle}" Click="Scan_Click" />
                 </StackPanel>
             </Grid>
         </Border>
 
         <ScrollViewer Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
-            <StackPanel x:Name="List" Spacing="8" Padding="0,0,0,16" />
+            <StackPanel x:Name="List" Spacing="8" Padding="0,0,0,16">
+                <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap" Margin="2,4,0,0"
+                           Text="What is worth doing is listed here when the scan finishes, most important first." />
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </Page>

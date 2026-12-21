@@ -19,17 +19,26 @@ public sealed partial class HealthCheckPage : Page
         Loaded += (_, _) => { if (!_scannedOnce) { _scannedOnce = true; _ = ScanAsync(); } };
     }
 
-    private void Scan_Click(object sender, RoutedEventArgs e) => _ = ScanAsync();
+    /// <summary>Scan, or stop the scan that is running.</summary>
+    private void Scan_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_busy) { _ = ScanAsync(); return; }
+        if (_cts is { IsCancellationRequested: false } running)
+        {
+            running.Cancel();
+            ScanHeadline.Text = "Stopping…";
+        }
+    }
 
     private async Task ScanAsync()
     {
         if (_busy) return;
         _busy = true;
-        _cts?.Cancel();
-        _cts = new CancellationTokenSource();
-        var cts = _cts;
+        var cts = _cts = new CancellationTokenSource();
 
-        ScanButton.IsEnabled = false;
+        // The button stays enabled as Stop: a deep scan takes up to a minute, and disabling the
+        // button under the keyboard focus sent the focus elsewhere on the page.
+        ScanButton.Content = "Stop";
         DeepToggle.IsEnabled = false;
         ScanHeadline.Text = "Scanning…";
         ScanDetail.Text = DeepToggle.IsChecked == true
@@ -41,11 +50,11 @@ public sealed partial class HealthCheckPage : Page
             HealthReport report = Services.DemoData.Active
                 ? Services.DemoData.HealthReport()
                 : await HealthCheck.ScanAsync(DeepToggle.IsChecked == true, cts.Token);
-            if (cts.IsCancellationRequested) return;
+            if (cts.IsCancellationRequested) { ShowStopped(); return; }
+            _report = report;
             Render(report);
-            ScanButton.Content = "Scan again";
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { ShowStopped(); }
         catch (Exception ex)
         {
             App.Log("HealthCheck.Scan", ex);
@@ -54,10 +63,21 @@ public sealed partial class HealthCheckPage : Page
         }
         finally
         {
-            ScanButton.IsEnabled = true;
+            ScanButton.Content = _report is null ? "Scan my PC" : "Scan again";
             DeepToggle.IsEnabled = true;
             _busy = false;
         }
+    }
+
+    private HealthReport? _report;
+
+    /// <summary>After Stop: what the last finished scan found, if there was one, is still listed.</summary>
+    private void ShowStopped()
+    {
+        ScanHeadline.Text = "Scan stopped";
+        ScanDetail.Text = _report is { } r
+            ? $"The score and the list are from {r.When.LocalDateTime:ddd d MMM, HH:mm}."
+            : "Nothing was checked. Press Scan my PC to start again.";
     }
 
     private void Render(HealthReport report)
@@ -75,7 +95,7 @@ public sealed partial class HealthCheckPage : Page
             : $"{report.Items.Count} item{(report.Items.Count == 1 ? "" : "s")} worth a look "
               + $"({report.High} high, {report.Medium} medium, {report.Low} low impact)";
         ScanDetail.Text = $"Scanned {report.When.LocalDateTime:ddd d MMM, HH:mm}"
-                         + (report.Deep ? "  ·  included the component-store analysis." : "");
+                         + (report.Deep ? "  ·  included the component store" : "");
 
         List.Children.Clear();
         if (report.Items.Count == 0)
@@ -123,7 +143,7 @@ public sealed partial class HealthCheckPage : Page
         Controls.ShrinkRow.SetShrinkOrder(title, 1);
         Controls.ShrinkRow.SetShrinkMin(title, 80);
         head.Children.Add(title);
-        head.Children.Add(Chip(r.Category, (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
+        head.Children.Add(Design.Chip(r.Category));
         text.Children.Add(head);
         text.Children.Add(new TextBlock
         {
@@ -160,13 +180,5 @@ public sealed partial class HealthCheckPage : Page
         RecommendationImpact.High => "Worth doing soon",
         RecommendationImpact.Medium => "Worth a look",
         _ => "Minor",
-    };
-
-    private static Border Chip(string text, Brush fg) => new()
-    {
-        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
-        CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
     };
 }
