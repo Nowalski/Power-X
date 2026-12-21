@@ -772,10 +772,10 @@ internal static class DemoData
     [
         new("chrome.exe", "4.8 MB/s", "312 KB/s", "1.9 GB"),
         new("steam.exe", "22.1 MB/s", "180 KB/s", "6.2 GB"),
-        new("Spotify.exe", "196 KB/s", "12 KB/s", "84 MB"),
-        new("Discord.exe", "44 KB/s", "38 KB/s", "121 MB"),
-        new("svchost.exe", "8 KB/s", "2 KB/s", "9 MB"),
-        new("OneDrive.exe", "0/s", "410 KB/s", "77 MB"),
+        new("Spotify.exe", "196 KB/s", "12 KB/s", "84.0 MB"),
+        new("Discord.exe", "44 KB/s", "38 KB/s", "121.0 MB"),
+        new("svchost.exe", "8 KB/s", "2 KB/s", "9.0 MB"),
+        new("OneDrive.exe", "0/s", "410 KB/s", "77.0 MB"),
     ];
 
     // ---- drivers --------------------------------------------------

@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using PowerX.App.Services;
@@ -47,9 +48,13 @@ public sealed partial class NetworkPage : Page
         var (down, slots) = Controls.ChartToolbar.Series(hub.NetDownHistory, hub.NetDownHour);
         var (up, _) = Controls.ChartToolbar.Series(hub.NetUpHistory, hub.NetUpHour);
         // Both charts share one scale so download and upload can be compared by eye.
-        double scale = 64 * 1024;
-        foreach (var v in down) if (v > scale) scale = v;
-        foreach (var v in up) if (v > scale) scale = v;
+        // It moves in doublings and is written on the charts: a scale that followed the exact peak
+        // had no number to go with it, so 5 KB/s and 50 MB/s drew the same picture.
+        double peak = 0, scale = 64 * 1024;
+        foreach (var v in down) if (v > peak) peak = v;
+        foreach (var v in up) if (v > peak) peak = v;
+        while (scale < peak && double.IsFinite(peak)) scale *= 2;
+        DownSpark.MaxLabel = UpSpark.MaxLabel = Fmt.Rate(scale);
         DownSpark.Slots = UpSpark.Slots = slots;
         DownSpark.SetData(down, scale);
         UpSpark.SetData(up, scale);
@@ -144,9 +149,18 @@ public sealed partial class NetworkPage : Page
     private async Task RunDiag(Func<CancellationToken, Task> op)
     {
         if (_diagCts is not null) return;
-        if (string.IsNullOrWhiteSpace(DiagHost.Text)) return;
+        if (string.IsNullOrWhiteSpace(DiagHost.Text))
+        {
+            DiagHint.Text = "Enter a host name or IP address first.";
+            DiagHint.Visibility = Visibility.Visible;
+            DiagHost.Focus(FocusState.Programmatic);
+            return;
+        }
         _diagCts = new CancellationTokenSource();
+        DiagHint.Visibility = Visibility.Collapsed;
+        DiagOut.Visibility = Visibility.Visible;
         DiagOut.Text = "";
+        var focused = FocusManager.GetFocusedElement(XamlRoot) as Control;
         SetDiagBusy(true);
         var cts = _diagCts;
         try { await op(cts.Token); }
@@ -154,23 +168,35 @@ public sealed partial class NetworkPage : Page
         catch (Exception ex) { DiagLine($"error: {ex.Message}"); }
         finally
         {
-            SetDiagBusy(false);
+            if (cts.IsCancellationRequested && _onPage) DiagLine("Stopped.");
+            SetDiagBusy(false, focused);
             _diagCts = null;
             cts.Dispose();
         }
     }
 
-    private void SetDiagBusy(bool busy)
+    /// <summary>Whichever side is about to be needed is enabled first, so keyboard focus has
+    /// somewhere to go; when Stop had it at the end it goes back to where the run was started.
+    /// The host box stays enabled: its text is read when a run starts, and disabling it threw the
+    /// focus out of it after pressing Enter.</summary>
+    private void SetDiagBusy(bool busy, Control? returnTo = null)
     {
-        PingButton.IsEnabled = TraceButton.IsEnabled = DnsButton.IsEnabled = DiagHost.IsEnabled = !busy;
-        DiagStop.IsEnabled = busy;
+        if (busy) DiagStop.IsEnabled = true;
+        PingButton.IsEnabled = TraceButton.IsEnabled = DnsButton.IsEnabled = !busy;
+        if (busy) return;
+        if (DiagStop.FocusState != FocusState.Unfocused) returnTo?.Focus(FocusState.Programmatic);
+        DiagStop.IsEnabled = false;
     }
 
     // ---------------------------------------------------------------- live tick
 
     private void OnTick(object? sender, EventArgs e)
     {
-        if (TelemetryHub.Instance.LastNetwork?.Value is not { } net) return;
+        if (TelemetryHub.Instance.LastNetwork?.Value is not { } net)
+        {
+            if (TelemetryHub.Instance.LastNetwork is not null) DownValue.Text = UpValue.Text = "n/a";
+            return;
+        }
 
         DownValue.Text = Fmt.Rate(net.TotalReceiveBytesPerSec);
         UpValue.Text = Fmt.Rate(net.TotalSendBytesPerSec);
@@ -265,13 +291,22 @@ public sealed partial class NetworkPage : Page
             _connections = conns;
 
             var s = ConnectionProvider.Summarize(conns);
-            ConnSummary.Text = $"{s.Total} connection{Fmt.S(s.Total)}   {s.Established} established   {s.Listening} listening"
-                             + (s.TimeWait > 0 ? $"   {s.TimeWait} time-wait" : "")
-                             + (s.Udp > 0 ? $"   {s.Udp} UDP" : "");
+            ConnSummary.Text = $"{s.Total} connection{Fmt.S(s.Total)}  ·  {s.Established} established  ·  {s.Listening} listening"
+                             + (s.TimeWait > 0 ? $"  ·  {s.TimeWait} time-wait" : "")
+                             + (s.Udp > 0 ? $"  ·  {s.Udp} UDP" : "");
 
             RenderListening();
             RenderConnections();
             if (_resolve) StartResolving();
+        }
+        catch (Exception ex)
+        {
+            // The next refresh tries again; until one works, do not stay on "Scanning…".
+            if (_connections.Count == 0 && _onPage && ConnSummary.Text != ConnFailed)
+            {
+                App.Log("Network.Connections", ex);
+                ConnSummary.Text = ListenSummary.Text = ConnFailed;
+            }
         }
         finally
         {
@@ -279,16 +314,18 @@ public sealed partial class NetworkPage : Page
         }
     }
 
+    private const string ConnFailed = "Could not read the connections. PowerX keeps trying.";
+
     private void RenderListening()
     {
         var ports = ConnectionProvider.ListeningPorts(_connections);
         int exposed = ports.Count(p => p.Exposed);
         ListenSummary.Text = ports.Count == 0
             ? "Nothing is listening for connections."
-            : $"{ports.Count} listening   {exposed} reachable from the network";
+            : $"{ports.Count} listening  ·  {exposed} reachable from the network";
 
         var caution = (Brush)AppResources.Get("SystemFillColorCautionBrush");
-        var muted = (Brush)AppResources.Get("TextFillColorTertiaryBrush");
+        var muted = (Brush)AppResources.Get("TextFillColorSecondaryBrush");
         ListSync.Sync(_listen, ports.Select(p => new ListenVm(
             p.LocalPort.ToString(),
             p.Protocol,
@@ -350,6 +387,9 @@ public sealed partial class NetworkPage : Page
             src = src.Where(c =>
                 c.ProcessName.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ||
                 c.RemoteEndpoint.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ||
+                c.LocalEndpoint.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ||
+                c.Protocol.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ||
+                c.State.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ||
                 (c.RemoteAddress is { } ip && (ReverseDns.Cached(ip)?.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ?? false)));
         return src.ToList();
     }
@@ -362,12 +402,17 @@ public sealed partial class NetworkPage : Page
         return c.RemoteEndpoint;
     }
 
-    private void RenderConnections() =>
+    private void RenderConnections()
+    {
         // No cap: the rows are an ItemsRepeater inside its own ScrollViewer (MaxHeight 380), which
         // virtualizes, so a machine with thousands of connections still realizes one screenful.
         ListSync.Sync(_conns, FilteredConnections()
             .Select(c => new ConnVm(c.ProcessName, c.Protocol, c.LocalEndpoint, RemoteText(c), c.State))
             .ToList());
+        bool noMatch = _conns.Count == 0 && _connections.Count > 0;
+        if (noMatch) ConnEmpty.Text = $"No connection matches \u201C{_connFilter}\u201D.";
+        ConnEmpty.Visibility = noMatch ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private void CopyConn_Click(object sender, RoutedEventArgs e)
     {
@@ -405,6 +450,11 @@ public sealed partial class NetworkPage : Page
             if (!_onPage) return;
             RenderAdapters(adapters);
         }
+        catch (Exception ex)
+        {
+            App.Log("Network.Adapters", ex);
+            if (_onPage) AdaptersSummary.Text = "Could not read the network adapters: " + ex.Message;
+        }
         finally
         {
             _adaptersBusy = false;
@@ -430,7 +480,7 @@ public sealed partial class NetworkPage : Page
                 text.Children.Add(new TextBlock
                 {
                     Text = a.Description, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
-                    Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
+                    Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
                 });
 
             // MinWidth 0, as on the other list pages: the default 154 px left an empty gap between
@@ -462,6 +512,7 @@ public sealed partial class NetworkPage : Page
         if (sender is not ToggleSwitch { Tag: NetworkAdapterState a } sw) return;
         if (sw.IsOn == a.Enabled) return;
 
+        bool focused = sw.FocusState != FocusState.Unfocused;
         // Off before the question, so flicking the switch again cannot open a second one.
         sw.IsEnabled = false;
         if (!sw.IsOn)
@@ -475,6 +526,7 @@ public sealed partial class NetworkPage : Page
             {
                 sw.Toggled -= AdapterToggle_Toggled; sw.IsOn = true; sw.Toggled += AdapterToggle_Toggled;
                 sw.IsEnabled = true;
+                if (focused) sw.Focus(FocusState.Programmatic);
                 return;
             }
         }
@@ -496,6 +548,11 @@ public sealed partial class NetworkPage : Page
             return;
         }
         await LoadAdaptersAsync();
+        // The rows were built again, so the switch that had the focus is gone: give it to its successor.
+        if (focused && _onPage)
+            AdapterRows.Children.OfType<Border>().Select(b => b.Child).OfType<Grid>()
+                .SelectMany(g => g.Children.OfType<ToggleSwitch>())
+                .FirstOrDefault(t => t.Tag is NetworkAdapterState s && s.Id == a.Id)?.Focus(FocusState.Programmatic);
     }
 
     // ---------------------------------------------------------------- interfaces
@@ -549,10 +606,13 @@ public sealed partial class NetworkPage : Page
             Controls.ShrinkRow.SetShrinkMin(ifName, 80);
             ToolTipService.SetToolTip(ifName, i.Name);
             header.Children.Add(ifName);
-            header.Children.Add(Chip(i.IsUp ? "Connected" : "Down",
-                i.IsUp ? (Brush)AppResources.Get("SystemFillColorSuccessBrush")
-                       : (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
-            header.Children.Add(Chip(i.Type, (Brush)AppResources.Get("TextFillColorSecondaryBrush")));
+            header.Children.Add(i.IsUp ? Design.Chip("Connected", ChipTone.Good) : Design.Chip("Disconnected"));
+            if (!string.Equals(i.Type, i.Name, StringComparison.OrdinalIgnoreCase))
+                header.Children.Add(new TextBlock
+                {
+                    Text = i.Type, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
+                });
             rows.Children.Add(header);
 
             var (throughputRow, throughputValue) = LinePair("Throughput",
@@ -595,13 +655,4 @@ public sealed partial class NetworkPage : Page
         g.Children.Add(v);
         return (g, v);
     }
-
-    private static Border Chip(string text, Brush fg) => new()
-    {
-        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
-        CornerRadius = new CornerRadius(4),
-        Padding = new Thickness(7, 1, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
-    };
 }

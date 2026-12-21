@@ -29,7 +29,7 @@
                             <TextBlock Text="Download" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock x:Name="DownValue" Style="{StaticResource MonoStyle}" FontSize="19" />
                         </StackPanel>
-                        <ctl:AreaChart x:Name="DownSpark" Grid.Column="1" Height="64" />
+                        <ctl:AreaChart x:Name="DownSpark" Grid.Column="1" Height="72" />
                     </Grid>
                     <Grid Grid.Row="1" ColumnSpacing="14">
                         <Grid.ColumnDefinitions>
@@ -40,7 +40,7 @@
                             <TextBlock Text="Upload" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock x:Name="UpValue" Style="{StaticResource MonoStyle}" FontSize="19" />
                         </StackPanel>
-                        <ctl:AreaChart x:Name="UpSpark" Grid.Column="1" Height="64" />
+                        <ctl:AreaChart x:Name="UpSpark" Grid.Column="1" Height="72" />
                     </Grid>
                     <ctl:ChartToolbar x:Name="Range" Grid.Row="2" />
                 </Grid>
@@ -65,7 +65,9 @@
                         <Button x:Name="DnsButton" Grid.Column="3" Content="DNS" Click="Dns_Click" />
                         <Button x:Name="DiagStop" Grid.Column="4" Content="Stop" IsEnabled="False" Click="DiagStop_Click" />
                     </Grid>
-                    <TextBox x:Name="DiagOut" AutomationProperties.Name="Diagnostic output" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="148"
+                    <TextBlock x:Name="DiagHint" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                               Text="Ping, trace or look up a host. The result appears here." />
+                    <TextBox x:Name="DiagOut" Visibility="Collapsed" AutomationProperties.Name="Diagnostic output" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="148"
                              FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
                              ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
                 </StackPanel>
@@ -203,6 +205,7 @@
                         <TextBlock Grid.Column="3" Text="Remote" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBlock Grid.Column="4" Text="State" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
+                    <TextBlock x:Name="ConnEmpty" Style="{StaticResource MutedStyle}" Margin="8,0,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
                     <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
                         <ItemsRepeater x:Name="Connections">
                             <ItemsRepeater.ItemTemplate>
