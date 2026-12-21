@@ -37,13 +37,13 @@
 
             <InfoBar x:Name="RebootBar" Severity="Warning" IsClosable="False" Title="A restart is pending" />
 
-            <!-- At-a-glance figures. WrapPanel so a narrow window stacks them instead of squeezing. -->
-            <ctl:WrapPanel x:Name="Tiles" HorizontalSpacing="12" VerticalSpacing="12" />
+            <!-- At-a-glance figures: they share the full width, and a narrow window wraps them. -->
+            <ctl:WrapPanel x:Name="Tiles" MinItemWidth="180" HorizontalSpacing="12" VerticalSpacing="12" />
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Stability index" Style="{StaticResource SectionHeaderStyle}" />
+                        <TextBlock Text="Stability index" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
                         <ctl:InfoButton Title="Stability index"
                                         Body="Windows' Reliability Monitor scores every day from 1 (unstable) to 10 (stable). App crashes, Windows failures and failed updates pull it down; days without problems slowly bring it back up. It is a trend, not a grade: one bad day after a driver update matters less than a slide over weeks." />
                     </StackPanel>
@@ -53,6 +53,7 @@
                 </StackPanel>
             </Border>
 
+            <!-- One or two columns: ReliabilityPage.xaml.cs, FitLists. -->
             <Grid x:Name="Lists" ColumnSpacing="16" RowSpacing="16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -62,36 +63,11 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-
-                <VisualStateManager.VisualStateGroups>
-                    <VisualStateGroup>
-                        <VisualState>
-                            <VisualState.StateTriggers>
-                                <AdaptiveTrigger MinWindowWidth="0" />
-                            </VisualState.StateTriggers>
-                            <VisualState.Setters>
-                                <Setter Target="SecondCol.Width" Value="0" />
-                                <Setter Target="RecordsCard.(Grid.Row)" Value="1" />
-                                <Setter Target="RecordsCard.(Grid.Column)" Value="0" />
-                            </VisualState.Setters>
-                        </VisualState>
-                        <VisualState>
-                            <VisualState.StateTriggers>
-                                <AdaptiveTrigger MinWindowWidth="1240" />
-                            </VisualState.StateTriggers>
-                            <VisualState.Setters>
-                                <Setter Target="SecondCol.Width" Value="*" />
-                                <Setter Target="RecordsCard.(Grid.Row)" Value="0" />
-                                <Setter Target="RecordsCard.(Grid.Column)" Value="1" />
-                            </VisualState.Setters>
-                        </VisualState>
-                    </VisualStateGroup>
-                </VisualStateManager.VisualStateGroups>
-
                 <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
-                    <StackPanel Spacing="8">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="Starts, shutdowns and restarts" Style="{StaticResource SectionHeaderStyle}" />
+                    <StackPanel Spacing="12">
+                        <!-- As tall as the picker in the card beside it, so both rules line up. -->
+                        <StackPanel Orientation="Horizontal" Spacing="6" MinHeight="32">
+                            <TextBlock Text="Starts, shutdowns and restarts" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
                             <ctl:InfoButton Title="Reading this list"
                                             Body="From the System event log. 'Unexpected shutdown' and 'Restarted without shutting down cleanly' mean Windows did not get to shut down: power loss, a hard freeze, a blue screen or holding the power button. A requested restart names the program that asked, which tells you whether it was you, Windows Update or an installer." />
                         </StackPanel>
@@ -107,9 +83,9 @@
                                                 <ColumnDefinition Width="Auto" MinWidth="112" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{x:Bind Dot}" />
+                                            <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,5,0,0" Fill="{x:Bind Dot}" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{StaticResource MonoStyle}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Top" />
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
                                             <TextBlock Grid.Column="2" Text="{x:Bind Title}" FontSize="13" TextWrapping="Wrap" />
                                         </Grid>
                                     </DataTemplate>
@@ -120,14 +96,14 @@
                 </Border>
 
                 <Border x:Name="RecordsCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnSpacing="8">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnSpacing="8" MinHeight="32">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <TextBlock Text="Reliability Monitor" Style="{StaticResource SectionHeaderStyle}" />
+                                <TextBlock Text="Reliability Monitor" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
                                 <ctl:InfoButton Title="Reliability Monitor"
                                                 Body="The records Windows keeps for its Reliability Monitor (perfmon /rel): programs that crashed or stopped responding, Windows failures, and every app, driver and update install, successful or not. Open the full monitor for the technical details of a record." />
                             </StackPanel>
@@ -152,10 +128,10 @@
                                             </Grid.ColumnDefinitions>
                                             <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,5,0,0" Fill="{x:Bind Dot}" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{StaticResource MonoStyle}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Top" />
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
                                             <StackPanel Grid.Column="2" Spacing="1">
                                                 <TextBlock Text="{x:Bind Title}" FontSize="13" TextWrapping="Wrap" />
-                                                <TextBlock Text="{x:Bind Detail}" FontSize="12" TextWrapping="Wrap" MaxLines="2"
+                                                <TextBlock Text="{x:Bind Detail}" ToolTipService.ToolTip="{x:Bind Detail}" FontSize="12" TextWrapping="Wrap" MaxLines="2"
                                                            TextTrimming="CharacterEllipsis"
                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             </StackPanel>

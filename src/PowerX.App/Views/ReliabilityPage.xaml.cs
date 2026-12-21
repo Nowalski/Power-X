@@ -34,6 +34,21 @@ public sealed partial class ReliabilityPage : Page
         PageLayout.LeftCap(this, Root, PageLayout.ListCap);
         StabilityChart.Accent = Color.FromArgb(0xFF, 0x3A, 0xA0, 0x55);
         Design.Show(RebootBar, false);
+        SizeChanged += (_, e) => FitLists(e.NewSize.Width);
+    }
+
+    /// <summary>
+    /// The two lists side by side only where each has room for its text. In code, because Windows
+    /// evaluates adaptive triggers on a page's root element only: on this inner grid they never
+    /// ran, and the small window squeezed every entry into four short lines.
+    /// </summary>
+    private void FitLists(double pageWidth)
+    {
+        bool wide = pageWidth >= 1000;
+        SecondCol.Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Lists.ColumnSpacing = wide ? 16 : 0;
+        Grid.SetRow(RecordsCard, wide ? 0 : 1);
+        Grid.SetColumn(RecordsCard, wide ? 1 : 0);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -102,8 +117,9 @@ public sealed partial class ReliabilityPage : Page
         Tiles.Children.Add(Tile("App failures", s.AppFailures.ToString(CultureInfo.CurrentCulture), "crashes and hangs",
             s.AppFailures >= 5 ? Warn : null));
         Tiles.Children.Add(Tile("Last update", s.LastUpdateInstalled is { } lu ? Ago(lu) : "none",
-            s.FailedUpdates > 0 ? Plural(s.FailedUpdates, "failed update") : "installed by Windows Update",
-            s.FailedUpdates > 0 ? Warn : null, s.LastUpdateTitle));
+            s.FailedUpdates > 0 ? Plural(s.FailedUpdates, "failed update")
+                : s.LastUpdateInstalled is null ? "no install recorded" : "installed by Windows Update",
+            null, s.LastUpdateTitle, subWarn: s.FailedUpdates > 0));
 
         // Stability: one point per day. The chart needs two points to draw a line.
         var pts = s.Stability.Select(p => p.Index).ToArray();
@@ -161,7 +177,7 @@ public sealed partial class ReliabilityPage : Page
         return $"Now {last:0.0}, {trend} over the period. Lowest {low:0.0} on {lowDay:d MMM}.";
     }
 
-    private static FrameworkElement Tile(string label, string value, string sub, Brush? accent, string? tooltip = null)
+    private static FrameworkElement Tile(string label, string value, string sub, Brush? accent, string? tooltip = null, bool subWarn = false)
     {
         var panel = new StackPanel { Spacing = 2 };
         panel.Children.Add(new TextBlock
@@ -180,13 +196,12 @@ public sealed partial class ReliabilityPage : Page
         panel.Children.Add(new TextBlock
         {
             Text = sub, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush"),
+            Foreground = AppResources.Brush(subWarn ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush"),
         });
         var card = new Border
         {
             Style = (Style)AppResources.Get("CardStyle"),
             Padding = new Thickness(16, 12, 16, 12),
-            Width = 196,
             Child = panel,
         };
         if (tooltip is { Length: > 0 }) ToolTipService.SetToolTip(card, tooltip);
@@ -249,9 +264,9 @@ public sealed partial class ReliabilityPage : Page
                 new() { Kind = PowerEventKind.Startup, When = now.AddHours(-52) },
                 new() { Kind = PowerEventKind.CleanShutdown, When = now.AddHours(-52.1) },
                 new() { Kind = PowerEventKind.RequestedRestart, When = now.AddHours(-52.2), Process = "TrustedInstaller.exe", Action = "restart", Reason = "Operating System: Upgrade (Planned)" },
+                new() { Kind = PowerEventKind.UnexpectedShutdown, When = now.AddDays(-17).AddMinutes(1) },
                 new() { Kind = PowerEventKind.Startup, When = now.AddDays(-17) },
                 new() { Kind = PowerEventKind.KernelPowerLoss, When = now.AddDays(-17) },
-                new() { Kind = PowerEventKind.UnexpectedShutdown, When = now.AddDays(-17).AddMinutes(1) },
             ],
             Records =
             [
