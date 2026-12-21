@@ -41,6 +41,10 @@ public sealed partial class MainWindow : Window
 
         // Code-side resource lookups resolve for this root's theme (see AppResources).
         if (Content is FrameworkElement root) AppResources.Attach(root);
+        AppResources.Changed += ApplyCaptionColors;
+        // The version lines do not fit the collapsed pane, which showed their first letters only.
+        Nav.PaneClosing += (_, _) => PaneFooterText.Visibility = Visibility.Collapsed;
+        Nav.PaneOpening += (_, _) => PaneFooterText.Visibility = Visibility.Visible;
         ApplyTheme();
         ApplyBackdrop();
         var s = AppSettings.Current;
@@ -83,7 +87,7 @@ public sealed partial class MainWindow : Window
             RestorePlacement();
         }
         TrackPlacement();
-        ((FrameworkElement)Content).Loaded += (_, _) => ApplyMinimumSize();
+        ((FrameworkElement)Content).Loaded += (_, _) => { ApplyMinimumSize(); ApplyCaptionColors(); };
 
         var startPage = (Environment.GetEnvironmentVariable("POWERX_START_PAGE") ?? StartPageFromSettings())
             ?.Trim().ToLowerInvariant();
@@ -299,6 +303,36 @@ public sealed partial class MainWindow : Window
                 _ => ElementTheme.Default,
             };
         }
+        ApplyCaptionColors();
+    }
+
+    /// <summary>
+    /// The minimise, maximise and close buttons are drawn by Windows in Windows' theme, not in the
+    /// one PowerX shows: with Windows light and PowerX dark they were black on near black. Coloured
+    /// here for the theme on screen; in high contrast they go back to Windows' own colours.
+    /// </summary>
+    private void ApplyCaptionColors()
+    {
+        try
+        {
+            if (Content is not FrameworkElement root || !Microsoft.UI.Windowing.AppWindowTitleBar.IsCustomizationSupported()) return;
+            var bar = AppWindow.TitleBar;
+            if (AppResources.HighContrast)
+            {
+                bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = null;
+                bar.ButtonInactiveForegroundColor = bar.ButtonHoverBackgroundColor = bar.ButtonPressedBackgroundColor = null;
+                return;
+            }
+            // Fluent's text and subtle fill colours for each theme.
+            byte v = root.ActualTheme == ElementTheme.Light ? (byte)0x00 : (byte)0xFF;
+            var text = root.ActualTheme == ElementTheme.Light
+                ? Windows.UI.Color.FromArgb(0xFF, 0x1A, 0x1A, 0x1A) : Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
+            bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = text;
+            bar.ButtonInactiveForegroundColor = Windows.UI.Color.FromArgb(0xFF, 0x8A, 0x8A, 0x8A);
+            bar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(0x18, v, v, v);
+            bar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(0x10, v, v, v);
+        }
+        catch (Exception ex) { App.Log("CaptionColors", ex); }
     }
 
     public void ApplyBackdrop()

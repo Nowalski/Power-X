@@ -157,10 +157,13 @@ internal static class AccentTheme
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         _ui ??= new UISettings();
         // Raised on a background thread, also for changes that are not the accent; re-applying
-        // when the accent did not change is cheap and harmless. A custom accent ignores Windows.
+        // when the accent did not change is cheap and harmless. A custom accent ignores Windows'
+        // own, but the change may be high contrast switching on or off, which the brushes handed
+        // out to code have to follow either way (Apply refreshes them too).
         _ui.ColorValuesChanged += (_, _) => _dispatcher?.TryEnqueue(() =>
         {
             if (!AccentPalette.TryParseHex(AppSettings.Current.Accent, out _)) Apply();
+            else AppResources.Refresh();
         });
     }
 

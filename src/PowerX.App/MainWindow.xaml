@@ -144,7 +144,7 @@
             </muxc:NavigationView.MenuItems>
 
             <muxc:NavigationView.PaneFooter>
-                <StackPanel Padding="12,4,12,10" Spacing="1">
+                <StackPanel x:Name="PaneFooterText" Padding="12,4,12,10" Spacing="1">
                     <TextBlock x:Name="FooterVersion" FontSize="11" Opacity="0.6" />
                     <TextBlock x:Name="FooterElevation" FontSize="11" Opacity="0.6" />
                 </StackPanel>
@@ -206,7 +206,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Title}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="1" Text="{Binding Shown}" FontSize="11"
-                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                                     <Button Grid.Column="2" Tag="{Binding Key}" Click="PalettePin_Click" Padding="6,4"
                                             Background="Transparent" BorderThickness="0" IsTabStop="False"
                                             ToolTipService.ToolTip="{Binding PinTip}"

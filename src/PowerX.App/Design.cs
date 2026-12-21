@@ -137,11 +137,15 @@ internal static class Design
         (byte)(a.G + (b.G - a.G) * t),
         (byte)(a.B + (b.B - a.B) * t));
 
-    public static Brush RiskBrush(PowerX.Core.Tweaks.TweakRisk risk) => risk switch
+    /// <summary>
+    /// A tweak's risk colour, from the theme's status colours. The fixed green, amber and orange
+    /// used before had 2.6 to 3.3:1 against a light card, too little for 11 px text. Moderate and
+    /// Advanced share the caution colour: the label beside it says which.
+    /// </summary>
+    public static Brush RiskBrush(PowerX.Core.Tweaks.TweakRisk risk) => Services.AppResources.Brush(risk switch
     {
-        PowerX.Core.Tweaks.TweakRisk.Low => new SolidColorBrush(Color.FromArgb(0xFF, 0x3A, 0xA0, 0x55)),
-        PowerX.Core.Tweaks.TweakRisk.Moderate => new SolidColorBrush(Color.FromArgb(0xFF, 0xC9, 0x93, 0x2E)),
-        PowerX.Core.Tweaks.TweakRisk.Advanced => new SolidColorBrush(Color.FromArgb(0xFF, 0xE0, 0x7B, 0x2A)),
-        _ => new SolidColorBrush(Color.FromArgb(0xFF, 0xD1, 0x34, 0x38)),
-    };
+        PowerX.Core.Tweaks.TweakRisk.Low => "SystemFillColorSuccessBrush",
+        PowerX.Core.Tweaks.TweakRisk.Moderate or PowerX.Core.Tweaks.TweakRisk.Advanced => "SystemFillColorCautionBrush",
+        _ => "SystemFillColorCriticalBrush",
+    });
 }

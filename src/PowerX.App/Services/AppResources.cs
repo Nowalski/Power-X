@@ -38,7 +38,7 @@ internal static class AppResources
     /// <summary>The resource <paramref name="key"/> for the theme PowerX is showing.</summary>
     public static object Get(string key)
     {
-        if (ThemeValue(key) is SolidColorBrush source)
+        if (Source(key) is { } source)
         {
             if (!Live.TryGetValue(key, out var live))
                 Live[key] = live = new SolidColorBrush();
@@ -50,11 +50,36 @@ internal static class AppResources
 
     public static Brush Brush(string key) => (Brush)Get(key);
 
-    /// <summary>Recolour every brush handed out, after the theme or the accent changed.</summary>
+    /// <summary>Raised after <see cref="Refresh"/>: the theme, the accent or high contrast changed.</summary>
+    public static event Action? Changed;
+
+    /// <summary>Whether a Windows contrast theme is on.</summary>
+    public static bool HighContrast
+    {
+        get
+        {
+            try { return (_a11y ??= new AccessibilitySettings()).HighContrast; }
+            catch (Exception) { return false; }
+        }
+    }
+
+    /// <summary>Recolour every brush handed out, after the theme, the accent or high contrast changed.</summary>
     public static void Refresh()
     {
         foreach (var (key, live) in Live)
-            if (ThemeValue(key) is SolidColorBrush source) Copy(key, source, live);
+            if (Source(key) is { } source) Copy(key, source, live);
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// The brush a live one copies. In high contrast that is the application's own lookup, which
+    /// answers with the contrast theme's colour, so brushes handed out before it was switched on
+    /// follow it (and follow back when it is switched off).
+    /// </summary>
+    private static SolidColorBrush? Source(string key)
+    {
+        if (!HighContrast) return ThemeValue(key) as SolidColorBrush;
+        return ThemeDictionaries().Any(t => t.Dict.ContainsKey(key)) ? Application.Current.Resources[key] as SolidColorBrush : null;
     }
 
     private static void Copy(string key, SolidColorBrush from, SolidColorBrush to)
@@ -80,7 +105,7 @@ internal static class AppResources
     {
         try
         {
-            if ((_a11y ??= new AccessibilitySettings()).HighContrast) return null;
+            if (HighContrast) return null;
             bool light = ShownTheme() == ElementTheme.Light;
             foreach (var (theme, dict) in ThemeDictionaries())
             {
