@@ -111,6 +111,22 @@ public sealed class Hunt8CoreTests : IDisposable
         Directory.GetFileSystemEntries(_root).Should().ContainSingle();
     }
 
+    [Fact]
+    public void Recycle_bin_result_is_what_it_held_not_what_the_scan_saw()
+    {
+        // Emptied by hand between the scan and the clean.
+        CleanupScanner.RecycleBinOutcome((10_000, 5), before: (0, 0), after: (0, 0), emptied: true)
+            .Should().BeEquivalentTo(new CleanupOutcome(0, 0, 0));
+        // Filled further since the scan.
+        CleanupScanner.RecycleBinOutcome((10_000, 5), (15_000, 7), (0, 0), true).Freed.Should().Be(15_000);
+        // Windows failed part way: what did go counts, the rest is reported as left.
+        var partly = CleanupScanner.RecycleBinOutcome((10_000, 5), (10_000, 5), (4_000, 2), emptied: false);
+        (partly.Freed, partly.Deleted, partly.Failed).Should().Be((6_000, 3, 2));
+        // The bin could not be read: the scan's figures are all there is.
+        CleanupScanner.RecycleBinOutcome((10_000, 5), null, null, true).Freed.Should().Be(10_000);
+        CleanupScanner.RecycleBinOutcome((10_000, 5), null, null, false).Should().BeEquivalentTo(new CleanupOutcome(0, 0, 5));
+    }
+
     // ---------------------------------------------------------------- time stamps
 
     /// <summary>A folder holding one file whose modified time .NET cannot represent, or null when

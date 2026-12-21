@@ -293,14 +293,10 @@ public static partial class CleanupScanner
 
     private static void MeasureRecycleBin(CleanupTarget target)
     {
-        var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
         try
         {
-            if (SHQueryRecycleBinW(null, ref info) == 0)
-            {
-                target.SizeBytes = info.i64Size;
-                target.FileCount = (int)Math.Min(int.MaxValue, info.i64NumItems);
-            }
+            // Zero when it cannot be read: a second measure must not keep the first one's figures.
+            (target.SizeBytes, target.FileCount) = QueryRecycleBin() ?? (0, 0);
             // Per drive, so a full bin on a second disk is visible as such.
             var parts = new List<string>();
             foreach (var d in DriveInfo.GetDrives())
@@ -320,10 +316,38 @@ public static partial class CleanupScanner
         catch (Exception) { /* shell unavailable */ }
     }
 
+    /// <summary>What every drive's Recycle Bin holds, or null when the shell cannot say.</summary>
+    private static (long Bytes, int Items)? QueryRecycleBin()
+    {
+        try
+        {
+            var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
+            if (SHQueryRecycleBinW(null, ref info) != 0) return null;
+            return (info.i64Size, (int)Math.Min(int.MaxValue, info.i64NumItems));
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>
+    /// What emptying the Recycle Bin did, from its contents just before and just after. The size
+    /// from the scan is only the fallback for a bin that could not be read: the user may have
+    /// emptied it (or added to it) since, and reporting the scan's figure claimed space nobody
+    /// freed, in the result and in the all-time total.
+    /// </summary>
+    internal static CleanupOutcome RecycleBinOutcome((long Bytes, int Items) measured, (long Bytes, int Items)? before,
+        (long Bytes, int Items)? after, bool emptied)
+    {
+        var had = before ?? measured;
+        var left = after ?? (emptied ? (0L, 0) : had);
+        return new CleanupOutcome(Math.Max(0, had.Bytes - left.Bytes), Math.Max(0, had.Items - left.Items),
+            emptied ? 0 : left.Items);
+    }
+
     /// <summary>Space the System Restore points (shadow copies) use, from Win32_ShadowStorage.
     /// Needs administrator rights; left at zero otherwise.</summary>
     private static void MeasureShadowStorage(CleanupTarget target)
     {
+        target.SizeBytes = 0;
         if (!OperatingSystem.IsWindows()) return;
         try
         {
@@ -408,13 +432,14 @@ public static partial class CleanupScanner
         if (target.ReportOnly || target.IsShadowStorage) return new CleanupOutcome(0, 0, 0);
         if (target.IsRecycleBin)
         {
-            long before = target.SizeBytes;
+            var before = QueryRecycleBin();
             const uint noConfirm = 0x1, noProgress = 0x2, noSound = 0x4;
             int hr = SHEmptyRecycleBinW(0, null, noConfirm | noProgress | noSound);
-            progress?.Report(before);
-            return hr is 0 or unchecked((int)0x8000FFFF)
-                ? new CleanupOutcome(before, target.FileCount, 0)
-                : new CleanupOutcome(0, 0, target.FileCount);
+            // E_UNEXPECTED is how the shell says the bin was already empty.
+            var outcome = RecycleBinOutcome((target.SizeBytes, target.FileCount), before, QueryRecycleBin(),
+                emptied: hr is 0 or unchecked((int)0x8000FFFF));
+            progress?.Report(outcome.Freed);
+            return outcome;
         }
 
         long freed = 0;
