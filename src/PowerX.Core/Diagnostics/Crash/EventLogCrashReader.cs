@@ -37,9 +37,14 @@ public static class EventLogCrashReader
         var result = new List<EventCrashRecord>();
         string iso = since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
 
+        // Event IDs are only unique per provider: performance counters, installers and many services
+        // also log 1000-1002 to this channel, and those are not crashes.
         Query(result,
             "Application",
-            $"*[System[(EventID=1000 or EventID=1001 or EventID=1002 or EventID=1026) and TimeCreated[@SystemTime>='{iso}']]]",
+            "*[System[((Provider[@Name='Application Error'] and EventID=1000) " +
+            "or (Provider[@Name='Application Hang'] and EventID=1002) " +
+            "or (Provider[@Name='Windows Error Reporting'] and EventID=1001) " +
+            $"or (Provider[@Name='.NET Runtime'] and EventID=1026)) and TimeCreated[@SystemTime>='{iso}']]]",
             max);
 
         Query(result,
@@ -63,9 +68,12 @@ public static class EventLogCrashReader
             return;   // channel missing / access denied / malformed query on this OS
         }
 
+        // The cap is per log. Counting the other log's entries let a month of application errors
+        // use up the whole allowance, and the blue screens in the System log were never read.
+        int room = into.Count + max;
         try
         {
-            for (EventRecord? e = reader.ReadEvent(); e is not null && into.Count < max; e = reader.ReadEvent())
+            for (EventRecord? e = reader.ReadEvent(); e is not null && into.Count < room; e = reader.ReadEvent())
             {
                 using (e)
                 {
@@ -87,9 +95,9 @@ public static class EventLogCrashReader
         var data = e.Properties.Select(p => p.Value?.ToString() ?? "").ToList();
         string P(int i) => i >= 0 && i < data.Count ? data[i] : "";
 
-        switch (e.Id)
+        switch (KindOf(e.ProviderName, e.Id))
         {
-            case 1000: // Application Error
+            case EventCrashKind.AppError:
                 return new EventCrashRecord
                 {
                     Kind = EventCrashKind.AppError,
@@ -102,7 +110,7 @@ public static class EventLogCrashReader
                     RecordId = e.RecordId ?? 0,
                 };
 
-            case 1002: // Application Hang
+            case EventCrashKind.AppHang:
                 return new EventCrashRecord
                 {
                     Kind = EventCrashKind.AppHang,
@@ -113,18 +121,16 @@ public static class EventLogCrashReader
                     RecordId = e.RecordId ?? 0,
                 };
 
-            case 1001: // WER — Application log = reference; System log = bugcheck
-                if (string.Equals(e.LogName, "System", StringComparison.OrdinalIgnoreCase) ||
-                    (e.ProviderName?.Contains("SystemErrorReporting", StringComparison.OrdinalIgnoreCase) ?? false))
+            case EventCrashKind.Bugcheck:
+                var (code, prm, dump) = ParseBugcheck(SafeMessage(e), data);
+                return new EventCrashRecord
                 {
-                    var (code, prm, dump) = ParseBugcheck(SafeMessage(e), data);
-                    return new EventCrashRecord
-                    {
-                        Kind = EventCrashKind.Bugcheck, When = when,
-                        BugcheckCode = code, BugcheckParams = prm, DumpPath = dump,
-                        RecordId = e.RecordId ?? 0,
-                    };
-                }
+                    Kind = EventCrashKind.Bugcheck, When = when,
+                    BugcheckCode = code, BugcheckParams = prm, DumpPath = dump,
+                    RecordId = e.RecordId ?? 0,
+                };
+
+            case EventCrashKind.WerReference:
                 return new EventCrashRecord
                 {
                     Kind = EventCrashKind.WerReference, When = when,
@@ -134,13 +140,13 @@ public static class EventLogCrashReader
                     RecordId = e.RecordId ?? 0,
                 };
 
-            case 6008: // "The previous system shutdown at <time> was unexpected."
+            case EventCrashKind.UnexpectedShutdown: // "The previous system shutdown at <time> was unexpected."
                 return new EventCrashRecord
                 {
                     Kind = EventCrashKind.UnexpectedShutdown, When = when, RecordId = e.RecordId ?? 0,
                 };
 
-            case 1026: // .NET Runtime — one big text blob
+            case EventCrashKind.DotNetRuntime: // one big text blob
                 var (type, frames, app) = ParseDotNet(SafeMessage(e), P(0));
                 return new EventCrashRecord
                 {
@@ -152,6 +158,26 @@ public static class EventLogCrashReader
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// What an event is, by provider and ID together. The ID alone is not enough: LoadPerf logs
+    /// "counters loaded" as 1000 to the Application log, which was listed as an app that crashed.
+    /// </summary>
+    internal static EventCrashKind? KindOf(string? provider, int id)
+    {
+        bool From(string name) => string.Equals(provider, name, StringComparison.OrdinalIgnoreCase);
+
+        return id switch
+        {
+            1000 when From("Application Error") => EventCrashKind.AppError,
+            1002 when From("Application Hang") => EventCrashKind.AppHang,
+            1026 when From(".NET Runtime") => EventCrashKind.DotNetRuntime,
+            1001 when From("Microsoft-Windows-WER-SystemErrorReporting") || From("BugCheck") => EventCrashKind.Bugcheck,
+            1001 when From("Windows Error Reporting") => EventCrashKind.WerReference,
+            6008 when From("EventLog") => EventCrashKind.UnexpectedShutdown,
+            _ => null,
+        };
     }
 
     private static string SafeMessage(EventRecord e)

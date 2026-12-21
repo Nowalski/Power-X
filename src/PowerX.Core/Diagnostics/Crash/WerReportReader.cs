@@ -42,29 +42,45 @@ public static class WerReportReader
         }
     }
 
-    public static IReadOnlyList<WerReport> Read(DateTimeOffset since, bool includeMachine = false, int max = 200)
+    public static IReadOnlyList<WerReport> Read(DateTimeOffset since, bool includeMachine = false, int max = 200) =>
+        Read(StoreRoots(includeMachine), since, max);
+
+    internal static IReadOnlyList<WerReport> Read(IEnumerable<string> roots, DateTimeOffset since, int max)
     {
-        var list = new List<WerReport>();
-        foreach (var root in StoreRoots(includeMachine))
+        // Folder names start with the event type and app name, so stopping at the cap while walking
+        // them kept the alphabetically first reports and dropped the most recent crash. Collect the
+        // dates first, then parse the newest ones.
+        var found = new List<(string Wer, string Folder, DateTime Written)>();
+        foreach (var root in roots)
         {
             if (!Directory.Exists(root)) continue;
             IEnumerable<string> folders;
-            try { folders = Directory.EnumerateDirectories(root); }
+            try { folders = Directory.GetDirectories(root); }
             catch (Exception) { continue; }   // ACL on the machine store when not elevated
 
             foreach (var folder in folders)
             {
-                if (list.Count >= max) return list;
                 try
                 {
                     var wer = Path.Combine(folder, "Report.wer");
                     if (!File.Exists(wer)) continue;
                     var info = new FileInfo(wer);
                     if (info.LastWriteTimeUtc < since.UtcDateTime) continue;
-                    if (Parse(wer, folder, info.LastWriteTime) is { } r) list.Add(r);
+                    found.Add((wer, folder, info.LastWriteTime));
                 }
                 catch (Exception) { /* skip an unreadable / mid-write folder */ }
             }
+        }
+
+        var list = new List<WerReport>();
+        foreach (var (wer, folder, written) in found.OrderByDescending(f => f.Written))
+        {
+            if (list.Count >= max) break;
+            try
+            {
+                if (Parse(wer, folder, written) is { } r) list.Add(r);
+            }
+            catch (Exception) { /* skip an unreadable / mid-write folder */ }
         }
         return list.OrderByDescending(r => r.When).ToList();
     }
@@ -122,7 +138,13 @@ public static class WerReportReader
             sigValues.TryGetValue(index, out var v) && v.Length > 0 && v != "unknown" ? v : null;
         bool appCrash = eventType.Equals("APPCRASH", StringComparison.OrdinalIgnoreCase);
         bool hang = eventType.StartsWith("AppHang", StringComparison.OrdinalIgnoreCase);
-        bool positional = appCrash || hang || clr;
+        // A buffer overrun (BEX, BEX64) has the app fields of APPCRASH but the offset before the
+        // code; a packaged app (MoAppCrash) puts the package name first.
+        bool bex = eventType.StartsWith("BEX", StringComparison.OrdinalIgnoreCase);
+        bool packaged = eventType.Equals("MoAppCrash", StringComparison.OrdinalIgnoreCase);
+        int appAt = packaged ? 1 : 0, moduleAt = packaged ? 4 : 3, codeAt = bex || packaged ? 7 : 6;
+        bool crash = appCrash || bex || packaged;
+        bool positional = crash || hang || clr;
 
         var when = ParseWhen(kv) ?? new DateTimeOffset(fallbackTime);
 
@@ -135,12 +157,12 @@ public static class WerReportReader
             EventType = eventType,
             When = when,
             FriendlyName = kv.GetValueOrDefault("FriendlyEventName"),
-            AppName = Get("Application Name", "Problem Signature 01") ?? (positional ? At(0) : null) ?? kv.GetValueOrDefault("AppName"),
-            AppVersion = Get("Application Version", "Problem Signature 02") ?? (positional ? At(1) : null),
+            AppName = Get("Application Name", "Problem Signature 01") ?? (positional ? At(appAt) : null) ?? kv.GetValueOrDefault("AppName"),
+            AppVersion = Get("Application Version", "Problem Signature 02") ?? (positional ? At(appAt + 1) : null),
             AppPath = kv.GetValueOrDefault("AppPath"),
-            FaultModule = clr ? Get("Problem Signature 04") ?? At(3) : Get("Fault Module Name") ?? (appCrash ? At(3) : null),
-            FaultModuleVersion = clr ? Get("Problem Signature 05") ?? At(4) : Get("Fault Module Version") ?? (appCrash ? At(4) : null),
-            ExceptionCode = Get("Exception Code") ?? (appCrash ? At(6) : null),
+            FaultModule = clr ? Get("Problem Signature 04") ?? At(3) : Get("Fault Module Name") ?? (crash ? At(moduleAt) : null),
+            FaultModuleVersion = clr ? Get("Problem Signature 05") ?? At(4) : Get("Fault Module Version") ?? (crash ? At(moduleAt + 1) : null),
+            ExceptionCode = Get("Exception Code") ?? (crash ? At(codeAt) : null),
             HangType = Get("Hang Type") ?? (hang ? At(4) : null),
             ManagedExceptionType = clr ? Get("Problem Signature 09") ?? At(8) : null,
             ReportFolder = folder,

@@ -1,0 +1,85 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Text;
+using FluentAssertions;
+using PowerX.Cli;
+using PowerX.Core.Diagnostics;
+using PowerX.Core.Diagnostics.Crash;
+using PowerX.Core.Interop;
+using PowerX.Core.Processes;
+using PowerX.Core.Startup;
+using PowerX.Core.Telemetry;
+using Xunit;
+
+namespace PowerX.Core.Tests;
+
+public class Hunt8CrashTests
+{
+    [Theory]
+    [InlineData("Application Error", 1000, EventCrashKind.AppError)]
+    [InlineData("Application Hang", 1002, EventCrashKind.AppHang)]
+    [InlineData(".NET Runtime", 1026, EventCrashKind.DotNetRuntime)]
+    [InlineData("Windows Error Reporting", 1001, EventCrashKind.WerReference)]
+    [InlineData("Microsoft-Windows-WER-SystemErrorReporting", 1001, EventCrashKind.Bugcheck)]
+    [InlineData("EventLog", 6008, EventCrashKind.UnexpectedShutdown)]
+    public void Crash_events_are_recognised(string provider, int id, EventCrashKind kind) =>
+        EventLogCrashReader.KindOf(provider, id).Should().Be(kind);
+
+    /// <summary>Other programs use the same IDs in the Application log.</summary>
+    [Theory]
+    [InlineData("Microsoft-Windows-LoadPerf", 1000)]
+    [InlineData("Microsoft-Windows-LoadPerf", 1001)]
+    [InlineData("MsiInstaller", 1002)]
+    [InlineData("SomeService", 1026)]
+    [InlineData(null, 1000)]
+    public void The_same_id_from_another_provider_is_not_a_crash(string? provider, int id) =>
+        EventLogCrashReader.KindOf(provider, id).Should().BeNull();
+
+    /// <summary>The folder walk stopped at the cap, so the alphabetically last (here: newest)
+    /// report was the one left out.</summary>
+    [Fact]
+    public void The_report_cap_keeps_the_newest_reports()
+    {
+        string root = Directory.CreateTempSubdirectory("powerx-hunt8-").FullName;
+        try
+        {
+            var now = DateTime.UtcNow;
+            foreach (var (name, days) in new[] { ("AppCrash_a.exe", 5), ("AppCrash_b.exe", 9), ("AppCrash_z.exe", 1) })
+            {
+                string dir = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
+                string wer = Path.Combine(dir, "Report.wer");
+                File.WriteAllText(wer, $"EventType=APPCRASH\r\nSig[0].Name=Application Name\r\nSig[0].Value={name[9..]}\r\n", Encoding.Unicode);
+                File.SetLastWriteTimeUtc(wer, now.AddDays(-days));
+            }
+
+            WerReportReader.Read([root], DateTimeOffset.UtcNow.AddDays(-30), max: 2)
+                .Select(r => r.AppName).Should().Equal("z.exe", "a.exe");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("BEX64", "app.exe|1.0|5f|bad.dll|2.0|60|0000beef|c0000409|0", "app.exe", "bad.dll", "c0000409")]
+    [InlineData("MoAppCrash", "Pkg_1.0_x64|app.exe|1.0|5f|bad.dll|2.0|60|c0000005|0000beef", "app.exe", "bad.dll", "c0000005")]
+    [InlineData("APPCRASH", "app.exe|1.0|5f|bad.dll|2.0|60|c0000005|0000beef", "app.exe", "bad.dll", "c0000005")]
+    public void Translated_reports_are_read_by_position(string type, string values, string app, string module, string code)
+    {
+        string dir = Directory.CreateTempSubdirectory("powerx-hunt8-").FullName;
+        try
+        {
+            var sb = new StringBuilder($"EventType={type}\r\n");
+            string[] v = values.Split('|');
+            for (int i = 0; i < v.Length; i++) sb.Append($"Sig[{i}].Name=Feld {i}\r\nSig[{i}].Value={v[i]}\r\n");
+            string wer = Path.Combine(dir, "Report.wer");
+            File.WriteAllText(wer, sb.ToString(), Encoding.Unicode);
+
+            var r = WerReportReader.Parse(wer, dir, DateTime.Now)!;
+            r.AppName.Should().Be(app);
+            r.AppVersion.Should().Be("1.0");
+            r.FaultModule.Should().Be(module);
+            r.FaultModuleVersion.Should().Be("2.0");
+            r.ExceptionCode.Should().Be(code);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+}
