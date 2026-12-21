@@ -25,11 +25,13 @@ public sealed partial class DebloatPage : Page
     /// <summary>The live controls of each row, to switch them off while busy.</summary>
     private readonly List<(AppVm Vm, CheckBox Check, Button Remove)> _rowControls = [];
 
-    private void SetBusy(bool busy)
+    /// <param name="scanning">Only reading the list again: the search box keeps working (and the
+    /// focus, when F5 was pressed in it).</param>
+    private void SetBusy(bool busy, bool scanning = false)
     {
         _busy = busy;
         RefreshButton.IsEnabled = !busy;
-        Filter.IsEnabled = CategoryBox.IsEnabled = !busy;
+        Filter.IsEnabled = CategoryBox.IsEnabled = !busy || scanning;
         foreach (var (vm, check, remove) in _rowControls)
             check.IsEnabled = remove.IsEnabled = !busy && vm.CanRemove;
         if (busy) RemoveSelected.IsEnabled = false;
@@ -45,10 +47,9 @@ public sealed partial class DebloatPage : Page
 
     private async Task LoadAsync()
     {
-        _loaded = false;
+        // The apps on screen stay until the new list is in, and what was ticked stays ticked.
         Summary.Text = "Scanning installed apps…";
-        Sections.Children.Clear();
-        RefreshButton.IsEnabled = false;
+        SetBusy(true, scanning: true);
 
         List<PowerX.Core.Debloat.InstalledApp> installed;
         try
@@ -59,16 +60,19 @@ public sealed partial class DebloatPage : Page
         {
             App.Log("Debloat.Enumerate", ex);
             Summary.Text = "Could not read installed apps: " + ex.Message;
-            RefreshButton.IsEnabled = true;
+            SetBusy(false);
             return;
         }
+        var ticked = _apps.Where(a => a.Selected).Select(a => a.App.PackageFamilyName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _apps = installed.Select(a => new AppVm { App = a }).ToList();
+        foreach (var vm in _apps) vm.Selected = vm.CanRemove && ticked.Contains(vm.App.PackageFamilyName);
         foreach (var vm in _apps) vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AppVm.Selected)) UpdateSelection(); };
 
         UpdateSummary();
 
         var cats = new List<string> { "All categories" };
-        cats.AddRange(_apps.Select(a => a.Category).Distinct().OrderBy(c => c));
+        cats.AddRange(_apps.Select(a => a.Category).Distinct().OrderBy(c => c == AppVm.KeptCategory).ThenBy(c => c));
+        _loaded = false;
         CategoryBox.ItemsSource = cats;
         // Keep the category picked before a Refresh. Category_Changed ignores this selection
         // (the page is not loaded yet), so _category must be set here: before, the box went
@@ -77,9 +81,9 @@ public sealed partial class DebloatPage : Page
         if (keep < 0) { keep = 0; _category = "All categories"; }
         CategoryBox.SelectedIndex = keep;
 
-        RefreshButton.IsEnabled = true;
         _loaded = true;
         Render();
+        SetBusy(false);   // also brings the "n apps selected" line in step with the new list
     }
 
     /// <summary>The counts line. Also after a removal: it used to keep the numbers from the
@@ -87,7 +91,7 @@ public sealed partial class DebloatPage : Page
     private void UpdateSummary()
     {
         int removable = _apps.Count(a => a.CanRemove);
-        Summary.Text = $"{_apps.Count} app{Fmt.S(_apps.Count)} installed · {removable} removable · {_apps.Count(a => a.App.Catalog is not null)} in the curated catalog";
+        Summary.Text = $"{removable} app{Fmt.S(removable)} can be removed · {_apps.Count - removable} belong{(_apps.Count - removable == 1 ? "s" : "")} to Windows and stay{(_apps.Count - removable == 1 ? "s" : "")}";
     }
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)
@@ -120,7 +124,8 @@ public sealed partial class DebloatPage : Page
 
         Sections.Children.Clear();
         _rowControls.Clear();
-        foreach (var group in shown.GroupBy(a => a.Category).OrderBy(g => g.Key))
+        foreach (var group in shown.GroupBy(a => a.Category)
+                     .OrderBy(g => g.Key == AppVm.KeptCategory).ThenBy(g => g.Key))
         {
             Sections.Children.Add(new TextBlock
             {
@@ -156,13 +161,30 @@ public sealed partial class DebloatPage : Page
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 4, 0),
         });
-        title.Children.Add(Chip(vm.ClassLabel, ClassBrush(vm.App.Class)));
-        if (vm.CanRemove) title.Children.Add(Chip(vm.RestoreLabel, (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
+        if (vm.CanRemove)
+        {
+            title.Children.Add(Design.Chip(vm.ClassLabel, vm.App.Class switch
+            {
+                RemovalClass.RecommendedRemovable => ChipTone.Good,
+                RemovalClass.Advanced => ChipTone.Caution,
+                _ => ChipTone.Neutral,
+            }));
+            title.Children.Add(new TextBlock
+            {
+                Text = vm.RestoreLabel, FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
+                Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
+            });
+        }
 
         var text = new StackPanel { Spacing = 2 };
         text.Children.Add(title);
         text.Children.Add(new TextBlock { Text = vm.Description, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush") });
         text.Children.Add(new TextBlock { Text = $"{vm.Publisher} · {vm.App.PackageFamilyName}", FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush") });
+
+        // Nothing to tick or press on a package Windows keeps: a check box and a button that are
+        // always off only raise the question why. The heading over the group says it.
+        if (!vm.CanRemove)
+            return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = text };
 
         var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center, IsEnabled = vm.CanRemove && !_busy };
         remove.Click += async (_, _) => await RemoveOne(vm);
@@ -193,6 +215,7 @@ public sealed partial class DebloatPage : Page
         {
             if (!await Confirm([vm])) return;
             vm.Removing = true;
+            SelectionText.Text = $"Removing {vm.DisplayName}…";
             PowerX.Core.Processes.ActionResult result;
             try { result = await _inventory.RemoveAsync(vm.App.PackageFullName, vm.App.PackageFamilyName); }
             finally { vm.Removing = false; }
@@ -231,6 +254,7 @@ public sealed partial class DebloatPage : Page
             foreach (var vm in picked)
             {
                 vm.Removing = true;
+                SelectionText.Text = $"Removing {vm.DisplayName} ({ok + failed + 1} of {picked.Count})…";
                 try
                 {
                     var r = await _inventory.RemoveAsync(vm.App.PackageFullName, vm.App.PackageFamilyName);
@@ -250,7 +274,7 @@ public sealed partial class DebloatPage : Page
         finally { SetBusy(false); }
 
         if (ok + failed > 0)
-            await Services.Dialogs.InfoAsync("Removal complete",
+            await Services.Dialogs.InfoAsync(failed == 0 ? "Removal complete" : ok == 0 ? "Nothing was removed" : "Some apps were not removed",
                 $"{ok} removed" + (failed > 0 ? $", {failed} failed:\n\n{string.Join('\n', errors)}" : "."), XamlRoot);
     }
 
@@ -277,23 +301,4 @@ public sealed partial class DebloatPage : Page
 
     private Task Error(string name, string? message) =>
         Services.Dialogs.InfoAsync($"Could not remove {name}", message ?? "Unknown error.", XamlRoot);
-
-    // Theme brushes, as the chips on Changes, Firewall and Tasks use: the fixed mid-tone
-    // orange and grey were under 3:1 on a light card at 11 px.
-    private static Brush ClassBrush(RemovalClass c) => AppResources.Brush(c switch
-    {
-        RemovalClass.RecommendedRemovable => "SystemFillColorSuccessBrush",
-        RemovalClass.Optional => "TextFillColorSecondaryBrush",
-        RemovalClass.Advanced => "SystemFillColorCautionBrush",
-        _ => "SystemFillColorCriticalBrush",
-    });
-
-    private static Border Chip(string text, Brush fg) => new()
-    {
-        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
-        CornerRadius = new CornerRadius(4),
-        Padding = new Thickness(7, 1, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
-    };
 }
