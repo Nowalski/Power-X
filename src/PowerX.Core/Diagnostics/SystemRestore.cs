@@ -141,7 +141,9 @@ public static class SystemRestore
     {
         try
         {
-            Process.Start(new ProcessStartInfo("rstrui.exe") { UseShellExecute = true });
+            // By full path: by bare name the shell looks it up under App Paths first, and the user's
+            // own (HKCU) App Paths can name any program, which would then start elevated.
+            Process.Start(new ProcessStartInfo(CommandRunner.SystemTool("rstrui.exe")) { UseShellExecute = true });
             return ActionResult.Ok;
         }
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }

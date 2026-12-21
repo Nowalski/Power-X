@@ -99,7 +99,8 @@ public static class ConfigBundleService
             if (b?.Schema?.StartsWith("powerx.config/", StringComparison.Ordinal) != true) return null;
             // A setup file can come from anyone. "AppliedTweaks": null or a null entry in a list
             // deserialises as such and made Plan throw (a null dictionary key) instead of
-            // skipping it, so keep only real, non-empty IDs.
+            // skipping it, so keep only real, non-empty IDs, each once (a repeated one was planned,
+            // applied and recorded in the history twice).
             return b with
             {
                 AppliedTweaks = Clean(b.AppliedTweaks),
@@ -111,7 +112,7 @@ public static class ConfigBundleService
         catch (Exception) { return null; }
 
         static List<string> Clean(List<string>? ids) =>
-            ids?.Where(id => !string.IsNullOrWhiteSpace(id)).ToList() ?? [];
+            ids?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList() ?? [];
     }
 
     /// <summary>A reason the bundle comes from a newer PowerX than this one, or null.</summary>

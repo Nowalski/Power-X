@@ -331,4 +331,27 @@ public sealed class Hunt8CoreTests : IDisposable
     [InlineData(1602, false)]
     public void Only_a_running_or_finished_installer_lets_powerx_close(int code, bool accepted) =>
         UpdateInstaller.InstallerAccepted(code).Should().Be(accepted);
+
+    // ---------------------------------------------------------------- elevated launches, setup files
+
+    [Fact]
+    public void A_bare_program_name_is_taken_from_system32()
+    {
+        string sys = Directory.CreateDirectory(Path.Combine(_root, "System32")).FullName;
+        File.WriteAllText(Path.Combine(sys, "MsiExec.exe"), "");
+        InstalledPrograms.ResolveSystemTool("MsiExec.exe", sys).Should().Be(Path.Combine(sys, "MsiExec.exe"));
+        InstalledPrograms.ResolveSystemTool("MsiExec", sys).Should().Be(Path.Combine(sys, "MsiExec.exe"));
+        InstalledPrograms.ResolveSystemTool("unins000.exe", sys).Should().Be("unins000.exe");
+        InstalledPrograms.ResolveSystemTool(@"C:\App\MsiExec.exe", sys).Should().Be(@"C:\App\MsiExec.exe");
+    }
+
+    [Fact]
+    public void A_setup_file_that_repeats_a_tweak_lists_it_once()
+    {
+#pragma warning disable CA1416   // JSON only, no Windows call
+        var b = ConfigBundleService.FromJson("""{"Schema":"powerx.config/1","AppliedTweaks":["a.b","a.b","c.d"],"RemovedApps":["X","X"]}""");
+#pragma warning restore CA1416
+        b!.AppliedTweaks.Should().Equal("a.b", "c.d");
+        b.RemovedApps.Should().Equal("X");
+    }
 }

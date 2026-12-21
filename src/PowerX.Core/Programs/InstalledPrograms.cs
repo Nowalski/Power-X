@@ -61,13 +61,25 @@ public static class InstalledPrograms
             // uninstaller needs elevation it asks through the normal UAC prompt.
             if (program.IsPerUser) return ShellLauncher.StartUnelevated(file, args);
 
-            Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(ResolveSystemTool(file, Environment.SystemDirectory), args) { UseShellExecute = true });
             return ActionResult.Ok;
         }
         catch (Exception ex)
         {
             return ActionResult.Fail(ex.Message);
         }
+    }
+
+    /// <summary>
+    /// The System32 copy of a program named without a folder, when there is one. Every MSI entry
+    /// says "MsiExec.exe /X{...}", and the shell resolves a bare name through the user's own App
+    /// Paths (HKCU), which any program of the user can point at itself to be started elevated here.
+    /// </summary>
+    internal static string ResolveSystemTool(string file, string systemDirectory)
+    {
+        if (file.Length == 0 || file.IndexOfAny(['\\', '/', ':']) >= 0) return file;
+        string full = Path.Combine(systemDirectory, Path.HasExtension(file) ? file : file + ".exe");
+        return File.Exists(full) ? full : file;
     }
 
     private static void Read(RegistryKey hive, string sub, string scope, List<InstalledProgram> into)
