@@ -9,8 +9,8 @@
 
             <StackPanel Style="{StaticResource PageHeaderStyle}">
                 <TextBlock Text="CPU" Style="{StaticResource PageTitleStyle}" />
-                <TextBlock x:Name="CpuName" Style="{StaticResource SectionHeaderStyle}" Margin="0"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="CpuName" Style="{StaticResource MutedStyle}" Text="Processor details are not available"
+                           TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Style="{StaticResource CardStyle}">
@@ -74,6 +74,8 @@
                                             Body="Base speed is the guaranteed all-core clock; max speed is the best-case single-core boost. SMT (Hyper-Threading) lets one physical core run two threads. Virtualization must be on in firmware for Hyper-V, WSL2, Sandbox and Android emulators. SLAT / nested paging is required for those to run efficiently." />
                         </StackPanel>
                         <Border Style="{StaticResource CardDividerStyle}" />
+                        <TextBlock x:Name="SpecEmpty" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                   Text="Windows did not return this processor's details." />
                         <ItemsControl x:Name="Spec">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="local:NameValueVm">
