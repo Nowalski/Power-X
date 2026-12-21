@@ -5,63 +5,67 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Page not found - PowerX</title>
 <meta name="robots" content="noindex" />
-<meta name="theme-color" content="#0a3fd1" />
+<meta name="theme-color" content="#0d0e10" />
+<meta name="color-scheme" content="dark" />
 <!-- GitHub Pages serves this file for any missing path, at any depth, so every URL here is
      absolute. Relative "assets/..." would only resolve for misses directly under /Power-X/. -->
 <link rel="icon" href="https://nowalski.github.io/Power-X/assets/favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="https://nowalski.github.io/Power-X/assets/favicon.png" />
 <link rel="apple-touch-icon" href="https://nowalski.github.io/Power-X/assets/mark-180.png" />
 <style>
-  :root{--field:#0a3fd1;--font:"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
-  @media(prefers-color-scheme:dark){:root{--field:#0a35b0}}
+  /* Same tokens as index.html. */
+  :root{color-scheme:dark;--bg:#0d0e10;--card:#191b1e;--card-2:#212428;--line:#2a2e33;--line-2:#3a3f46;--ink:#f3f4f6;--ink-2:#b0b6bf;--ink-3:#8b929c;--link:#6cb4ff;
+    --font:"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+    --display:"Segoe UI Variable Display","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;min-width:0}
-  body{background:var(--field);color:#fff;font:1rem/1.6 var(--font);-webkit-font-smoothing:antialiased;
-    min-height:100vh;display:flex;flex-direction:column;overflow-x:clip;position:relative}
-  a{color:inherit}
-  :focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:4px}
-  .x{position:absolute;right:-13%;top:12%;width:min(900px,86vw);height:auto;z-index:0}
-  .shell{position:relative;z-index:1;width:min(1240px,100%);margin-inline:auto;padding-inline:clamp(16px,4vw,40px)}
-  .brand{display:inline-flex;align-items:center;gap:10px;min-height:64px;font-weight:650;font-size:1.05rem;text-decoration:none}
-  .brand img{display:block;width:28px;height:28px;background:#fff;border-radius:7px;padding:2px}
-  main{flex:1;display:flex;align-items:center;padding-block:64px}
-  h1{max-width:12ch;font-size:clamp(2.3rem,5.4vw,3.9rem);font-weight:700;line-height:1.1;letter-spacing:-.025em;text-wrap:balance}
-  .lead{margin-top:20px;max-width:46ch;font-size:clamp(1.05rem,1.6vw,1.25rem);color:#e2ebff}
-  .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
-  .btn{display:inline-flex;align-items:center;min-height:48px;padding:12px 22px;border-radius:8px;font-weight:600;
-    text-decoration:none;border:1px solid rgba(255,255,255,.55)}
-  .btn:hover{background:rgba(255,255,255,.14)}
-  .btn.primary{background:#fff;border-color:#fff;color:#0a3fd1}
-  .btn.primary:hover{background:#dfe9ff}
-  footer{padding-block:28px;color:#d3e0ff;font-size:.9rem}
-  @media(max-width:1200px){.x{width:58vw;right:-8%}}
-  @media(max-width:760px){.x{width:86vw;opacity:.35}}
+  html{background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  body{color:var(--ink);font:1rem/1.6 var(--font);-webkit-font-smoothing:antialiased;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+  :focus-visible{outline:2px solid var(--link);outline-offset:3px;border-radius:4px}
+  .wrap{width:min(1200px,100%);margin-inline:auto;padding-inline:clamp(16px,4vw,40px)}
+  header{border-bottom:1px solid var(--line)}
+  .bar{display:flex;align-items:center;height:68px}
+  .brand{display:inline-flex;align-items:center;gap:12px;min-height:44px;font:650 1.2rem/1 var(--display);color:var(--ink);text-decoration:none}
+  .brand img{display:block;width:40px;height:40px}
+  main{flex:1;display:grid;align-items:center;padding-block:56px}
+  .miss{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:40px clamp(32px,6vw,96px);align-items:center}
+  .miss img{display:block;width:clamp(240px,32vw,400px);height:auto}
+  h1{max-width:14ch;font:650 clamp(2.3rem,4.8vw,3.6rem)/1.12 var(--display);letter-spacing:-.025em;text-wrap:balance}
+  .lead{margin-top:18px;max-width:46ch;font-size:1.1rem;color:var(--ink-2);text-wrap:pretty}
+  .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 22px;border-radius:8px;font-weight:600;text-decoration:none;
+    border:1px solid var(--line-2);background:var(--card);color:var(--ink);transition:background .15s}
+  .btn:hover{background:var(--card-2)}
+  .btn.main{background:#f3f4f6;border-color:#f3f4f6;color:#0d0e10}
+  .btn.main:hover{background:#fff}
+  footer{padding-block:24px;border-top:1px solid var(--line);color:var(--ink-3);font-size:.88rem}
+  @media(max-width:760px){.miss{grid-template-columns:minmax(0,1fr);gap:16px} .miss img{order:-1;width:168px;margin-left:-28px}}
+  @media(max-width:520px){.btn{width:100%}}
+  @media(prefers-reduced-motion:reduce){.btn{transition:none}}
 </style>
 </head>
 <body>
-<svg class="x" viewBox="0 0 600 500" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#46e6f2"/><stop offset=".5" stop-color="#1b8dff"/><stop offset="1" stop-color="#0b4dfa"/></linearGradient></defs><g fill="url(#g)"><path d="M0 8Q0 0 12 0h112q12 0 22 10l210 218q18 20 0 40L146 490q-10 10-22 10H12Q-2 500 8 488L222 250 4 20Q0 14 0 8z"/><path d="M318 168 470 10q10-10 22-10h100q12 0 4 12L384 236z" opacity=".8"/><path d="m318 332 66-68 212 224q8 12-4 12H492q-12 0-22-10z" opacity=".8"/></g></svg>
-
 <header>
-  <div class="shell">
-    <a class="brand" href="https://nowalski.github.io/Power-X/"><img src="https://nowalski.github.io/Power-X/assets/favicon.png" alt="" width="28" height="28" />PowerX</a>
+  <div class="wrap bar">
+    <a class="brand" href="https://nowalski.github.io/Power-X/"><img src="https://nowalski.github.io/Power-X/assets/mark-180.png" alt="" width="40" height="40" />PowerX</a>
   </div>
 </header>
 
 <main>
-  <div class="shell">
-    <h1>This page does not exist</h1>
-    <p class="lead">
-      The link may be old or mistyped. Everything about PowerX is on the home page, and every
-      download is on the releases page.
-    </p>
-    <div class="actions">
-      <a class="btn primary" href="https://nowalski.github.io/Power-X/">Go to the PowerX home page</a>
-      <a class="btn" href="https://github.com/Nowalski/Power-X/releases">Releases on GitHub</a>
+  <div class="wrap miss">
+    <div>
+      <h1>This page does not exist</h1>
+      <p class="lead">The link may be old or mistyped. Everything about PowerX is on the home page, and every download is on the releases page.</p>
+      <div class="actions">
+        <a class="btn main" href="https://nowalski.github.io/Power-X/">Go to the PowerX home page</a>
+        <a class="btn" href="https://github.com/Nowalski/Power-X/releases">Releases on GitHub</a>
+      </div>
     </div>
+    <img src="https://nowalski.github.io/Power-X/assets/mark.png" alt="" width="512" height="512" />
   </div>
 </main>
 
 <footer>
-  <div class="shell">Not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.</div>
+  <div class="wrap">Not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.</div>
 </footer>
 </body>
 </html>
