@@ -27,30 +27,30 @@
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="Readings" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center" />
                             <ctl:InfoButton Title="What these sensors are"
-                                            Body="A thermal zone is a temperature the motherboard firmware reports through ACPI. It is usually a board or chipset sensor, not the CPU cores themselves, so it reads lower than a vendor tool's CPU temperature and moves slowly. Disk temperatures come from each drive's own sensor. Readings refresh every few seconds while this page is open; low and high are kept from when PowerX started. As a rough guide, SSDs are happy below 70 °C and hard disks below 50 °C." />
+                                            Body="A thermal zone is a temperature the motherboard firmware reports through ACPI. It is usually a board or chipset sensor, not the CPU cores themselves, so it reads lower than a vendor tool's CPU temperature and moves slowly. Disk temperatures come from each drive's own sensor. Readings refresh every few seconds while this page is open; low and high are kept from when PowerX started. As a rough guide, NVMe SSDs are fine below 70 °C and hard disks below 50 °C." />
                         </StackPanel>
                         <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh" Click="Refresh_Click" />
                     </Grid>
                     <Border Style="{StaticResource CardDividerStyle}" />
+                    <TextBlock x:Name="ListEmpty" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                               Text="Sensor readings appear here." />
                     <ItemsControl x:Name="List">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="local:TempVm">
                                 <Grid Padding="0,6" ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" MinWidth="140" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="60" />
                                         <ColumnDefinition Width="Auto" MinWidth="70" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Spacing="1">
                                         <TextBlock Text="{x:Bind Name}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
                                         <TextBlock Text="{x:Bind Detail}" FontSize="11" TextTrimming="CharacterEllipsis"
-                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                    Visibility="{x:Bind DetailVisible}" />
                                     </StackPanel>
-                                    <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="4" Padding="7,1,7,2"
-                                            Background="{ThemeResource LayerFillColorDefaultBrush}">
-                                        <TextBlock Text="{x:Bind Category}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{x:Bind Category}" FontSize="12" VerticalAlignment="Center"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <!-- The number in the tabular mono face, the unit in the UI face right
                                          against it: "58 °C" set wholly in Consolas left a full-width
                                          space (and a wide degree sign) between them. -->

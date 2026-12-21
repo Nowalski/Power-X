@@ -33,7 +33,17 @@ public sealed partial class TemperaturePage : Page
         _ = LoadAsync();
     }
 
-    private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
+    private async void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;   // a reading is already on its way
+        // Only the click disables the button. The automatic refresh used to as well, every few
+        // seconds, and took keyboard focus away from it each time.
+        bool focused = RefreshButton.FocusState != FocusState.Unfocused;
+        RefreshButton.IsEnabled = false;
+        await LoadAsync();
+        RefreshButton.IsEnabled = true;
+        if (focused) RefreshButton.Focus(FocusState.Programmatic);
+    }
 
     private bool _loading;
 
@@ -41,7 +51,6 @@ public sealed partial class TemperaturePage : Page
     {
         if (_loading) return;
         _loading = true;
-        RefreshButton.IsEnabled = false;
         try
         {
             var report = DemoData.Active ? DemoData.ThermalReport() : await Task.Run(ThermalInfo.Read);
@@ -55,7 +64,6 @@ public sealed partial class TemperaturePage : Page
         finally
         {
             _loading = false;
-            RefreshButton.IsEnabled = true;
         }
     }
 
@@ -64,9 +72,13 @@ public sealed partial class TemperaturePage : Page
         UnsupportedCard.Visibility = report.AcpiThermalZoneSupported ? Visibility.Collapsed : Visibility.Visible;
 
         Summary.Text = report.Readings.Count == 0
-            ? "Nothing readable on this machine, see the note below."
+            ? report.AcpiThermalZoneSupported
+                ? "No sensor returned a reading."
+                : "Nothing readable on this machine, see the note below."
             : $"{report.Readings.Count} reading{(report.Readings.Count == 1 ? "" : "s")} from what Windows exposes: "
               + (report.AcpiThermalZoneSupported ? "ACPI thermal zones and " : "") + "per-disk sensors.";
+        ListEmpty.Text = "No readings on this machine.";
+        ListEmpty.Visibility = report.Readings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         var normal = (Brush)AppResources.Get("TextFillColorPrimaryBrush");
         var caution = (Brush)AppResources.Get("SystemFillColorCautionBrush");
@@ -83,19 +95,18 @@ public sealed partial class TemperaturePage : Page
                 : (r.TemperatureC, r.TemperatureC);
             SessionRange[key] = (low, high);
             string range = $"low {low:0} °C · high {high:0} °C since {Since:HH:mm}";
-            string detail = string.IsNullOrEmpty(r.Detail) ? range : r.Detail + "  ·  " + range;
+            // NVMe drives run warmer than SATA ones by design. The word goes with the colour, so
+            // the state does not depend on telling two colours apart.
+            var (warm, hot) = r.Detail.Contains("NVMe", StringComparison.OrdinalIgnoreCase) ? (70, 80) : (55, 75);
+            string state = r.TemperatureC >= hot ? "Hot" : r.TemperatureC >= warm ? "Warm" : "";
+            string detail = string.Join("  ·  ", new[] { state, r.Detail, range }.Where(s => s.Length > 0));
             rows.Add(new TempVm(
                 r.Name,
                 r.Category == ThermalCategory.Disk ? "Disk" : "System",
                 detail,
                 Visibility.Visible,
                 r.TemperatureC.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture),   // the template adds the unit
-                r.TemperatureC switch
-                {
-                    >= 75 => critical,
-                    >= 55 => caution,
-                    _ => normal,
-                }));
+                state switch { "Hot" => critical, "Warm" => caution, _ => normal }));
         }
         if (List.ItemsSource is not System.Collections.ObjectModel.ObservableCollection<TempVm>) List.ItemsSource = _rows;
         ListSync.Sync(_rows, rows);
