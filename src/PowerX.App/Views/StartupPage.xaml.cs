@@ -10,6 +10,17 @@ public sealed partial class StartupPage : Page
 {
     private List<StartupEntry> _entries = [];
     private IReadOnlyList<BootItem> _bootItems = [];
+
+    /// <summary>The entries whose start PowerX delays, by <see cref="Key"/>. Read with the list, off
+    /// the UI thread: each entry costs one or two Task Scheduler connections, and asking while the
+    /// rows were built meant all of them again on every letter typed in the search box.</summary>
+    private HashSet<string> _delayed = [];
+
+    /// <summary>The switch and the menu button of each row on screen, by <see cref="Key"/>.</summary>
+    private readonly Dictionary<string, (ToggleSwitch Switch, Button More)> _rows = [];
+
+    private static string Key(StartupEntry e) => $"{e.Source}|{e.TaskPath}|{e.Name}";
+
     private string _filter = "";
     private bool _brokenOnly;
     private bool _loaded;
@@ -21,18 +32,23 @@ public sealed partial class StartupPage : Page
         _ = LoadAsync();
     }
 
-    /// <summary>Which load is the newest. Each switch flip reloads the list, so two flips in a
-    /// row run two loads at once; the older one finishing last used to put the list (and the
-    /// switches' idea of what is enabled) back to how it was before the second flip.</summary>
+    /// <summary>Which load is the newest. A switch flipped during a load starts another, and the
+    /// older one finishing last must not put the list (and the switches' idea of what is enabled)
+    /// back to how it was before the flip.</summary>
     private int _loadGen;
+
+    /// <summary>The newest load has not finished yet.</summary>
+    private bool _loading;
 
     private async Task LoadAsync()
     {
-        int gen = ++_loadGen;   // the list on screen stays searchable until the new one is in
+        int gen = ++_loadGen;
+        _loading = true;        // the list on screen stays searchable until the new one is in
         RefreshButton.IsEnabled = false;
         List<StartupEntry> entries;
         BootTimeline? boot;
         IReadOnlyList<BootItem> bootItems;
+        HashSet<string> delayed = [];
         try
         {
             if (Services.DemoData.Active)
@@ -43,28 +59,40 @@ public sealed partial class StartupPage : Page
             }
             else
             {
-                (entries, (boot, bootItems)) = await Task.Run(() =>
-                    (StartupProvider.Enumerate().ToList(), BootPerformance.Read()));
+                (entries, (boot, bootItems), delayed) = await Task.Run(() =>
+                {
+                    var read = StartupProvider.Enumerate().ToList();
+                    return (read, BootPerformance.Read(),
+                        read.Where(e => StartupDelay.CanDelay(e) && StartupDelay.IsDelayed(e)).Select(Key).ToHashSet());
+                });
             }
         }
         catch (Exception ex)
         {
             App.Log("Startup.Enumerate", ex);
             if (gen != _loadGen) return;
+            _loading = false;
             Summary.Text = "Could not read startup entries: " + ex.Message;
             RefreshButton.IsEnabled = true;
             return;
         }
         if (gen != _loadGen) return;   // a newer load is running and shows its own result
+        _loading = false;
         RefreshButton.IsEnabled = true;
         _entries = entries;
         _bootItems = bootItems;
-        int broken = _entries.Count(e => e.Broken);
-        Summary.Text = $"{_entries.Count} startup {(_entries.Count == 1 ? "entry" : "entries")} · {_entries.Count(e => e.Enabled)} enabled"
-                     + (broken > 0 ? $" · {broken} {(broken == 1 ? "entry points" : "entries point")} at a missing program" : "");
+        _delayed = delayed;
+        UpdateSummary();
         ShowBootCard(boot);
         _loaded = true;
         Render();
+    }
+
+    private void UpdateSummary()
+    {
+        int broken = _entries.Count(e => e.Broken);
+        Summary.Text = $"{_entries.Count} startup {(_entries.Count == 1 ? "entry" : "entries")} · {_entries.Count(e => e.Enabled)} enabled"
+                     + (broken > 0 ? $" · {broken} {(broken == 1 ? "entry points" : "entries point")} at a missing program" : "");
     }
 
     private void ShowBootCard(BootTimeline? b)
@@ -75,7 +103,7 @@ public sealed partial class StartupPage : Page
         double lastS = b.LastBootMs / 1000.0;
         BootHeadline.Text = $"Last boot took {lastS:0.0} s";
         if (b.MainPathMs > 0)
-            BootHeadline.Text += $"  ({b.MainPathMs / 1000.0:0.0} s to the desktop)";
+            BootHeadline.Text += $" ({b.MainPathMs / 1000.0:0.0} s to the desktop)";
 
         var parts = new List<string>();
         if (b.AverageBootMs > 0)
@@ -88,8 +116,8 @@ public sealed partial class StartupPage : Page
         }
         if (b.StartupAppCount > 0) parts.Add($"{b.StartupAppCount} startup app{Fmt.S(b.StartupAppCount)}");
         if (b.Degraded) parts.Add("Windows flagged this boot as slower than usual");
-        BootDetail.Text = string.Join(".   ", parts) + (parts.Count > 0 ? "." : "")
-                        + "   From the same data as Task Manager's Startup impact.";
+        BootDetail.Text = string.Concat(parts.Select(p => char.ToUpperInvariant(p[0]) + p[1..] + ". "))
+                        + "From the same data as Task Manager's Startup impact.";
 
         ShowBootTrend(b);
     }
@@ -149,7 +177,17 @@ public sealed partial class StartupPage : Page
                 e.Command.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 (e.Publisher?.Contains(_filter, StringComparison.OrdinalIgnoreCase) ?? false));
 
+        // Rescan, a delay or a removal rebuilds the rows. When the keyboard was on one of their
+        // controls, put it back on the same entry afterwards instead of losing it to the page.
+        object? focused = XamlRoot is { } root ? Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) : null;
+        var (focusKey, onMore) = _rows
+            .Where(r => ReferenceEquals(r.Value.Switch, focused) || ReferenceEquals(r.Value.More, focused))
+            .Select(r => ((string?)r.Key, ReferenceEquals(r.Value.More, focused)))
+            .FirstOrDefault();
+        var focusState = (focused as Control)?.FocusState ?? FocusState.Unfocused;
+
         List.Children.Clear();
+        _rows.Clear();
         foreach (var group in shown.GroupBy(e => e.SourceLabel).OrderBy(g => g.Key))
         {
             List.Children.Add(new TextBlock
@@ -163,14 +201,26 @@ public sealed partial class StartupPage : Page
         }
         if (List.Children.Count == 0)
             List.Children.Add(new TextBlock { Text = Fmt.NoMatch("startup entries", _filter, _entries.Count, "No startup entries were found.", _brokenOnly ? "turn off Missing programs only" : null), TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MutedStyle"], Margin = new Thickness(2, 8, 0, 0) });
+
+        if (focusKey is not null && focusState != FocusState.Unfocused && _rows.TryGetValue(focusKey, out var again))
+        {
+            Control target = onMore || !again.Switch.IsEnabled ? again.More : again.Switch;
+            // A control takes the focus only once it is loaded.
+            void Loaded(object s, RoutedEventArgs e)
+            {
+                target.Loaded -= Loaded;
+                target.Focus(focusState);
+            }
+            target.Loaded += Loaded;
+        }
     }
 
     private Border BuildRow(StartupEntry entry)
     {
         var text = new StackPanel { Spacing = 2 };
         // A WrapPanel, not a horizontal StackPanel: a StackPanel measures at infinite width, so a
-        // long name with publisher, "all users", "program missing" and an impact chip ran past the
-        // card edge and was clipped. Here chips that do not fit move to a second line, and a name
+        // long name with "Program missing" and an impact chip ran past the card edge and was
+        // clipped. Here chips that do not fit move to a second line, and a name
         // wider than the card wraps instead of being cut off.
         var titleRow = new Controls.WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 4 };
         titleRow.Children.Add(new TextBlock
@@ -178,34 +228,45 @@ public sealed partial class StartupPage : Page
             Text = entry.Name, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
         });
-        if (entry.Publisher is not null)
-            titleRow.Children.Add(Chip(entry.Publisher, AppResources.Brush("TextFillColorSecondaryBrush")));
-        if (entry.RequiresAdmin)
-            titleRow.Children.Add(Chip("all users", AppResources.Brush("TextFillColorTertiaryBrush")));
+        if (!string.IsNullOrWhiteSpace(entry.Publisher))
+            titleRow.Children.Add(new TextBlock
+            {
+                Text = entry.Publisher, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = AppResources.Brush("TextFillColorSecondaryBrush"),
+            });
+        // "All users" is not repeated here: the heading over the group already says it.
         if (entry.Broken)
-            titleRow.Children.Add(Chip("program missing", AppResources.Brush("SystemFillColorCriticalBrush")));
+            titleRow.Children.Add(Design.Chip("Program missing", ChipTone.Bad));
         if (entry.Unavailable)
         {
-            var away = Chip("drive or share not connected", AppResources.Brush("SystemFillColorCautionBrush"));
+            var away = Design.Chip("Drive or share not connected", ChipTone.Caution);
             ToolTipService.SetToolTip(away, "The program is on a drive or network share that is not reachable right now, so PowerX could not check whether it is still there.");
             titleRow.Children.Add(away);
         }
+        if (_delayed.Contains(Key(entry)))
+        {
+            // The switch reads Off, because the delay replaces the entry; say that it still starts.
+            var later = Design.Chip("Starts after a delay", ChipTone.Info);
+            ToolTipService.SetToolTip(later, "PowerX starts this program a little after sign-in through a scheduled task, so the entry itself is off. Remove the delay from the More menu.");
+            titleRow.Children.Add(later);
+        }
         if (BootFor(entry) is { Impact: not StartupImpact.NotMeasured } b)
         {
-            var brush = b.Impact switch
-            {
-                StartupImpact.High => AppResources.Brush("SystemFillColorCriticalBrush"),
-                StartupImpact.Medium => AppResources.Brush("SystemFillColorCautionBrush"),
-                _ => AppResources.Brush("TextFillColorSecondaryBrush"),
-            };
-            titleRow.Children.Add(Chip($"{b.Impact} impact · +{b.DegradationMs / 1000.0:0.0}s at boot", brush));
+            titleRow.Children.Add(Design.Chip($"{b.Impact} impact · +{b.DegradationMs / 1000.0:0.0} s at boot",
+                b.Impact == StartupImpact.High ? ChipTone.Caution : ChipTone.Neutral));
         }
         text.Children.Add(titleRow);
-        text.Children.Add(new TextBlock
+        if (!string.IsNullOrWhiteSpace(entry.Command))
         {
-            Text = entry.Command, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = AppResources.Brush("TextFillColorTertiaryBrush"),
-        });
+            var command = new TextBlock
+            {
+                Text = entry.Command, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
+                Foreground = AppResources.Brush("TextFillColorTertiaryBrush"),
+            };
+            ToolTipService.SetToolTip(command, entry.Command);
+            text.Children.Add(command);
+        }
 
         bool canToggle = StartupProvider.CanToggle(entry);
         // MinWidth 0: ToggleSwitch reserves 154 px by default, which left a wide empty gap between
@@ -222,15 +283,36 @@ public sealed partial class StartupPage : Page
         if (!canToggle)
             text.Children.Add(new TextBlock
             {
-                Text = "Runs once at the next sign-in. It cannot be disabled, only removed from the … menu.",
+                Text = "Runs once at the next sign-in. It cannot be disabled, only removed from the More menu.",
                 FontSize = 11, TextWrapping = TextWrapping.Wrap,
                 Foreground = AppResources.Brush("TextFillColorTertiaryBrush"),
             });
 
-        var menuBtn = new Button { Content = "…", VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(10, 5, 10, 6) };
+        var menuBtn = new Button
+        {
+            Content = new FontIcon { Glyph = "\uE712", FontSize = 14 },
+            VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(8, 5, 8, 5),
+        };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(menuBtn, $"More actions for {entry.Name}");
-        ToolTipService.SetToolTip(menuBtn, $"More actions for {entry.Name}");
+        ToolTipService.SetToolTip(menuBtn, "More");
         var flyout = new MenuFlyout();
+        FillMenu(flyout, entry);
+        menuBtn.Flyout = flyout;
+        _rows[Key(entry)] = (toggle, menuBtn);
+
+        var grid = new Grid { ColumnSpacing = 10 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(text, 0); Grid.SetColumn(toggle, 1); Grid.SetColumn(menuBtn, 2);
+        grid.Children.Add(text); grid.Children.Add(toggle); grid.Children.Add(menuBtn);
+
+        return new Border { Style = (Style)Application.Current.Resources["CardStyle"], Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = grid };
+    }
+
+    private void FillMenu(MenuFlyout flyout, StartupEntry entry)
+    {
+        flyout.Items.Clear();
         var open = new MenuFlyoutItem { Text = "Open file location" };
         open.Click += (_, _) => { var r = StartupProvider.OpenLocation(entry); if (!r.Success) _ = Info("Open location", r.Message); };
         flyout.Items.Add(open);
@@ -244,7 +326,7 @@ public sealed partial class StartupPage : Page
         // A delayed entry is switched off by the delay itself, so Undo is offered whatever the
         // switch says; a new delay only for an entry that is on (a switched-off one does not
         // start at sign-in, and delaying it would start it again).
-        bool delayed = !Services.DemoData.Active && StartupDelay.CanDelay(entry) && StartupDelay.IsDelayed(entry);
+        bool delayed = _delayed.Contains(Key(entry));
         if (!Services.DemoData.Active && StartupDelay.CanDelay(entry) && (delayed || entry.Enabled))
         {
             flyout.Items.Add(new MenuFlyoutSeparator());
@@ -271,7 +353,7 @@ public sealed partial class StartupPage : Page
                         var r = StartupDelay.Delay(entry, sec);
                         await Info(r.Success ? "Delay added" : "Could not add the delay",
                             r.Success
-                                ? $"\"{entry.Name}\" will now start {sec}s after you sign in. The original entry is disabled; undo from this menu."
+                                ? $"\"{entry.Name}\" will now start {sec} seconds after you sign in. The original entry is disabled; undo from this menu."
                                 : r.Message);
                         await LoadAsync();
                     };
@@ -281,16 +363,6 @@ public sealed partial class StartupPage : Page
             }
         }
 
-        menuBtn.Flyout = flyout;
-
-        var grid = new Grid { ColumnSpacing = 10 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(text, 0); Grid.SetColumn(toggle, 1); Grid.SetColumn(menuBtn, 2);
-        grid.Children.Add(text); grid.Children.Add(toggle); grid.Children.Add(menuBtn);
-
-        return new Border { Style = (Style)Application.Current.Resources["CardStyle"], Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = grid };
     }
 
     private async void Toggle_Toggled(object sender, RoutedEventArgs e)
@@ -312,7 +384,18 @@ public sealed partial class StartupPage : Page
             await Info("Could not change this entry", result.Message);
             return;
         }
-        await LoadAsync();
+
+        // Only this row changed, so it is updated where it is: rebuilding the list took the
+        // keyboard focus off the switch and read every location again.
+        var changed = entry with { Enabled = sw.IsOn };
+        sw.Tag = changed;
+        int at = _entries.IndexOf(entry);
+        if (at >= 0) _entries[at] = changed;
+        // A delay is only offered for an entry that is on, so the menu follows the switch.
+        if (_rows.TryGetValue(Key(changed), out var row) && row.More.Flyout is MenuFlyout menu) FillMenu(menu, changed);
+        UpdateSummary();
+        // A rescan already running may have read this entry before the change.
+        if (_loading) await LoadAsync();
     }
 
     private async Task RemoveEntry(StartupEntry entry)
@@ -341,12 +424,4 @@ public sealed partial class StartupPage : Page
     {
         Title = title, Content = body ?? "", CloseButtonText = "OK", XamlRoot = XamlRoot,
     });
-
-    private static Border Chip(string text, Brush fg) => new()
-    {
-        Background = AppResources.Brush("LayerFillColorDefaultBrush"),
-        CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
-    };
 }
