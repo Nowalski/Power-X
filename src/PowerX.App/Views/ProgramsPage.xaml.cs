@@ -10,13 +10,24 @@ public sealed class ProgramVm
     public required InstalledProgram Program { get; init; }
     public string Name => Program.Name;
     public string Publisher => string.IsNullOrWhiteSpace(Program.Publisher) ? "Unknown publisher" : Program.Publisher;
-    public string Size => Program.EstimatedSizeBytes > 0 ? Fmt.Bytes((ulong)Program.EstimatedSizeBytes) : "";
-    public string Meta =>
-        (string.IsNullOrWhiteSpace(Program.Version) ? "" : $"v{Program.Version}   ") +
-        (Program.InstalledOn is { } d ? $"installed {d:yyyy-MM-dd}   " : "") +
-        Program.Scope;
-    /// <summary>Publisher and meta on one line, for the hover text of the trimmed line.</summary>
-    public string Detail => $"{Publisher}   {Meta}";
+    public string Size => Program.EstimatedSizeBytes > 0 ? Fmt.Bytes((ulong)Program.EstimatedSizeBytes) : "size not given";
+
+    /// <summary>The line under the name: publisher, version, date, and who it is installed for.</summary>
+    public string Detail => string.Join("  ·  ", new[]
+    {
+        Publisher,
+        // Some installers write the "v" themselves.
+        string.IsNullOrWhiteSpace(Program.Version) ? null
+            : char.IsAsciiDigit(Program.Version.Trim()[0]) ? $"v{Program.Version.Trim()}" : Program.Version.Trim(),
+        Program.InstalledOn is { } d ? $"installed {d:d}" : null,
+        Program.Scope switch
+        {
+            "machine" => "all users",
+            "machine (32-bit)" => "all users, 32-bit",
+            "user" => "this user only",
+            var other => other,
+        },
+    }.Where(x => !string.IsNullOrEmpty(x)));
     /// <summary>What a screen reader announces for the row's button: every row has one.</summary>
     public string UninstallLabel => $"Uninstall {Name}";
 }
@@ -39,7 +50,6 @@ public sealed partial class ProgramsPage : Page
 
     private async Task LoadAsync()
     {
-        _loaded = false;
         RefreshButton.IsEnabled = false;
         IReadOnlyList<InstalledProgram> progs;
         try
@@ -114,12 +124,22 @@ public sealed partial class ProgramsPage : Page
                 p.Program.Scope,
             ]));
 
+    /// <summary>The uninstall question is on screen or on its way: a second click on the button
+    /// would queue it again and could start the uninstaller twice.</summary>
+    private bool _asking;
+
     private async void Uninstall_Click(object sender, RoutedEventArgs e)
     {
         // The row's own item, not a lookup by name: two versions of one program (or a machine
         // and a per-user install) share a name, and the name alone could pick the other one.
-        if ((sender as FrameworkElement)?.DataContext is not ProgramVm vm) return;
+        if ((sender as FrameworkElement)?.DataContext is not ProgramVm vm || _asking) return;
+        _asking = true;
+        try { await UninstallAsync(vm); }
+        finally { _asking = false; }
+    }
 
+    private async Task UninstallAsync(ProgramVm vm)
+    {
         var ok = await Services.Dialogs.ShowAsync(new ContentDialog
         {
             Title = $"Uninstall {vm.Name}?",
