@@ -46,7 +46,7 @@ internal static class ProcessCommand
             return 0;
         }
 
-        var table = new Table().Border(TableBorder.Rounded).Expand();
+        var table = new Table().Border(TableBorder.Rounded).Fill();
         table.AddColumn(new TableColumn("PID").RightAligned());
         table.AddColumn("Name");
         table.AddColumn(new TableColumn("CPU").RightAligned());

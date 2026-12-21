@@ -29,6 +29,8 @@ internal static class SecurityCommand
 
         var g = new Grid().AddColumn(new GridColumn().PadRight(3)).AddColumn();
         void Row(string k, string v) => g.AddRow($"[grey]{k}[/]", v);
+        // When Defender could not be asked, every value below is a default, not a reading.
+        string OnOff(bool b) => s.Mode == DefenderMode.NotAvailable ? "[grey]unknown[/]" : b ? "[green]on[/]" : "[red]off[/]";
         Row("Mode", Markup.Escape(s.ModeText));
         Row("Real-time protection", OnOff(s.RealTimeProtection));
         Row("Cloud protection", OnOff(s.CloudProtection));
@@ -70,6 +72,4 @@ internal static class SecurityCommand
         AnsiConsole.MarkupLine("\n[grey]PowerX is not an antivirus. This is Defender's own status and history.[/]");
         return 0;
     }
-
-    private static string OnOff(bool b) => b ? "[green]on[/]" : "[red]off[/]";
 }

@@ -10,7 +10,7 @@ internal static class Help
         (ExitCodes.Ok, "success"),
         (ExitCodes.Failed, "the command failed, or what you asked for was not found"),
         (ExitCodes.Usage, "usage error: unknown command or option, missing or invalid value"),
-        (ExitCodes.Cancelled, "stopped with Ctrl+C before it finished (memtest, repair, security scan)"),
+        (ExitCodes.Cancelled, "stopped with Ctrl+C before it finished (clean, memtest, repair, security scan, storage)"),
     ];
 
     public static void Print()

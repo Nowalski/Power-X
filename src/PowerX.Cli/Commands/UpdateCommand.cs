@@ -35,8 +35,9 @@ internal static class UpdateCommand
         {
             if (!result.HasVerifiedInstaller)
             {
-                AnsiConsole.MarkupLine("[yellow]This release has no hash-pinned installer to download; open the releases page above.[/]");
-                return 0;
+                // Asked for a file and there is none: a script must not go on as if it had one.
+                Cli.Err.MarkupLine("[yellow]This release has no hash-pinned installer to download; open the releases page above.[/]");
+                return ExitCodes.Failed;
             }
 
             DownloadResult dl = default!;
@@ -55,8 +56,8 @@ internal static class UpdateCommand
                 return 0;
             }
 
-            AnsiConsole.MarkupLine($"[red]Download failed:[/] {Markup.Escape(dl.Error ?? "unknown error")}");
-            return 1;
+            Cli.Err.MarkupLine($"[red]Download failed:[/] {Markup.Escape(dl.Error ?? "unknown error")}");
+            return ExitCodes.Failed;
         }
 
         AnsiConsole.MarkupLine("[grey]Add[/] --download [grey]to fetch and verify the installer.[/]");

@@ -22,7 +22,8 @@ internal static class DriversCommand
         table.AddColumn("Version");
         table.AddColumn("Date");
         table.AddColumn("Flag");
-        foreach (var d in shown.Take(oldOnly ? 200 : 80))
+        int cap = oldOnly ? 200 : 80;
+        foreach (var d in shown.Take(cap))
         {
             string flag = d.Age switch
             {
@@ -34,6 +35,7 @@ internal static class DriversCommand
                 Markup.Escape(d.Version), d.Date?.ToString("yyyy-MM") ?? "?", flag);
         }
         AnsiConsole.Write(table);
+        Cli.CapNote(cap, shown.Count, "Add --json for all of them.");
         AnsiConsole.MarkupLine($"[grey]{all.Count} drivers, {all.Count(d => d.Age is DriverAge.Old or DriverAge.VeryOld)} three years old or more. PowerX never installs a driver.[/]");
         return 0;
     }
@@ -84,6 +86,7 @@ internal static class FirewallCommand
         var a = CliArgs.Parse(args, flags: ["--all"]);
         if (Cli.Check(a, "powerx firewall [--all]") is { } bad) return bad;
         var state = FirewallRules.ProfileState();
+        string On(bool b) => !state.Known ? "[grey]unknown[/]" : b ? "[green]on[/]" : "[red]off[/]";
         AnsiConsole.MarkupLine($"[teal]Firewall[/]  domain {On(state.DomainOn)}  private {On(state.PrivateOn)}  public {On(state.PublicOn)}");
 
         var rules = FirewallRules.Rules();
@@ -103,7 +106,7 @@ internal static class FirewallCommand
 
         var table = new Table().Border(TableBorder.Rounded);
         table.AddColumn("Dir"); table.AddColumn("Action"); table.AddColumn("Name"); table.AddColumn("Program");
-        foreach (var r in rules.Take(400))
+        foreach (var r in rules)   // --all means all: this stopped at 400 without saying so
             table.AddRow(r.Direction == FwDirection.In ? "in" : "out",
                 r.Action == FwAction.Allow ? "allow" : "block",
                 Markup.Escape(r.Name.Length > 40 ? r.Name[..39] + "…" : r.Name),
@@ -111,8 +114,6 @@ internal static class FirewallCommand
         AnsiConsole.Write(table);
         return 0;
     }
-
-    private static string On(bool b) => b ? "[green]on[/]" : "[red]off[/]";
 }
 
 internal static class EventsCommand
@@ -147,6 +148,7 @@ internal static class EventsCommand
             if (!string.IsNullOrWhiteSpace(note))
                 AnsiConsole.MarkupLine($"      [grey]{Markup.Escape(note.Length > 160 ? note[..159] + "…" : note)}[/]");
         }
+        Cli.CapNote(40, groups.Count, "Add --json for all of them.");
         return 0;
     }
 }

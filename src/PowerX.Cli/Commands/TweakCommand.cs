@@ -42,7 +42,7 @@ internal static class TweakCommand
             return Cli.Usage($"no tweak category '{category}'; categories: {string.Join(", ", categories)}", usage);
         var ctx = TweakContext.Detect();
 
-        var table = new Table().Border(TableBorder.Rounded).Expand();
+        var table = new Table().Border(TableBorder.Rounded).Fill();
         table.AddColumn("ID");
         table.AddColumn("Name");
         table.AddColumn("Category");

@@ -206,6 +206,7 @@ internal static class CliJson
             w.WriteBoolean("enabled", e.Enabled);
             w.WriteBoolean("runOnce", e.IsRunOnce);
             w.WriteBoolean("broken", e.Broken);
+            w.WriteBoolean("unavailable", e.Unavailable);   // on a drive or share that is not connected
             StringOrNull(w, "executablePath", e.ExecutablePath);
             StringOrNull(w, "publisher", e.Publisher);
             StringOrNull(w, "taskPath", e.TaskPath);

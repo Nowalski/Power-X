@@ -300,4 +300,12 @@ public class Hunt8StartupTests
         try { StartupProvider.ResolveExe(name + " --tray").Exe.Should().BeNull(); }
         finally { File.Delete(planted); }
     }
+
+    [Fact]
+    public void The_startup_json_says_when_a_program_could_not_be_checked()
+    {
+        var e = new StartupEntry { Name = "Usb", Command = @"E:\a.exe", Source = StartupSource.RunUser, Enabled = true, Unavailable = true };
+        using var doc = System.Text.Json.JsonDocument.Parse(CliJson.Startup(null, [(e, null)]));
+        doc.RootElement.GetProperty("entries")[0].GetProperty("unavailable").GetBoolean().Should().BeTrue();
+    }
 }

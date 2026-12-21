@@ -11,6 +11,12 @@ internal static class Cli
     /// </summary>
     public static IAnsiConsole Err { get; } = CreateErr();
 
+    /// <summary>Line width for output that goes to a file or a pipe: wide enough that nothing wraps.</summary>
+    public const int RedirectedWidth = 1000;
+
+    /// <summary>Stretch a table to the terminal; in a file or a pipe it keeps its natural width.</summary>
+    public static Table Fill(this Table table) => Console.IsOutputRedirected ? table : table.Expand();
+
     private static IAnsiConsole CreateErr()
     {
         // Spectre detects colour and width from stdout. When stderr is redirected to a file or
@@ -22,7 +28,7 @@ internal static class Cli
             Ansi = redirected ? AnsiSupport.No : AnsiSupport.Detect,
             ColorSystem = redirected ? ColorSystemSupport.NoColors : ColorSystemSupport.Detect,
         });
-        if (redirected) console.Profile.Width = 1000;
+        if (redirected) console.Profile.Width = RedirectedWidth;
         return console;
     }
 
@@ -43,6 +49,13 @@ internal static class Cli
     {
         Console.Out.WriteLine(json);
         return ExitCodes.Ok;
+    }
+
+    /// <summary>Say so when a list stopped at <paramref name="cap"/> of <paramref name="total"/> rows.</summary>
+    public static void CapNote(int cap, int total, string hint)
+    {
+        if (PowerX.Core.Diagnostics.ListCap.Note(cap, total, hint) is { } note)
+            AnsiConsole.MarkupLineInterpolated($"[grey]{note}[/]");
     }
 
     /// <summary>The subcommand word, lower-cased so "List" works like "list".</summary>

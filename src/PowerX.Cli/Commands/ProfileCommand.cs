@@ -25,7 +25,7 @@ internal static class ProfileCommand
 
     private static int List()
     {
-        var table = new Table().Border(TableBorder.Rounded).Expand();
+        var table = new Table().Border(TableBorder.Rounded).Fill();
         table.AddColumn("ID");
         table.AddColumn("Name");
         table.AddColumn("Tone");

@@ -16,6 +16,9 @@ if (Console.IsOutputRedirected)
         ColorSystem = ColorSystemSupport.NoColors,
         Out = new AnsiConsoleOutput(Console.Out),
     });
+    // No terminal means no width, and Spectre then guesses one (80 columns, or whatever console the
+    // shell happens to have) and wraps or cuts paths, hashes and table cells to it. As for stderr.
+    AnsiConsole.Console.Profile.Width = Cli.RedirectedWidth;
 }
 
 if (args.Length == 0 || CliArgs.IsHelp(args[0]) || args[0].Equals("help", StringComparison.OrdinalIgnoreCase))
