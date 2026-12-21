@@ -70,15 +70,22 @@ public sealed partial class HomePage : Page
                     var v = StorageInfo.Volumes().FirstOrDefault(x => x.Drive.Equals(sysDrive, StringComparison.OrdinalIgnoreCase));
                     return (p, v);
                 });
-            var parts = new List<string> { $"Up {Fmt.Duration(TimeSpan.FromMilliseconds(Environment.TickCount64))}" };
+            var parts = new List<string>();
             if (sysVol is { } vol)
                 parts.Add($"{vol.Drive.TrimEnd('\\')} {Fmt.Bytes(vol.FreeBytes)} free of {Fmt.Bytes(vol.TotalBytes)}"
                           + (vol.UsedPercent >= 90 ? " (nearly full, see Cleanup)" : ""));
             if (pending) parts.Add("a restart is pending (see Reliability)");
-            Glance.Text = string.Join("  ·  ", parts);
+            _glance = string.Concat(parts.Select(p => "  ·  " + p));
+            ShowGlance();
         }
         catch (Exception ex) { App.Log("Home.Glance", ex); }
     }
+
+    private string _glance = "";
+
+    /// <summary>The uptime, kept current by each sample, and what <see cref="LoadGlanceAsync"/> found.</summary>
+    private void ShowGlance() =>
+        Glance.Text = $"Up {Fmt.Duration(TelemetryHub.Instance.LastCpu?.Value?.Uptime ?? TimeSpan.FromMilliseconds(Environment.TickCount64))}{_glance}";
 
     // ---------------------------------------------------------------- welcome
 
@@ -170,9 +177,9 @@ public sealed partial class HomePage : Page
         QuickActions.Children.Clear();
         AddAction("Restart Explorer", QuickActionsCore.RestartExplorer,
             "Restart Windows Explorer? The taskbar and open Explorer windows will briefly disappear.");
-        AddAction("Flush DNS", QuickActionsCore.FlushDns);
+        AddAction("Flush DNS", QuickActionsCore.FlushDns, done: "DNS flushed ✓");
         AddAction("Empty Recycle Bin", QuickActionsCore.EmptyRecycleBin,
-            "Permanently delete everything in the Recycle Bin?");
+            "Permanently delete everything in the Recycle Bin?", done: "Emptied ✓");
         AddAction("Windows Update", () => QuickActionsCore.OpenSettings("ms-settings:windowsupdate"));
         AddAction("Startup apps", () => QuickActionsCore.OpenSettings("ms-settings:startupapps"));
         AddCopySystemInfo();
@@ -218,7 +225,9 @@ public sealed partial class HomePage : Page
         return sb.ToString();
     }
 
-    private void AddAction(string label, Func<ActionResult> run, string? confirm = null)
+    /// <param name="done">Shown on the button for a moment afterwards, for an action whose effect
+    /// cannot be seen on screen.</param>
+    private void AddAction(string label, Func<ActionResult> run, string? confirm = null, string? done = null)
     {
         var btn = new Button { Content = label };
         btn.Click += async (_, _) =>
@@ -246,8 +255,14 @@ public sealed partial class HomePage : Page
                         Title = $"{label} failed", Content = result.Message ?? "Unknown error.",
                         CloseButtonText = "OK", XamlRoot = XamlRoot,
                     });
+                else if (done is not null)
+                {
+                    btn.MinWidth = btn.ActualWidth;   // so the buttons after it do not shift
+                    btn.Content = done;
+                    await Task.Delay(1800);
+                }
             }
-            finally { btn.IsEnabled = true; }
+            finally { btn.Content = label; btn.IsEnabled = true; }
         };
         QuickActions.Children.Add(btn);
     }
@@ -256,6 +271,7 @@ public sealed partial class HomePage : Page
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
+        ProcessVisuals.Instance.Changed += Visuals_Changed;
         _subscription = TelemetryHub.Instance.Subscribe(OnTick);
         if (App.Window is { } w) w.PinsChanged += Pins_Changed;
         ApplyCardVisibility();
@@ -263,6 +279,7 @@ public sealed partial class HomePage : Page
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
+        ProcessVisuals.Instance.Changed -= Visuals_Changed;
         _subscription?.Dispose();
         if (App.Window is { } w) w.PinsChanged -= Pins_Changed;
     }
@@ -275,7 +292,7 @@ public sealed partial class HomePage : Page
         {
             CpuGauge.Value = cpu.TotalUsagePercent;
             CpuGauge.ValueText = $"{cpu.TotalUsagePercent:0}%";
-            CpuDetail.Text = $"{cpu.ProcessCount} processes · {cpu.ThreadCount} threads · kernel {cpu.KernelUsagePercent:0.0}% · up {Fmt.Duration(cpu.Uptime)}";
+            CpuDetail.Text = $"{cpu.ProcessCount:N0} processes · {cpu.ThreadCount:N0} threads · kernel {cpu.KernelUsagePercent:0.0}%";
             CpuSpark.SetData(hub.CpuHistory.ToArray(), 100);
         }
         else if (hub.LastCpu is not null)
@@ -284,18 +301,23 @@ public sealed partial class HomePage : Page
             CpuDetail.Text = hub.LastCpu.Detail ?? "CPU data unavailable";
         }
 
+        if (_glance.Length > 0) ShowGlance();
+
         if (hub.LastMemory?.Value is { } mem)
         {
-
             MemValue.Text = $"{Fmt.Bytes(mem.InUsePhysical)} / {Fmt.Bytes(mem.TotalPhysical)}";
             MemDetail.Text = $"{mem.UsedPercent:0}% · commit {mem.CommitPercent:0}% · cached {Fmt.Bytes(mem.CachedApprox)}";
             MemSpark.SetData(hub.MemHistory.ToArray(), 100);
         }
+        else if (hub.LastMemory is not null)
+        {
+            MemValue.Text = "n/a";
+            MemDetail.Text = "Memory data unavailable";
+        }
 
         if (hub.LastGpu?.Value is { } gpu)
         {
-
-            GpuValue.Text = $"{gpu.UtilizationPercent,3:0}%";
+            GpuValue.Text = $"{gpu.UtilizationPercent:0}%";
             GpuDetail.Text = gpu.Engines.Count > 0
                 ? $"{gpu.Engines[0].Engine} · VRAM {Fmt.Bytes(gpu.DedicatedMemoryUsed)}"
                 : $"VRAM {Fmt.Bytes(gpu.DedicatedMemoryUsed)}";
@@ -307,19 +329,35 @@ public sealed partial class HomePage : Page
             GpuDetail.Text = "GPU counters unavailable";
         }
 
-        if (hub.LastProcesses is { } snap && _tick++ % ReorderEveryTicks == 0)
+        if (_tick++ % ReorderEveryTicks == 0) RenderTop();
+    }
+
+    /// <summary>Friendly names load in the background: show them as they arrive.</summary>
+    private void Visuals_Changed(object? sender, EventArgs e) => RenderTop();
+
+    /// <summary>
+    /// The busiest programs, with one line per program as the Processes page shows them: a browser's
+    /// or an editor's many processes used to take several of the six lines under the same name.
+    /// </summary>
+    private void RenderTop()
+    {
+        if (TelemetryHub.Instance.LastProcesses is not { } snap) return;
+        var top = snap.Processes.Where(p => p.Pid > 0)
+            .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Main: g.First(), Count: g.Count(), Cpu: g.Sum(p => p.CpuPercent),
+                          Mem: g.Aggregate(0UL, (sum, p) => sum + p.WorkingSetBytes)))
+            .OrderByDescending(g => g.Cpu).ThenByDescending(g => g.Mem)
+            .Take(TopCount).ToList();
+        var visuals = ProcessVisuals.Instance;
+        visuals.Prune(snap.Processes);
+        for (int i = 0; i < TopCount; i++)
         {
-            var top = snap.Processes.Where(p => p.Pid > 0)
-                .OrderByDescending(p => p.CpuPercent).Take(TopCount).ToList();
-            for (int i = 0; i < TopCount; i++)
-            {
-                if (i < top.Count)
-                {
-                    _top[i].Name = top[i].Name;
-                    _top[i].Value = $"{top[i].CpuPercent,5:0.0}%   {Fmt.Bytes(top[i].WorkingSetBytes)}";
-                }
-                else { _top[i].Name = ""; _top[i].Value = ""; }
-            }
+            if (i >= top.Count) { _top[i].Name = _top[i].Value = _top[i].Value2 = ""; continue; }
+            var (main, count, cpu, mem) = top[i];
+            string name = visuals.DisplayName(main.Name, visuals.PathOf(main));
+            _top[i].Name = count > 1 ? $"{name} ({count})" : name;
+            _top[i].Value = $"{cpu:0.0}%";
+            _top[i].Value2 = Fmt.Bytes(mem);
         }
     }
 
@@ -328,6 +366,7 @@ public sealed partial class HomePage : Page
     /// constructor, and again on every visit to Home. It runs on the thread pool now.</summary>
     private async Task LoadRecommendationsAsync()
     {
+        Recommendations.ItemsSource = new List<string> { "Checking your settings…" };
         List<string> pending;
         try
         {
@@ -339,16 +378,17 @@ public sealed partial class HomePage : Page
         catch (Exception ex)
         {
             App.Log("Home.Recommendations", ex);
+            Recommendations.ItemsSource = new List<string> { "Your settings could not be checked. The Tweaks page shows each one." };
             return;
         }
         if (pending.Count == 0)
         {
-            OpenTweaks.Visibility = Visibility.Collapsed;
             Recommendations.ItemsSource = new List<string> { "No recommended changes outstanding." };
+            return;
         }
-        else
-        {
-            Recommendations.ItemsSource = pending;
-        }
+        // As many as the list beside it has lines; the link says how many there are in all.
+        Recommendations.ItemsSource = pending.Take(TopCount).ToList();
+        OpenTweaks.Content = pending.Count > TopCount ? $"Review all {pending.Count} in Tweaks →" : "Review in Tweaks →";
+        OpenTweaks.Visibility = Visibility.Visible;
     }
 }
