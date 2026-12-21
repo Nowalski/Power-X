@@ -142,17 +142,35 @@ public static class ProcessActions
         return map;
     }
 
-    public static ActionResult Suspend(int pid) => WithHandle(pid, ProcessNative.PROCESS_SUSPEND_RESUME, h =>
-        ProcessNative.NtSuspendProcess(h) == 0 ? ActionResult.Ok : ActionResult.Fail("Suspend failed"));
+    // Each of these has a second form that takes the start time read when the user picked the
+    // process, and refuses when the ID now belongs to another one (see EndTask(int, long?)).
 
-    public static ActionResult Resume(int pid) => WithHandle(pid, ProcessNative.PROCESS_SUSPEND_RESUME, h =>
-        ProcessNative.NtResumeProcess(h) == 0 ? ActionResult.Ok : ActionResult.Fail("Resume failed"));
+    public static ActionResult Suspend(int pid) => WithHandle(pid, ProcessNative.PROCESS_SUSPEND_RESUME, SuspendHandle);
+
+    public static ActionResult Suspend(int pid, long? startedAt) =>
+        WithSameProcess(pid, startedAt, ProcessNative.PROCESS_SUSPEND_RESUME, SuspendHandle);
+
+    private static ActionResult SuspendHandle(nint h) =>
+        ProcessNative.NtSuspendProcess(h) == 0 ? ActionResult.Ok : ActionResult.Fail("Suspend failed");
+
+    public static ActionResult Resume(int pid) => WithHandle(pid, ProcessNative.PROCESS_SUSPEND_RESUME, ResumeHandle);
+
+    public static ActionResult Resume(int pid, long? startedAt) =>
+        WithSameProcess(pid, startedAt, ProcessNative.PROCESS_SUSPEND_RESUME, ResumeHandle);
+
+    private static ActionResult ResumeHandle(nint h) =>
+        ProcessNative.NtResumeProcess(h) == 0 ? ActionResult.Ok : ActionResult.Fail("Resume failed");
 
     public static ActionResult SetPriority(int pid, ProcessPriority priority) =>
-        WithHandle(pid, ProcessNative.PROCESS_SET_INFORMATION, h =>
-            ProcessNative.SetPriorityClass(h, PriorityClass[priority])
-                ? ActionResult.Ok
-                : ActionResult.Fail(Win32("Set priority")));
+        WithHandle(pid, ProcessNative.PROCESS_SET_INFORMATION, h => SetPriorityHandle(h, priority));
+
+    public static ActionResult SetPriority(int pid, ProcessPriority priority, long? startedAt) =>
+        WithSameProcess(pid, startedAt, ProcessNative.PROCESS_SET_INFORMATION, h => SetPriorityHandle(h, priority));
+
+    private static ActionResult SetPriorityHandle(nint h, ProcessPriority priority) =>
+        ProcessNative.SetPriorityClass(h, PriorityClass[priority])
+            ? ActionResult.Ok
+            : ActionResult.Fail(Win32("Set priority"));
 
     // Efficiency mode forces Idle priority (like Task Manager). Remember the class the process
     // was at when it was turned on, so turning it off restores the user's real choice instead of
@@ -178,35 +196,41 @@ public static class ProcessActions
 
     /// <summary>Toggle EcoQoS (Task Manager's "Efficiency mode").</summary>
     public static ActionResult SetEfficiencyMode(int pid, bool enabled) =>
-        WithHandle(pid, ProcessNative.PROCESS_SET_INFORMATION | ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION, h =>
+        WithHandle(pid, ProcessNative.PROCESS_SET_INFORMATION | ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION,
+            h => SetEfficiencyHandle(pid, h, enabled));
+
+    public static ActionResult SetEfficiencyMode(int pid, bool enabled, long? startedAt) =>
+        WithSameProcess(pid, startedAt, ProcessNative.PROCESS_SET_INFORMATION, h => SetEfficiencyHandle(pid, h, enabled));
+
+    private static ActionResult SetEfficiencyHandle(int pid, nint h, bool enabled)
+    {
+        uint priorBefore = enabled ? ProcessNative.GetPriorityClass(h) : 0;
+        long? started = CreationTime(h);
+
+        var state = new ProcessNative.PROCESS_POWER_THROTTLING_STATE
         {
-            uint priorBefore = enabled ? ProcessNative.GetPriorityClass(h) : 0;
-            long? started = CreationTime(h);
+            Version = ProcessNative.PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask = ProcessNative.PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+            StateMask = enabled ? ProcessNative.PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0,
+        };
+        bool ok = ProcessNative.SetProcessInformation(
+            h, ProcessNative.ProcessPowerThrottling, ref state, (uint)Marshal.SizeOf(state));
+        if (!ok) return ActionResult.Fail(Win32("Efficiency mode"));
 
-            var state = new ProcessNative.PROCESS_POWER_THROTTLING_STATE
-            {
-                Version = ProcessNative.PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-                ControlMask = ProcessNative.PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
-                StateMask = enabled ? ProcessNative.PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0,
-            };
-            bool ok = ProcessNative.SetProcessInformation(
-                h, ProcessNative.ProcessPowerThrottling, ref state, (uint)Marshal.SizeOf(state));
-            if (!ok) return ActionResult.Fail(Win32("Efficiency mode"));
-
-            uint idle = PriorityClass[ProcessPriority.Idle];
-            if (enabled)
-            {
-                if (priorBefore != 0 && priorBefore != idle) RememberPriority(pid, started, priorBefore);
-                ProcessNative.SetPriorityClass(h, idle);
-            }
-            else
-            {
-                // restore what the user had; fall back to Normal only if we never recorded it
-                uint restore = TakeRememberedPriority(pid, started) ?? PriorityClass[ProcessPriority.Normal];
-                ProcessNative.SetPriorityClass(h, restore);
-            }
-            return ActionResult.Ok;
-        });
+        uint idle = PriorityClass[ProcessPriority.Idle];
+        if (enabled)
+        {
+            if (priorBefore != 0 && priorBefore != idle) RememberPriority(pid, started, priorBefore);
+            ProcessNative.SetPriorityClass(h, idle);
+        }
+        else
+        {
+            // restore what the user had; fall back to Normal only if we never recorded it
+            uint restore = TakeRememberedPriority(pid, started) ?? PriorityClass[ProcessPriority.Normal];
+            ProcessNative.SetPriorityClass(h, restore);
+        }
+        return ActionResult.Ok;
+    }
 
     public static ActionResult OpenFileLocation(string? imagePath)
     {
@@ -279,6 +303,15 @@ public static class ProcessActions
     /// user picked (see <see cref="EndTask(int, long?)"/>).</summary>
     public static ActionResult EndTaskTree(int pid, ProcessSnapshot snapshot, long? startedAt) =>
         SameProcess(startedAt, StartTimeOf(pid)) ? EndTaskTree(pid, snapshot) : ActionResult.Fail(Replaced);
+
+    internal const string ReplacedUnchanged =
+        "That process has already ended, and Windows has given its process ID to another program, so nothing was changed.";
+
+    /// <summary><see cref="WithHandle"/>, but only when the process is still the one that started
+    /// at <paramref name="startedAt"/>. The check and the action use the same handle.</summary>
+    private static ActionResult WithSameProcess(int pid, long? startedAt, uint access, Func<nint, ActionResult> body) =>
+        WithHandle(pid, access | ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION, h =>
+            SameProcess(startedAt, CreationTime(h)) ? body(h) : ActionResult.Fail(ReplacedUnchanged));
 
     private static ActionResult WithHandle(int pid, uint access, Func<nint, ActionResult> body)
     {

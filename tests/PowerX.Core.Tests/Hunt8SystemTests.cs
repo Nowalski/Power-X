@@ -242,3 +242,21 @@ public class Hunt8DiagnosticsTests
         diff.Changes.Should().HaveCount(2);
     }
 }
+
+public class Hunt8ProcessTests
+{
+    /// <summary>The ID is right but the start time is another process's: nothing may be changed.
+    /// Uses this test process with the priority it already has, so it is harmless either way.</summary>
+    [Fact]
+    public void Actions_refuse_when_the_id_now_belongs_to_another_process()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // needs a real process handle
+        int pid = Environment.ProcessId;
+        long started = ProcessActions.StartTimeOf(pid)!.Value;
+
+        ProcessActions.SetPriority(pid, ProcessPriority.Normal, started - 1).Message.Should().Be(ProcessActions.ReplacedUnchanged);
+        ProcessActions.SetEfficiencyMode(pid, false, started - 1).Message.Should().Be(ProcessActions.ReplacedUnchanged);
+        ProcessActions.Resume(pid, started - 1).Message.Should().Be(ProcessActions.ReplacedUnchanged);
+        ProcessActions.SetPriority(pid, ProcessPriority.Normal, started).Success.Should().BeTrue();
+    }
+}
