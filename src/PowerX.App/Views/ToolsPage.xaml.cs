@@ -40,7 +40,13 @@ public sealed partial class ToolsPage : Page
 
         // process spawn + WMI — off the UI thread so navigating to Tools stays snappy
         try { await RefreshPowerAsync(); } catch (Exception ex) { App.Log("Tools.Power", ex); }
-        try { await BuildDisksAsync(); } catch (Exception ex) { App.Log("Tools.Disks", ex); }
+        try { await BuildDisksAsync(); }
+        catch (Exception ex)
+        {
+            App.Log("Tools.Disks", ex);
+            DiskList.Children.Clear();
+            DiskList.Children.Add(MutedLine("The disks could not be read: " + ex.Message));
+        }
         try { await RefreshBatteryAsync(); } catch (Exception ex) { App.Log("Tools.Battery", ex); }
     }
 
@@ -50,9 +56,9 @@ public sealed partial class ToolsPage : Page
     {
         var status = Services.DemoData.Active ? Services.DemoData.PendingReboot() : PendingReboot.Check();
         Design.Show(RebootBar, status.Pending);
-        RebootReasons.Text = status.Pending
-            ? string.Join("\n", status.Reasons.Select(r => "- " + r))
-            : "";
+        RebootBar.Message = status.Reasons.Count > 1
+            ? string.Join("\n", status.Reasons.Select(r => "\u2022  " + r))
+            : string.Join("\n", status.Reasons);
     }
 
     private void RebootRecheck_Click(object sender, RoutedEventArgs e) => Guard("pending restart", RefreshRebootState);
@@ -99,11 +105,18 @@ public sealed partial class ToolsPage : Page
         if (info.CycleCount > 0) parts.Add($"{info.CycleCount} charge cycle{Fmt.S(info.CycleCount)}");
         if (info.FullChargeRuntime is { } fr) parts.Add($"about {Fmt.Duration(fr)} of active use on a full charge");
         if (info.Error is not null) parts.Add(info.Error);
-        BatteryDetail.Text = string.Join(".  ", parts) + ".";
+        BatteryDetail.Text = string.Join(" \u00B7 ", parts);
     }
 
-    private void BatteryRefresh_Click(object sender, RoutedEventArgs e) =>
-        _ = RefreshBatteryAsync();
+    private async void BatteryRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        // powercfg takes a few seconds: off meanwhile, so a click is seen to do something and a
+        // second one does not start another read.
+        BatteryRefresh.IsEnabled = false;
+        try { await RefreshBatteryAsync(); }
+        catch (Exception ex) { App.Log("Tools.Battery", ex); }
+        finally { BatteryRefresh.IsEnabled = true; }
+    }
 
     private async void BatteryReport_Click(object sender, RoutedEventArgs e)
     {
@@ -318,18 +331,28 @@ public sealed partial class ToolsPage : Page
 
     private void RefreshWu()
     {
-        var st = WindowsUpdateControl.Status();
-        (WuStatus.Text, WuBadge.Style, WuDisableButton.IsEnabled) = st.State switch
+        WindowsUpdateStatus st;
+        try { st = WindowsUpdateControl.Status(); }
+        catch (Exception)
         {
-            WindowsUpdateState.Disabled => ("Disabled. This machine is not receiving updates.",
-                (Style)AppResources.Get("CriticalDotInfoBadgeStyle"), false),
-            WindowsUpdateState.Paused => ($"Paused until {st.PausedUntil?.LocalDateTime:d}.",
-                (Style)AppResources.Get("CautionIconInfoBadgeStyle"), true),
-            _ => ("Active. Updates install normally.",
-                (Style)AppResources.Get("SuccessDotInfoBadgeStyle"), true),
+            // Or the card says "Applying..." for good after a change whose result cannot be read.
+            WuState.Content = null;
+            WuStatus.Text = "The state of Windows Update could not be read.";
+            throw;
+        }
+        (string chip, ChipTone tone, WuStatus.Text) = st.State switch
+        {
+            WindowsUpdateState.Disabled => ("disabled", ChipTone.Bad, "This PC is not receiving updates."),
+            WindowsUpdateState.Paused => ("paused", ChipTone.Caution, $"Updates start again on {st.PausedUntil?.LocalDateTime:d}."),
+            _ => ("active", ChipTone.Good, "Updates install normally."),
         };
+        WuState.Content = Design.Chip(chip, tone);
+        WuDisableButton.IsEnabled = st.State != WindowsUpdateState.Disabled;
+        // The way back is the main action only while there is something to go back from.
+        WuRestoreButton.Style = (Style)AppResources.Get(
+            st.State == WindowsUpdateState.Normal ? "DefaultButtonStyle" : "AccentButtonStyle");
         // A start type Windows applies only at the next boot, or a disabled service still running.
-        if (st.RestartNeeded) WuStatus.Text += "  " + WindowsUpdateControl.RestartNeededText;
+        if (st.RestartNeeded) WuStatus.Text += " " + WindowsUpdateControl.RestartNeededText;
     }
 
     /// <summary>A Windows Update change (or its confirmation) is under way.</summary>
@@ -443,7 +466,7 @@ public sealed partial class ToolsPage : Page
         foreach (var p in points.Take(30))
             panel.Children.Add(new TextBlock
             {
-                Text = $"{p.Created.LocalDateTime:g}  ·  {p.Type}\n{p.Description}",
+                Text = $"{p.Created.LocalDateTime:g} · {p.Type}\n{p.Description}",
                 FontSize = 12, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 4),
             });
@@ -487,19 +510,20 @@ public sealed partial class ToolsPage : Page
         // them all, and the 200 it used to stop at hid the rest without a word.
         foreach (var v in shown)
         {
-            var edit = new HyperlinkButton { Content = "edit", Padding = new Thickness(4, 0, 4, 0) };
+            var edit = new HyperlinkButton { Content = "Edit", Padding = new Thickness(4, 0, 4, 0) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, $"Edit {v.Name}");
             edit.Click += async (_, _) => await EditEnv(v);
             var grid = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 3, 0, 3) };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 280 });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var scope = new TextBlock { Text = v.Machine ? "M" : "U", FontSize = 11, Foreground = (Brush)AppResources.Get("TextFillColorTertiaryBrush") };
-            var name = new TextBlock { Text = v.Name, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
-            var val = new TextBlock { Text = v.Value, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"), FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace") };
+            var scope = new TextBlock { Text = v.Machine ? "Machine" : "User", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush") };
+            var name = new TextBlock { Text = v.Name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            var val = new TextBlock { Text = v.Value, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"), FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace") };
             // PATH and friends run far past the column: the whole value on hover.
             ToolTipService.SetToolTip(val, v.Value);
+            ToolTipService.SetToolTip(name, v.Name);
             Grid.SetColumn(name, 1); Grid.SetColumn(val, 2); Grid.SetColumn(edit, 3);
             grid.Children.Add(scope); grid.Children.Add(name); grid.Children.Add(val); grid.Children.Add(edit);
             items.Add(grid);
@@ -536,7 +560,10 @@ public sealed partial class ToolsPage : Page
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = XamlRoot,
+            IsPrimaryButtonEnabled = existing is not null,
         };
+        // Saving without a name only failed after the dialog, and the typed value, were gone.
+        name.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = name.Text.Trim().Length > 0;
 
         var result = await Dialogs.ShowAsync(dialog);
         bool machine = existing?.Machine ?? scope.SelectedIndex == 1;
@@ -560,7 +587,7 @@ public sealed partial class ToolsPage : Page
         }
         else return;
 
-        LoadEnv();
+        Guard("environment variables", LoadEnv);
     }
 
     // ---------------------------------------------------------------- shortcuts
@@ -672,32 +699,60 @@ public sealed partial class ToolsPage : Page
     private async Task RefreshPowerAsync()
     {
         var active = await Task.Run(() => PowerPlans.List().FirstOrDefault(p => p.Active));
-        PowerCurrent.Text = active is null ? "Current plan: unknown" : $"Current plan: {active.Name}";
+        PowerCurrent.Text = active is null
+            ? "Windows did not say which power plan is active."
+            : $"Current plan: {active.Name}";
+        // The plan in use looks chosen. A plan of the PC maker's or the user's own matches none
+        // of the four; the line above still names it.
+        BalancedPlan.IsChecked = active?.Id == PowerPlans.Balanced;
+        HighPerfPlan.IsChecked = active?.Id == PowerPlans.HighPerformance;
+        SaverPlan.IsChecked = active?.Id == PowerPlans.PowerSaver;
+        UltimatePlan.IsChecked = active is not null
+            && (active.Id == PowerPlans.PowerXUltimatePerformance || active.Id == PowerPlans.UltimatePerformanceTemplate
+                || active.Name.Contains("Ultimate", StringComparison.OrdinalIgnoreCase));
     }
 
-    private async void Balanced_Click(object s, RoutedEventArgs e) => await SetPlan(PowerPlans.Balanced);
-    private async void HighPerf_Click(object s, RoutedEventArgs e) => await SetPlan(PowerPlans.HighPerformance);
-    private async void Saver_Click(object s, RoutedEventArgs e) => await SetPlan(PowerPlans.PowerSaver);
+    private async void Balanced_Click(object s, RoutedEventArgs e) => await ChangePlan(() => (null, PowerPlans.Balanced));
+    private async void HighPerf_Click(object s, RoutedEventArgs e) => await ChangePlan(() => (null, PowerPlans.HighPerformance));
+    private async void Saver_Click(object s, RoutedEventArgs e) => await ChangePlan(() => (null, PowerPlans.PowerSaver));
 
-    private async void Ultimate_Click(object s, RoutedEventArgs e)
+    private async void Ultimate_Click(object s, RoutedEventArgs e) => await ChangePlan(() =>
     {
-        // Off while it runs: a second click would try to create the same plan again and report an error.
-        var button = s as Button;
-        if (button is not null) button.IsEnabled = false;
+        var (result, id) = PowerPlans.EnsureUltimatePerformance();
+        return (id is null ? result.Message ?? "Could not create the plan." : null, id ?? Guid.Empty);
+    });
+
+    /// <summary>
+    /// Switch to the plan <paramref name="find"/> names (or report its error). The four buttons
+    /// are off while it runs: two quick clicks ran two powercfg calls whose order decided the
+    /// plan, and a second click on Ultimate tried to create the same plan twice. Whatever
+    /// happened, the buttons end up showing the plan Windows says is active, not the one clicked.
+    /// </summary>
+    private async Task ChangePlan(Func<(string? Error, Guid Id)> find)
+    {
+        foreach (var b in PlanRow.Children.OfType<Control>()) b.IsEnabled = false;
+        string? error;
         try
         {
-            var (result, id) = await Task.Run(PowerPlans.EnsureUltimatePerformance);
-            if (id is { } g) await SetPlan(g);
-            else await Info("Ultimate performance", result.Message ?? "Could not create the plan.");
+            error = await Task.Run(() =>
+            {
+                var (problem, id) = find();
+                if (problem is not null) return problem;
+                var r = PowerPlans.Activate(id);
+                return r.Success ? null : r.Message ?? "Windows did not switch to that plan.";
+            });
+            await RefreshPowerAsync();
         }
-        finally { if (button is not null) button.IsEnabled = true; }
-    }
-
-    private async Task SetPlan(Guid id)
-    {
-        var r = await Task.Run(() => PowerPlans.Activate(id));
-        await RefreshPowerAsync();
-        if (!r.Success) await Info("Power plan", r.Message);
+        catch (Exception ex)
+        {
+            App.Log("Tools.PowerPlan", ex);
+            error = ex.Message;
+        }
+        finally
+        {
+            foreach (var b in PlanRow.Children.OfType<Control>()) b.IsEnabled = true;
+        }
+        if (error is not null) await Info("The power plan was not changed", error);
     }
 
     // ---------------------------------------------------------------- disks
@@ -710,8 +765,8 @@ public sealed partial class ToolsPage : Page
 
         foreach (var d in disks)
         {
-            // ShrinkRow: a long model name trims and the media, bus and health chips stay visible.
-            var head = new Controls.ShrinkRow { Spacing = 10 };
+            // ShrinkRow: a long model name trims and the health label stays visible.
+            var head = new Controls.ShrinkRow { Spacing = 8 };
             var diskName = new TextBlock
             {
                 Text = d.Name, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
@@ -721,17 +776,21 @@ public sealed partial class ToolsPage : Page
             Controls.ShrinkRow.SetShrinkMin(diskName, 80);
             ToolTipService.SetToolTip(diskName, d.Name);
             head.Children.Add(diskName);
-            head.Children.Add(Chip(d.MediaType, (Brush)AppResources.Get("TextFillColorSecondaryBrush")));
-            head.Children.Add(Chip(d.BusType, (Brush)AppResources.Get("TextFillColorTertiaryBrush")));
-            head.Children.Add(Chip(d.Health, d.Health == "Healthy"
-                ? (Brush)AppResources.Get("SystemFillColorSuccessBrush")
-                : (Brush)AppResources.Get("SystemFillColorCautionBrush")));
+            head.Children.Add(Design.Chip(d.Health == "Unknown" ? "health unknown" : d.Health.ToLowerInvariant(), d.Health switch
+            {
+                "Healthy" => ChipTone.Good,
+                "Warning" => ChipTone.Caution,
+                "Unhealthy" => ChipTone.Bad,
+                _ => ChipTone.Neutral,
+            }));
 
             var sp = new StackPanel { Spacing = 2 };
             sp.Children.Add(head);
-            var detail = $"{Fmt.Bytes(d.SizeBytes)}";
-            if (d.TemperatureC is { } tC) detail += $"  ·  {tC} °C";
-            if (d.WearPercent is { } w) detail += $"  ·  {w}% endurance used";
+            var facts = new List<string> { Fmt.Bytes(d.SizeBytes) };
+            facts.AddRange(new[] { d.MediaType, d.BusType }.Where(t => !string.IsNullOrWhiteSpace(t) && t != "Unknown").Distinct());
+            if (d.TemperatureC is { } tC) facts.Add($"{tC} °C");
+            if (d.WearPercent is { } w) facts.Add($"{w}% endurance used");
+            string detail = string.Join(" · ", facts);
             sp.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush") });
             DiskList.Children.Add(sp);
         }
@@ -739,11 +798,13 @@ public sealed partial class ToolsPage : Page
         foreach (var v in volumes)
         {
             var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = v.UsedPercent, Margin = new Thickness(0, 2, 0, 0) };
-            var sp = new StackPanel { Spacing = 2, Margin = new Thickness(0, 4, 0, 0) };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(bar, $"{v.Drive} {v.UsedPercent:0} percent used");
+            var sp = new StackPanel { Spacing = 2 };
             sp.Children.Add(new TextBlock
             {
-                Text = $"{v.Drive}  {v.Label} · {v.FileSystem} · {Fmt.Bytes(v.FreeBytes)} free of {Fmt.Bytes(v.TotalBytes)}",
-                FontSize = 12,
+                Text = string.Join(" · ", new[] { $"{v.Drive} {v.Label}".Trim(), v.FileSystem, $"{Fmt.Bytes(v.FreeBytes)} free of {Fmt.Bytes(v.TotalBytes)}" }
+                    .Where(t => !string.IsNullOrWhiteSpace(t))),
+                FontSize = 12, TextWrapping = TextWrapping.Wrap,
             });
             sp.Children.Add(bar);
             DiskList.Children.Add(sp);
@@ -765,12 +826,4 @@ public sealed partial class ToolsPage : Page
         Dialogs.ConfirmAsync(title, body, primary, destructive: true, XamlRoot);
 
     private Task Info(string title, string? body) => Dialogs.InfoAsync(title, body, XamlRoot);
-
-    private static Border Chip(string text, Brush fg) => new()
-    {
-        Background = (Brush)AppResources.Get("LayerFillColorDefaultBrush"),
-        CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 1, 7, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock { Text = text, FontSize = 11, Foreground = fg },
-    };
 }

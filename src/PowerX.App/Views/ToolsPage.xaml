@@ -13,29 +13,30 @@
 
             <InfoBar x:Name="RebootBar" IsOpen="False" IsClosable="False" Severity="Warning"
                      Title="A restart is pending">
-                <StackPanel Spacing="4" Margin="0,4,0,4">
-                    <TextBlock x:Name="RebootReasons" TextWrapping="Wrap" Margin="0,0,16,0" />
-                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
-                        <Button Content="Restart now" Click="RestartNow_Click" />
-                        <Button Content="Re-check" Click="RebootRecheck_Click" />
-                    </StackPanel>
+                <!-- The reasons are the bar's own Message (set in code). In here, under an empty
+                     message, they started a line lower than the title. The bar adds no space
+                     below its content, so the buttons bring their own. -->
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,16">
+                    <Button Content="Restart now" Click="RestartNow_Click" />
+                    <Button Content="Check again" Click="RebootRecheck_Click" />
                 </StackPanel>
             </InfoBar>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Power plan" Style="{StaticResource SectionHeaderStyle}" />
+                        <TextBlock Text="Power plan" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
                         <ctl:InfoButton Title="Power plans"
                                         Body="A power plan controls how hard Windows works to lower CPU frequency and park cores when idle. Balanced is right for almost everyone. High and Ultimate performance keep clocks high and cut some idle latency. That is worth a few percent in latency-sensitive work, costs battery on a laptop, and does nothing measurable for FPS in most games. Power saver caps performance to stretch battery life." />
                     </StackPanel>
                     <Border Style="{StaticResource CardDividerStyle}" />
-                    <TextBlock x:Name="PowerCurrent" Style="{StaticResource MutedStyle}" />
-                    <ctl:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                        <Button Content="Balanced" Click="Balanced_Click" />
-                        <Button Content="High performance" Click="HighPerf_Click" />
-                        <Button Content="Ultimate performance" Click="Ultimate_Click" />
-                        <Button Content="Power saver" Click="Saver_Click" />
+                    <TextBlock x:Name="PowerCurrent" Style="{StaticResource MutedStyle}" Text="Reading the power plans…" TextWrapping="Wrap" />
+                    <!-- Toggle buttons so the plan in use looks chosen; RefreshPowerAsync sets which. -->
+                    <ctl:WrapPanel x:Name="PlanRow" HorizontalSpacing="8" VerticalSpacing="8">
+                        <ToggleButton x:Name="BalancedPlan" Content="Balanced" Click="Balanced_Click" />
+                        <ToggleButton x:Name="HighPerfPlan" Content="High performance" Click="HighPerf_Click" />
+                        <ToggleButton x:Name="UltimatePlan" Content="Ultimate performance" Click="Ultimate_Click" />
+                        <ToggleButton x:Name="SaverPlan" Content="Power saver" Click="Saver_Click" />
                     </ctl:WrapPanel>
                     <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                Text="High and Ultimate keep the CPU at higher clocks and cut some power-saving latency. Marginal on desktops, worse battery on laptops, and not a magic FPS switch." />
@@ -43,35 +44,27 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="10">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="Windows Update" Style="{StaticResource SectionHeaderStyle}" />
-                        <!-- The status dot sits on the line it describes. At the card's far right
-                             edge it was a lone speck, nowhere near its text in a wide window. -->
-                        <Grid ColumnSpacing="7">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <InfoBadge x:Name="WuBadge" VerticalAlignment="Center" />
-                            <TextBlock x:Name="WuStatus" Grid.Column="1" Style="{StaticResource MutedStyle}" Text="Checking…"
-                                       VerticalAlignment="Center" TextWrapping="Wrap" />
-                        </Grid>
+                <StackPanel Spacing="12">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Windows Update" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
+                        <!-- active, paused or disabled: a Design.Chip set in code -->
+                        <ContentPresenter x:Name="WuState" VerticalAlignment="Center" />
                     </StackPanel>
                     <Border Style="{StaticResource CardDividerStyle}" />
+                    <TextBlock x:Name="WuStatus" Style="{StaticResource MutedStyle}" Text="Checking…" TextWrapping="Wrap" />
                     <ctl:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
                         <Button Content="Pause 7 days" Tag="7" Click="WuPause_Click" />
                         <Button Content="Pause 35 days (max)" Tag="35" Click="WuPause_Click" />
                         <Button x:Name="WuDisableButton" Content="Disable completely" Click="WuDisable_Click" />
-                        <Button Content="Restore defaults" Style="{StaticResource AccentButtonStyle}" Click="WuRestore_Click" />
+                        <Button x:Name="WuRestoreButton" Content="Restore defaults" Click="WuRestore_Click" />
                     </ctl:WrapPanel>
                     <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                               Text="Disable completely stops the update services, tasks and policy, so the machine stops getting security patches. It is a security trade-off. Use Restore to undo it. Windows caps Pause at 35 days." />
+                               Text="Disable completely stops the update services, tasks and policy, so the machine stops getting security patches. It is a security trade-off. Restore defaults undoes it. Windows caps Pause at 35 days." />
                 </StackPanel>
             </Border>
 
             <Border x:Name="BatteryCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <!-- Refresh in the header, as on Sleep and wake and Disks below. -->
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
@@ -79,11 +72,11 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <TextBlock Text="Battery health" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center" />
+                            <TextBlock Text="Battery health" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
                             <ctl:InfoButton Title="Battery wear"
                                             Body="Every rechargeable battery loses capacity with age and charge cycles. Wear is how much of the original (design) capacity is gone: under 15 percent is normal for a healthy battery, 30 percent or more means noticeably shorter runtime. The numbers come from powercfg's battery report. Nothing here changes any setting." />
                         </StackPanel>
-                        <Button Grid.Column="1" Content="Refresh" Click="BatteryRefresh_Click"
+                        <Button x:Name="BatteryRefresh" Grid.Column="1" Content="Refresh" Click="BatteryRefresh_Click"
                                 ToolTipService.ToolTip="Read the battery's capacity and wear again" />
                     </Grid>
                     <Border Style="{StaticResource CardDividerStyle}" />
@@ -94,14 +87,14 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <TextBlock Text="Sleep and wake" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center" />
+                            <TextBlock Text="Sleep and wake" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
                             <ctl:InfoButton Title="Sleep and wake"
                                             Body="Why the PC will not go to sleep, and what woke it up. Programs and drivers can ask Windows to keep the screen on or the PC awake (a video playing, a download, an audio stream). Wake timers are scheduled tasks allowed to wake a sleeping PC, and some devices (a keyboard, mouse or network adapter) are allowed to wake it too. The recent wakes come from the System event log. This card only reads: it changes no setting." />
                         </StackPanel>
@@ -115,35 +108,35 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Disks" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center" />
+                        <TextBlock Text="Disks" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
                         <Button Grid.Column="1" Content="Open Disk Management" Click="DiskMgmt_Click" />
                     </Grid>
                     <Border Style="{StaticResource CardDividerStyle}" />
-                    <StackPanel x:Name="DiskList" Spacing="8" />
+                    <StackPanel x:Name="DiskList" Spacing="12" />
                 </StackPanel>
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="2">
-                            <TextBlock Text="Environment variables" Style="{StaticResource SectionHeaderStyle}" />
+                            <TextBlock Text="Environment variables" Style="{StaticResource SectionHeaderStyle}" Margin="0" />
                             <TextBlock x:Name="EnvSummary" Style="{StaticResource MutedStyle}" />
                         </StackPanel>
-                        <Button x:Name="EnvAdd" Grid.Column="1" Content="Add" Click="EnvAdd_Click" VerticalAlignment="Center" />
+                        <Button x:Name="EnvAdd" Grid.Column="1" Content="Add variable" Click="EnvAdd_Click" VerticalAlignment="Center" />
                     </Grid>
                     <Border Style="{StaticResource CardDividerStyle}" />
-                    <TextBox x:Name="EnvFilter" AutomationProperties.Name="Filter environment variables" PlaceholderText="Filter…" TextChanged="EnvFilter_Changed" />
+                    <TextBox x:Name="EnvFilter" AutomationProperties.Name="Filter environment variables" PlaceholderText="Search names and values" TextChanged="EnvFilter_Changed" />
                     <!-- An ItemsControl has no scroller of its own: with MaxHeight on it, rows past
                          320 px were cut off with no way to reach them. -->
                     <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
@@ -153,9 +146,9 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="System protection" Style="{StaticResource SectionHeaderStyle}" />
+                        <TextBlock Text="System protection" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
                         <ctl:InfoButton Title="Restore points"
                                         Body="A restore point is a snapshot of system files, drivers, the registry and installed programs. It does not include your documents. If a change breaks Windows you can roll back to one. Make one before a batch of tweaks or a driver update. Windows does the rollback itself, and it needs a restart." />
                     </StackPanel>
@@ -170,26 +163,26 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="14">
-                    <TextBlock Text="System shortcuts" Style="{StaticResource SectionHeaderStyle}" />
+                <StackPanel Spacing="12">
+                    <TextBlock Text="System shortcuts" Style="{StaticResource SectionHeaderStyle}" Margin="0" />
                     <Border Style="{StaticResource CardDividerStyle}" />
 
-                    <StackPanel Spacing="6">
+                    <StackPanel Spacing="8">
                         <TextBlock Text="Files &amp; folders" Style="{StaticResource MutedStyle}" />
                         <ctl:WrapPanel x:Name="ShortcutRow1" HorizontalSpacing="8" VerticalSpacing="8" />
                     </StackPanel>
                     <Border Style="{StaticResource RowDividerStyle}" />
-                    <StackPanel Spacing="6">
+                    <StackPanel Spacing="8">
                         <TextBlock Text="Diagnostics" Style="{StaticResource MutedStyle}" />
                         <ctl:WrapPanel x:Name="ShortcutRow2" HorizontalSpacing="8" VerticalSpacing="8" />
                     </StackPanel>
                     <Border Style="{StaticResource RowDividerStyle}" />
-                    <StackPanel Spacing="6">
+                    <StackPanel Spacing="8">
                         <TextBlock Text="Management consoles" Style="{StaticResource MutedStyle}" />
                         <ctl:WrapPanel x:Name="ShortcutRow3" HorizontalSpacing="8" VerticalSpacing="8" />
                     </StackPanel>
                     <Border Style="{StaticResource RowDividerStyle}" />
-                    <StackPanel Spacing="6">
+                    <StackPanel Spacing="8">
                         <TextBlock Text="Settings pages" Style="{StaticResource MutedStyle}" />
                         <ctl:WrapPanel x:Name="ShortcutRow4" HorizontalSpacing="8" VerticalSpacing="8" />
                     </StackPanel>
@@ -197,14 +190,14 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Learn" Style="{StaticResource SectionHeaderStyle}" />
+                        <TextBlock Text="Learn" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
                         <ctl:InfoButton Title="About these notes"
                                         Body="Short, vendor-neutral explanations of the settings PowerX can change, so you can decide for yourself. No affiliate links, no scare tactics." />
                     </StackPanel>
                     <Border Style="{StaticResource CardDividerStyle}" />
-                    <StackPanel x:Name="LearnList" Spacing="8" />
+                    <StackPanel x:Name="LearnList" Spacing="12" />
                 </StackPanel>
             </Border>
         </StackPanel>
