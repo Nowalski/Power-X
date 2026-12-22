@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Management;
 using System.Runtime.Versioning;
+using PowerX.Core.Telemetry;
 
 namespace PowerX.Core.Diagnostics;
 
@@ -88,7 +89,7 @@ public static class Defender
             int exclusions = 0;
             if (p is not null)
                 foreach (var k in (string[])["ExclusionPath", "ExclusionExtension", "ExclusionProcess"])
-                    if (p[k] is string[] arr) exclusions += arr.Length;
+                    if (p[k] is string[] arr) exclusions += CountExclusions(arr);
 
             // Defender turns itself off, not just passive, when another antivirus registers on a
             // machine that is not enrolled in Defender for Endpoint. That PC is protected.
@@ -129,6 +130,11 @@ public static class Defender
         }
     }
 
+    /// <summary>Without administrator rights each list holds one line instead of the exclusions
+    /// ("N/A: Must be an administrator to view exclusions"), which was counted as one.</summary>
+    internal static int CountExclusions(string[] entries) =>
+        entries.Count(e => !e.StartsWith("N/A:", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Defender reports 0xFFFFFFFF or 65535 when it never had definitions; as an int that became -1.</summary>
     internal static int AgeDays(uint reported) => (int)Math.Min(reported, 65535);
 
@@ -160,7 +166,12 @@ public static class Defender
         return result;
     }
 
-    public static IReadOnlyList<DefenderThreat> ThreatHistory(int max = 100)
+    public static IReadOnlyList<DefenderThreat> ThreatHistory(int max = 100) =>
+        ReadThreatHistory(max).Value ?? [];
+
+    /// <summary>The threat history, or "unavailable" when Defender could not be asked. An empty
+    /// list means Defender answered and has nothing recorded.</summary>
+    public static ProviderResult<IReadOnlyList<DefenderThreat>> ReadThreatHistory(int max = 100)
     {
         var result = new List<DefenderThreat>();
         try
@@ -205,11 +216,11 @@ public static class Defender
                 });
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            return result;   // best effort: an empty list, never an exception across the boundary
+            return ProviderResult<IReadOnlyList<DefenderThreat>>.NotAvailable(ex.Message);
         }
-        return result.OrderByDescending(t => t.When).Take(max).ToList();
+        return ProviderResult<IReadOnlyList<DefenderThreat>>.Ok(result.OrderByDescending(t => t.When).Take(max).ToList());
     }
 
     /// <summary>Launch a Defender scan and stream MpCmdRun's output. The token kills the scanner.</summary>
@@ -241,7 +252,7 @@ public static class Defender
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             await p.WaitForExitAsync(ct);
-            onLine(p.ExitCode == 0 ? "Scan finished. No further action needed if nothing was reported above." : $"Scan exited with code {p.ExitCode}.");
+            onLine(ScanEndLine(p.ExitCode));
             return p.ExitCode;
         }
         catch (OperationCanceledException)
@@ -270,6 +281,15 @@ public static class Defender
             return -1;
         }
     }
+
+    /// <summary>MpCmdRun exits 2 both when it found something it could not deal with by itself
+    /// and when the scan failed; "exited with code 2" told nobody either.</summary>
+    internal static string ScanEndLine(int code) => code switch
+    {
+        0 => "Scan finished. No further action needed if nothing was reported above.",
+        2 => "Defender found something that needs your attention, or the scan could not finish (code 2). Read the lines above and the threats below, or open Windows Security.",
+        _ => $"Scan exited with code {code}.",
+    };
 
     private static string? ResolveMpCmdRun()
     {

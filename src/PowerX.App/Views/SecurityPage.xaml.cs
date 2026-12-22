@@ -87,12 +87,16 @@ public sealed partial class SecurityPage : Page
     private async Task LoadAsync()
     {
         DefenderStatus status;
-        IReadOnlyList<DefenderThreat> threats;
+        IReadOnlyList<DefenderThreat>? threats;
         try
         {
-            (status, threats) = Services.DemoData.Active
-                ? (Services.DemoData.DefenderStatus(), Services.DemoData.DefenderThreats())
-                : await Task.Run(() => (Defender.Status(), Defender.ThreatHistory(60)));
+            if (Services.DemoData.Active)
+                (status, threats) = (Services.DemoData.DefenderStatus(), Services.DemoData.DefenderThreats());
+            else
+            {
+                var (now, history) = await Task.Run(() => (Defender.Status(), Defender.ReadThreatHistory(60)));
+                (status, threats) = (now, history.Value);
+            }
         }
         catch (Exception ex)
         {
@@ -159,14 +163,16 @@ public sealed partial class SecurityPage : Page
             null => Design.Chip(label + ": unknown"),
         });
 
-    private void RenderThreats(IReadOnlyList<DefenderThreat> threats, bool known)
+    private void RenderThreats(IReadOnlyList<DefenderThreat>? threats, bool known)
     {
         ThreatList.Children.Clear();
-        if (threats.Count == 0)
+        // Null: the history query failed, which is not the same as nothing recorded.
+        if (threats is null || threats.Count == 0)
         {
             ThreatList.Children.Add(new TextBlock
             {
-                Text = known
+                TextWrapping = TextWrapping.Wrap,
+                Text = known && threats is not null
                     ? "Nothing recorded. Anything Defender detects on this PC is listed here."
                     : "Defender's history could not be read.",
                 Style = (Style)AppResources.Get("MutedStyle"),

@@ -49,9 +49,14 @@ internal static class SecurityCommand
         if (s.Unprotected)
             AnsiConsole.MarkupLine("\n[red]This machine has no active real-time antivirus. Turn Defender or another antivirus back on.[/]");
 
-        var threats = Defender.ThreatHistory(30);
+        var history = Defender.ReadThreatHistory(30);
+        var threats = history.Value ?? [];
         AnsiConsole.MarkupLine($"\n[teal]Threat history[/]  [grey]({threats.Count} shown)[/]");
-        if (threats.Count == 0)
+        if (!history.HasValue)
+        {
+            AnsiConsole.MarkupLineInterpolated($"[yellow]Could not be read: {history.Detail}[/]");
+        }
+        else if (threats.Count == 0)
         {
             AnsiConsole.MarkupLine(elevated
                 ? "[grey]Nothing recorded. Defender has not reported any detections.[/]"
