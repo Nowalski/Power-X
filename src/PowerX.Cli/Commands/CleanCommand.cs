@@ -55,6 +55,11 @@ internal static class CleanCommand
             PrintScan(targets);
             return ExitCodes.Ok;
         }
+        // A location that was skipped measures as 0 and drops out below; without this it read as
+        // "Nothing to clean".
+        if (!json)
+            foreach (var t in targets.Where(t => t.Skipped && t.SizeBytes == 0))
+                AnsiConsole.MarkupLineInterpolated($"[yellow]{t.Name}:[/] {t.SkipReason}");
         return Clean(targets.Where(t => t.SizeBytes > 0).ToList(), a.Has("--dry-run"), a.Has("--yes"), json, cts.Token);
     }
 
@@ -157,7 +162,20 @@ internal static class CleanCommand
                 Cli.Err.MarkupLine("[yellow]This deletes files and needs confirmation. In scripts, check with --dry-run and pass --yes.[/]");
                 return ExitCodes.Failed;
             }
-            if (!AnsiConsole.Confirm("Delete these files permanently?", defaultValue: false))
+            // Ctrl+C is caught (to stop a scan or clean tidily), so the prompt has to watch for it
+            // too: Confirm() kept waiting for an answer as if nothing had been pressed.
+            bool confirmed;
+            try
+            {
+                confirmed = new ConfirmationPrompt("Delete these files permanently?") { DefaultValue = false }
+                    .ShowAsync(AnsiConsole.Console, ct).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException)
+            {
+                AnsiConsole.MarkupLine("\n[grey]Stopped. Nothing was deleted.[/]");
+                return ExitCodes.Cancelled;
+            }
+            if (!confirmed)
             {
                 AnsiConsole.MarkupLine("[grey]Cancelled. Nothing was deleted.[/]");
                 return ExitCodes.Ok;
@@ -173,7 +191,13 @@ internal static class CleanCommand
             var r = CleanupScanner.Clean(t, null, ct);
             items.Add(CleanupRunItem.From(t, estimate, r));
             if (!json)
-                AnsiConsole.MarkupLineInterpolated($"  [green]✓[/] {t.Name}: freed {Format.Bytes((ulong)r.Freed)}{(r.Failed > 0 ? $", {r.Failed} kept" : "")}");
+            {
+                string kept = r.Failed > 0 ? $", {r.Failed} kept" : "";
+                if (t.SkipReason is { } why)
+                    AnsiConsole.MarkupLineInterpolated($"  [yellow]![/] {t.Name}: freed {Format.Bytes((ulong)r.Freed)}{kept}. {why}");
+                else
+                    AnsiConsole.MarkupLineInterpolated($"  [green]✓[/] {t.Name}: freed {Format.Bytes((ulong)r.Freed)}{kept}");
+            }
         }
         var run = new CleanupRun
         {
