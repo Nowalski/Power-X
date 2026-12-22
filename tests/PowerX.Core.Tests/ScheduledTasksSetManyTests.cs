@@ -21,7 +21,7 @@ public class ScheduledTasksSetManyTests
         });
 
         r.Success.Should().BeFalse();
-        r.Message.Should().Contain("Administrator").And.Contain(@"\Denied");
+        r.Message.Should().ContainEquivalentOf("administrator").And.Contain(@"\Denied");
         set.Should().Equal(@"\A", @"\B");
     }
 

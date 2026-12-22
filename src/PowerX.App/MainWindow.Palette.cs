@@ -344,6 +344,7 @@ public sealed partial class MainWindow
     }
 
     private Control? _focusBeforePalette;
+    private FocusState _focusStateBefore;
 
     private void OpenPalette(string text = "")
     {
@@ -351,6 +352,7 @@ public sealed partial class MainWindow
         _focusBeforePalette = Content.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as Control : null;
         // Opened from the sidebar's search box: going back there would open it again.
         if (_focusBeforePalette is { } f && IsInside(f, PaletteEntry)) _focusBeforePalette = null;
+        _focusStateBefore = _focusBeforePalette?.FocusState ?? FocusState.Unfocused;
         PaletteOverlay.Visibility = Visibility.Visible;
         _commands = null;   // rebuild: tweak labels follow changes made elsewhere since the last open
         PaletteBox.Text = text;
@@ -365,9 +367,12 @@ public sealed partial class MainWindow
     private void ClosePalette()
     {
         if (PaletteOverlay.Visibility == Visibility.Collapsed) return;
+        // A focus frame only where there was one: after typing, "programmatic" focus draws it too,
+        // and a control nobody had tabbed to lit up.
+        var state = _focusStateBefore == FocusState.Keyboard ? FocusState.Keyboard : FocusState.Pointer;
         // Before hiding, or XAML moves the focus on its own first.
-        if (_focusBeforePalette?.Focus(FocusState.Programmatic) != true)
-            (Nav.SelectedItem as Control)?.Focus(FocusState.Programmatic);
+        if (_focusBeforePalette?.Focus(state) != true)
+            (Nav.SelectedItem as Control)?.Focus(state);
         _focusBeforePalette = null;
         PaletteOverlay.Visibility = Visibility.Collapsed;
     }

@@ -63,8 +63,8 @@ public class Sweep9s5Tests
     public void Since_names_the_day_once_it_is_not_today()
     {
         var since = new DateTimeOffset(new DateTime(2026, 3, 4, 9, 30, 0, DateTimeKind.Local));
-        ChartMath.SinceText(since, since.AddHours(1)).Should().Be(since.LocalDateTime.ToString("t"));
-        ChartMath.SinceText(since, since.AddDays(2)).Should().Contain("4").And.NotBe(since.LocalDateTime.ToString("t"));
+        ChartMath.SinceText(since, since.AddHours(1)).Should().Be(since.LocalDateTime.ToString("HH:mm"));
+        ChartMath.SinceText(since, since.AddDays(2)).Should().Contain("4").And.NotBe(since.LocalDateTime.ToString("HH:mm"));
     }
 
     [Fact]

@@ -97,7 +97,13 @@ public sealed partial class MainWindow : Window
         if (!string.IsNullOrEmpty(startPage) && startPage != "home")
         {
             ContentFrame.Navigate(typeof(HomePage));
-            Nav.Loaded += (_, _) => Navigate(startPage);
+            Nav.Loaded += (_, _) =>
+            {
+                Navigate(startPage);
+                // Home was never on screen, so Back must not lead there.
+                _trail = new(_currentTag);
+                UpdateTrailButtons();
+            };
         }
         else
         {
@@ -124,7 +130,7 @@ public sealed partial class MainWindow : Window
 
     // ---- back and forward ----
 
-    private readonly PowerX.Core.Appearance.PageTrail _trail = new("home");
+    private PowerX.Core.Appearance.PageTrail _trail = new("home");
 
     private void ShowVisited(string tag)
     {

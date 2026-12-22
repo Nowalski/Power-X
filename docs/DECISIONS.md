@@ -4,6 +4,22 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-053 - Nine-part review: restore only what PowerX changed, unread is not empty, charts show only samples
+**Date** 2026-12-22
+**Decision** Nine parallel reviews after 0.1.34, one per area. The choices worth knowing:
+- **Restore uses the change history** (`TweakEngine.RestoreTargets`) in the app too, not every tweak that reads as applied. An Apply that found the value already set does not make it PowerX's to undo.
+- **Cleanup scope is narrower.** `inet-cache` is only `INetCache\IE` and `Low\IE`, because `Content.Outlook` can hold the only copy of an edited attachment. `SoftwareDistribution\DataStore\Logs` is out: they are database transaction logs. Driver installer leftovers have the 24-hour age rule of the temp folders. New target `wu-reset-backups` matches exact names only.
+- **A failed read is a `ProviderResult` without a value** for firewall rules, drivers and threat history, and `HealthReport.NotChecked` names the checks that did not run.
+- **The boot-time disk check goes through `Win32_Volume.Chkdsk`.** Answering chkdsk's prompt needs the yes letter of the display language.
+- **Links with UAC off.** Without split tokens (`TokenElevationTypeDefault` while elevated) nothing of the user's runs unelevated, so `ShellLauncher` may then use an elevated parent, of the same user only. With UAC on, nothing changed.
+- **Network totals count hardware interfaces only** (`MIB_IF_ROW2.HardwareInterface`), or whatever is up when none is.
+- **Charts are not seeded.** `MetricRing` keeps the time of each sample, so the pointer readout is right across sleep and slower background sampling. The axis still counts samples, not time.
+- **Back and Forward** (`PageTrail`) took the place of the second logo in the sidebar; the title bar keeps logo and name.
+**Not verified on real hardware**: VPN and Hyper-V totals, an unplugged eGPU, displays with different scales, UAC off, non-English Windows. Demo mode still reads the real services, programs and packages.
+**Status** Done. Tests in `Sweep9*Tests`.
+
+---
+
 ## D-052 - Visual polish: one label, words for every state, the accent on the safe choice
 **Date** 2026-12-21
 **Decision** A second pass over every page, in three parallel reviews from real screenshots in both themes and at 1024x700.

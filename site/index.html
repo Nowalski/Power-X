@@ -34,7 +34,7 @@
   "@type": "SoftwareApplication",
   "name": "PowerX",
   "description": "A native Windows control center to monitor, diagnose, optimize, configure, clean and repair Windows: live monitoring, reliability history, an evidence-backed tweak engine, a curated debloater, cleanup and repair, in one open-source app.",
-  "softwareVersion": "0.1.34",
+  "softwareVersion": "0.1.35",
   "operatingSystem": "Windows 10, Windows 11",
   "applicationCategory": "UtilitiesApplication",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -42,7 +42,7 @@
   "image": "https://nowalski.github.io/Power-X/assets/shot-home.png",
   "screenshot": "https://nowalski.github.io/Power-X/assets/shot-home.png",
   "downloadUrl": "https://github.com/Nowalski/Power-X/releases/latest",
-  "releaseNotes": "https://github.com/Nowalski/Power-X/releases/tag/v0.1.34",
+  "releaseNotes": "https://github.com/Nowalski/Power-X/releases/tag/v0.1.35",
   "license": "https://github.com/Nowalski/Power-X/blob/main/LICENSE"
 }
 </script>
@@ -176,7 +176,7 @@
   .crop{position:relative;overflow:hidden;aspect-ratio:var(--w)/var(--h);background:#282828}
   .crop img{position:absolute;max-width:none;width:calc(1584/var(--w)*100%);left:calc(var(--x)/var(--w)*-100%);top:calc(var(--y)/var(--h)*-100%)}
   .note>.crop{border-radius:9px;box-shadow:0 0 0 1px var(--line-2)}
-  .c1{--x:240;--y:680;--w:712;--h:262}
+  .c1{--x:232;--y:150;--w:712;--h:236}
   .c2{--x:240;--y:302;--w:656;--h:308}
   .c3{--x:240;--y:478;--w:656;--h:308}
   .more{margin-top:44px}
@@ -185,7 +185,7 @@
     .notes,.pair{grid-template-columns:minmax(0,1fr)}
     .note.wide{display:block}
     .note.wide p{margin-top:8px}
-    .c1{--w:520;--y:798;--h:148}
+    .c1{--w:520;--h:230}
     .c2,.c3{--w:520}
   }
 
@@ -335,7 +335,7 @@
             <a class="btn main" href="#download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>Download for Windows</a>
             <a class="btn" href="https://github.com/Nowalski/Power-X">View on GitHub</a>
           </div>
-          <p class="fine">Version <span data-version>0.1.34</span>, an early milestone build. Free and open source, for 64-bit Windows 10 (build 19041 or newer) and Windows 11.</p>
+          <p class="fine">Version <span data-version>0.1.35</span>, an early milestone build. Free and open source, for 64-bit Windows 10 (build 19041 or newer) and Windows 11.</p>
         </div>
         <div class="mark"><img src="assets/mark.png" srcset="assets/mark.png 1x, assets/mark-1024.webp 2x" alt="The PowerX logo" width="512" height="512" /></div>
       </div>
@@ -476,29 +476,29 @@
 
   <section class="band soft" id="new">
     <div class="wrap">
-      <h2>New in 0.1.34</h2>
-      <p class="lead">A polish and bug-fix release: about 60 bugs are fixed, and every page got a second look at spacing, wording and small windows.</p>
+      <h2>New in 0.1.35</h2>
+      <p class="lead">About 80 fixes from a full review, plus Back and Forward, charts you can read with the pointer, and Undo in Change history.</p>
       <div class="notes">
         <div class="note wide">
           <div class="pair">
-            <figure class="crop c1"><img src="assets/tweaks-dark.webp" width="1584" height="991" loading="lazy" decoding="async" alt="Tweak rows in the dark theme, with Recommended, Low risk and Needs Explorer restart labels" /></figure>
-            <figure class="crop c1"><img src="assets/tweaks-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The same rows and labels in the light theme" /></figure>
+            <figure class="crop c1"><img src="assets/cpu-dark.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The CPU page in the dark theme: load, a ten minute chart and the lowest, average and highest value" /></figure>
+            <figure class="crop c1"><img src="assets/cpu-light.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The same chart in the light theme" /></figure>
           </div>
-          <h3>Easier to read</h3>
-          <p>One label style on every page, visible in the light theme too. Rows line up, empty pages say what will appear, and small windows no longer squeeze two columns together.</p>
+          <h3>Read any point on a chart</h3>
+          <p>Point at a chart on the CPU, Memory, GPU or Network page to see the value and how long ago it was. Charts start with the first real reading, not with a made-up line.</p>
         </div>
         <div class="note">
           <figure class="crop c2"><img src="assets/cleanup-dark.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The Cleanup page: space that can be reclaimed, and temporary files labelled Safe to remove" /></figure>
           <h3>Safer cleanup</h3>
-          <p>Files with unusual names are opened exactly as named, folders an installer has just made are left alone, and a folder that holds a protected one can't be recycled.</p>
+          <p>Attachments you edited from Outlook are never part of the internet cache, fresh driver installers are kept, and the copies a Windows Update reset leaves behind can be cleaned.</p>
         </div>
         <div class="note">
           <figure class="crop c3"><img src="assets/reliability-dark.webp" width="1584" height="991" loading="lazy" decoding="async" alt="The Reliability page: a dated list of starts, shutdowns and restarts" /></figure>
           <h3>Readings you can trust</h3>
-          <p>Another antivirus counts as protection, one power loss counts once, traceroute shows real times, and what can't be read says so instead of "on" or "off".</p>
+          <p>Downloads are no longer counted twice over a VPN, and what PowerX could not check is listed instead of passing as fine.</p>
         </div>
       </div>
-      <p class="more"><a href="https://github.com/Nowalski/Power-X/releases/tag/v0.1.34">All changes in 0.1.34</a></p>
+      <p class="more"><a href="https://github.com/Nowalski/Power-X/releases/tag/v0.1.35">All changes in 0.1.35</a></p>
     </div>
   </section>
 
@@ -557,32 +557,32 @@ powerx <i>config export</i> my-setup.json</pre>
         <div class="dl-main">
           <div class="dl-offer">
             <img class="dl-mark" src="assets/mark.png" alt="" width="512" height="512" loading="lazy" decoding="async" />
-            <h3>PowerX <span data-version>0.1.34</span></h3>
+            <h3>PowerX <span data-version>0.1.35</span></h3>
             <p>The installer is the recommended choice. It installs to Program Files, adds a Start menu entry, uninstalls cleanly and updates in place.</p>
-            <a class="btn main dl-btn" id="dlInstaller" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.34/PowerX-Setup-0.1.34-win-x64.msi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg><span>Download installer</span><small id="dlSize" hidden></small></a>
+            <a class="btn main dl-btn" id="dlInstaller" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.35/PowerX-Setup-0.1.35-win-x64.msi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg><span>Download installer</span><small id="dlSize" hidden></small></a>
           </div>
           <dl class="spec">
-            <div><dt>Version</dt><dd><span data-version>0.1.34</span><span id="dlDate"></span></dd></div>
+            <div><dt>Version</dt><dd><span data-version>0.1.35</span><span id="dlDate"></span></dd></div>
             <div><dt>Runs on</dt><dd>64-bit Windows 10 (build 19041 or newer) and Windows 11</dd></div>
-            <div><dt>File</dt><dd><code id="dlInstallerName">PowerX-Setup-0.1.34-win-x64.msi</code></dd></div>
-            <div class="sum"><dt>SHA-256</dt><dd><span id="dlHash">See <a class="dl-sums" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.34/SHA256SUMS.txt">SHA256SUMS.txt</a></span><button type="button" class="copy" data-copy="dlHash" aria-label="Copy the SHA-256 of the installer" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 5.5V5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5v8.5A1.5 1.5 0 0 0 5.5 15"/></svg><span>Copy</span></button></dd></div>
+            <div><dt>File</dt><dd><code id="dlInstallerName">PowerX-Setup-0.1.35-win-x64.msi</code></dd></div>
+            <div class="sum"><dt>SHA-256</dt><dd><span id="dlHash">See <a class="dl-sums" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.35/SHA256SUMS.txt">SHA256SUMS.txt</a></span><button type="button" class="copy" data-copy="dlHash" aria-label="Copy the SHA-256 of the installer" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 5.5V5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5v8.5A1.5 1.5 0 0 0 5.5 15"/></svg><span>Copy</span></button></dd></div>
           </dl>
         </div>
         <div class="dl-alt">
           <div class="dl-offer">
             <h3>Portable zip</h3>
             <p>Nothing to install: unpack it anywhere and start <code>PowerX.App.exe</code>.</p>
-            <a class="btn dl-btn" id="dlPortable" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.34/PowerX-0.1.34-portable-win-x64.zip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg><span id="dlPortableLabel">Download zip</span><small id="dlZipSize" hidden></small></a>
+            <a class="btn dl-btn" id="dlPortable" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.35/PowerX-0.1.35-portable-win-x64.zip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg><span id="dlPortableLabel">Download zip</span><small id="dlZipSize" hidden></small></a>
           </div>
           <dl class="spec">
             <div><dt>Data</dt><dd>Settings and history go to <code>%LOCALAPPDATA%\PowerX</code>, repair reports and downloaded updates to <code>%ProgramData%\PowerX</code>.</dd></div>
-            <div><dt>File</dt><dd><code id="dlPortableName">PowerX-0.1.34-portable-win-x64.zip</code></dd></div>
-            <div class="sum"><dt>SHA-256</dt><dd><span id="dlZipHash">See <a class="dl-sums" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.34/SHA256SUMS.txt">SHA256SUMS.txt</a></span><button type="button" class="copy" data-copy="dlZipHash" aria-label="Copy the SHA-256 of the portable zip" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 5.5V5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5v8.5A1.5 1.5 0 0 0 5.5 15"/></svg><span>Copy</span></button></dd></div>
+            <div><dt>File</dt><dd><code id="dlPortableName">PowerX-0.1.35-portable-win-x64.zip</code></dd></div>
+            <div class="sum"><dt>SHA-256</dt><dd><span id="dlZipHash">See <a class="dl-sums" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.35/SHA256SUMS.txt">SHA256SUMS.txt</a></span><button type="button" class="copy" data-copy="dlZipHash" aria-label="Copy the SHA-256 of the portable zip" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 5.5V5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5v8.5A1.5 1.5 0 0 0 5.5 15"/></svg><span>Copy</span></button></dd></div>
           </dl>
         </div>
       </div>
       <p class="dl-links">
-        <a id="dlNotes" href="https://github.com/Nowalski/Power-X/releases/tag/v0.1.34">Release notes for <span data-version>0.1.34</span></a>
+        <a id="dlNotes" href="https://github.com/Nowalski/Power-X/releases/tag/v0.1.35">Release notes for <span data-version>0.1.35</span></a>
         <a href="https://github.com/Nowalski/Power-X/releases">All releases and checksums</a>
       </p>
 
@@ -594,8 +594,8 @@ powerx <i>config export</i> my-setup.json</pre>
         <ol class="steps">
           <li><h3>Check the SHA-256</h3>
             <p>Open PowerShell in the folder you saved the installer to and run:</p>
-            <div class="cmd"><code id="dlCheck">Get-FileHash .\<span id="dlHashName">PowerX-Setup-0.1.34-win-x64.msi</span> <span class="keep">-Algorithm SHA256</span></code><button type="button" class="copy" data-copy="dlCheck" aria-label="Copy the check command" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 5.5V5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5v8.5A1.5 1.5 0 0 0 5.5 15"/></svg><span>Copy</span></button></div>
-            <p>The result must match the SHA-256 shown above for that file; if none is shown, see <a class="dl-sums" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.34/SHA256SUMS.txt">SHA256SUMS.txt</a>. If it does not match, delete the file.</p></li>
+            <div class="cmd"><code id="dlCheck">Get-FileHash .\<span id="dlHashName">PowerX-Setup-0.1.35-win-x64.msi</span> <span class="keep">-Algorithm SHA256</span></code><button type="button" class="copy" data-copy="dlCheck" aria-label="Copy the check command" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 5.5V5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5v8.5A1.5 1.5 0 0 0 5.5 15"/></svg><span>Copy</span></button></div>
+            <p>The result must match the SHA-256 shown above for that file; if none is shown, see <a class="dl-sums" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.35/SHA256SUMS.txt">SHA256SUMS.txt</a>. If it does not match, delete the file.</p></li>
           <li><h3>Run the installer</h3>
             <p>If SmartScreen says "Windows protected your PC", choose <b>More info</b>, then <b>Run anyway</b>. Only do that for a file whose hash matched.</p></li>
           <li><h3>Approve the administrator prompt</h3>
@@ -745,7 +745,7 @@ powerx <i>config export</i> my-setup.json</pre>
     if (!/Hash$/.test(b.dataset.copy)) b.hidden = false;
   });
 
-  var CURRENT = "0.1.34";
+  var CURRENT = "0.1.35";
   var REPO = "https://github.com/Nowalski/Power-X/releases/";
   var inst = document.getElementById("dlInstaller"),
       port = document.getElementById("dlPortable");

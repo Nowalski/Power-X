@@ -75,8 +75,8 @@ public static class ChartMath
     /// (PowerX can sit in the tray for days).</summary>
     public static string SinceText(DateTimeOffset since, DateTimeOffset now) =>
         since.LocalDateTime.Date == now.LocalDateTime.Date
-            ? since.LocalDateTime.ToString("t")
-            : since.LocalDateTime.ToString("d MMM ") + since.LocalDateTime.ToString("t");
+            ? since.LocalDateTime.ToString("HH:mm")
+            : since.LocalDateTime.ToString("d MMM HH:mm");
 
     /// <summary>
     /// Widths for the slices of a stacked bar. Every slice above zero gets at least
