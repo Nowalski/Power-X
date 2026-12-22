@@ -12,7 +12,14 @@ internal static class DriversCommand
         var a = CliArgs.Parse(args, flags: ["--old", "--json"]);
         if (Cli.Check(a, "powerx drivers [--old] [--json]") is { } bad) return bad;
         bool oldOnly = a.Has("--old");
-        var all = DriverInventory.Read();
+        var read = DriverInventory.ReadWithStatus();
+        if (!read.HasValue)
+        {
+            Cli.Err.MarkupLineInterpolated($"[red]Could not read the drivers:[/] {read.Detail}");
+            return ExitCodes.Failed;
+        }
+        if (read.Detail is { } gap) Cli.Err.MarkupLineInterpolated($"[yellow]{gap}[/]");
+        var all = read.Value!;
         var shown = oldOnly ? all.Where(d => d.Age is DriverAge.Old or DriverAge.VeryOld).ToList() : all.ToList();
         if (a.Has("--json")) return Cli.Json(CliJson.Drivers(shown));
 
@@ -89,7 +96,14 @@ internal static class FirewallCommand
         string On(bool b) => !state.Known ? "[grey]unknown[/]" : b ? "[green]on[/]" : "[red]off[/]";
         AnsiConsole.MarkupLine($"[teal]Firewall[/]  domain {On(state.DomainOn)}  private {On(state.PrivateOn)}  public {On(state.PublicOn)}");
 
-        var rules = FirewallRules.Rules();
+        var read = FirewallRules.ReadRules();
+        if (!read.HasValue)
+        {
+            Cli.Err.MarkupLineInterpolated($"[red]Could not read the firewall rules:[/] {read.Detail}");
+            return ExitCodes.Failed;
+        }
+        if (read.Detail is { } gap) Cli.Err.MarkupLineInterpolated($"[yellow]{gap}[/]");
+        var rules = read.Value!;
         var review = rules.Where(r => r.WorthReviewing).ToList();
         if (review.Count > 0)
         {
@@ -128,10 +142,13 @@ internal static class EventsCommand
             : a.Has("--24h") ? TimeSpan.FromHours(24) : TimeSpan.FromDays(7);
         bool warnings = a.Has("--warnings");
 
-        var groups = EventLogBrowser.Read(window, warnings);
+        var reading = EventLogBrowser.ReadWithGaps(window, warnings);
+        var groups = reading.Groups;
+        if (reading.Note is { } missing) Cli.Err.MarkupLineInterpolated($"[yellow]{missing}[/]");
         if (a.Has("--json")) return Cli.Json(CliJson.Events(window, warnings, groups));
         if (groups.Count == 0)
         {
+            if (reading.Note is not null) return ExitCodes.Failed;
             AnsiConsole.MarkupLine("[green]Nothing logged in this window.[/]");
             return 0;
         }

@@ -20,6 +20,29 @@ public sealed record EventGroup
     public string? Explanation { get; init; }
 }
 
+/// <summary>The grouped events, and what was left out of them.</summary>
+public sealed record EventReading(IReadOnlyList<EventGroup> Groups)
+{
+    /// <summary>Logs that could not be read, or only in part.</summary>
+    public IReadOnlyList<string> Unreadable { get; init; } = [];
+    /// <summary>Logs with more events in the window than are read, so counts are only the newest.</summary>
+    public IReadOnlyList<string> Capped { get; init; } = [];
+
+    /// <summary>The gaps in words, or null when everything in the window was read.</summary>
+    public string? Note
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Unreadable.Count > 0)
+                parts.Add($"The {string.Join(" and ", Unreadable)} log{(Unreadable.Count == 1 ? "" : "s")} could not be read.");
+            if (Capped.Count > 0)
+                parts.Add($"Only the newest {EventLogBrowser.MaxPerLog:N0} events of the {string.Join(" and ", Capped)} log{(Capped.Count == 1 ? "" : "s")} are counted.");
+            return parts.Count == 0 ? null : string.Join(" ", parts);
+        }
+    }
+}
+
 /// <summary>
 /// A friendlier read of the Windows event logs than Event Viewer: recent errors and warnings from
 /// Application, System and Setup, grouped by source and id with a count and a plain-language note
@@ -30,11 +53,16 @@ public static class EventLogBrowser
 {
     private static readonly string[] Logs = ["Application", "System", "Setup"];
 
-    public static async Task<IReadOnlyList<EventGroup>> ReadAsync(
-        TimeSpan window, bool includeWarnings, CancellationToken ct = default)
-        => await Task.Run(() => Read(window, includeWarnings), ct);
+    internal const int MaxPerLog = 6000;
 
-    public static IReadOnlyList<EventGroup> Read(TimeSpan window, bool includeWarnings)
+    public static async Task<EventReading> ReadAsync(
+        TimeSpan window, bool includeWarnings, CancellationToken ct = default)
+        => await Task.Run(() => ReadWithGaps(window, includeWarnings), ct);
+
+    public static IReadOnlyList<EventGroup> Read(TimeSpan window, bool includeWarnings) =>
+        ReadWithGaps(window, includeWarnings).Groups;
+
+    public static EventReading ReadWithGaps(TimeSpan window, bool includeWarnings)
     {
         var since = DateTimeOffset.UtcNow - window;
         string levelClause = includeWarnings ? "(Level=1 or Level=2 or Level=3)" : "(Level=1 or Level=2)";
@@ -51,11 +79,18 @@ public static class EventLogBrowser
 
         var groups = new Dictionary<(string log, string provider, int id),
             (int n, DateTimeOffset first, DateTimeOffset last, EventLevel2 lvl, string msg)>();
-        foreach (var t in logTasks)
-            foreach (var kv in t.Result)
+        var unreadable = new List<string>();
+        var capped = new List<string>();
+        for (int i = 0; i < logTasks.Length; i++)
+        {
+            var (found, failed, full) = logTasks[i].Result;
+            if (failed) unreadable.Add(Logs[i]);
+            if (full) capped.Add(Logs[i]);
+            foreach (var kv in found)
                 groups[kv.Key] = kv.Value;
+        }
 
-        return groups
+        var sorted = groups
             .Select(kv => new EventGroup
             {
                 Log = kv.Key.log,
@@ -71,15 +106,17 @@ public static class EventLogBrowser
             .OrderByDescending(g => g.Level == EventLevel2.Critical)
             .ThenByDescending(g => g.Count)
             .ToList();
+        return new EventReading(sorted) { Unreadable = unreadable, Capped = capped };
     }
 
-    private static Dictionary<(string log, string provider, int id),
-        (int n, DateTimeOffset first, DateTimeOffset last, EventLevel2 lvl, string msg)> ReadOneLog(
+    private static (Dictionary<(string log, string provider, int id),
+        (int n, DateTimeOffset first, DateTimeOffset last, EventLevel2 lvl, string msg)> Groups, bool Failed, bool Full) ReadOneLog(
         string log, DateTimeOffset since, string levelClause)
     {
         string iso = since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
         var groups = new Dictionary<(string log, string provider, int id),
             (int n, DateTimeOffset first, DateTimeOffset last, EventLevel2 lvl, string msg)>();
+        bool failed = false, full = false;
         try
         {
             var q = new EventLogQuery(log, PathType.LogName,
@@ -88,8 +125,15 @@ public static class EventLogBrowser
             using var reader = new EventLogReader(q);
 
             int seen = 0;
-            for (EventRecord? e = SafeRead(reader); e is not null && seen < 6000; e = SafeRead(reader), seen++)
+            // A damaged log throws on a read; that is not the same as reaching its end.
+            EventRecord? Next()
             {
+                try { return reader.ReadEvent(); }
+                catch (Exception) { failed = true; return null; }
+            }
+            for (EventRecord? e = Next(); e is not null; e = Next())
+            {
+                if (seen++ >= MaxPerLog) { full = true; e.Dispose(); break; }
                 using (e)
                 {
                     var key = (log, e.ProviderName ?? "(unknown)", e.Id);
@@ -113,14 +157,8 @@ public static class EventLogBrowser
                 }
             }
         }
-        catch (Exception) { /* log not readable (usually elevation) */ }
-        return groups;
-    }
-
-    private static EventRecord? SafeRead(EventLogReader reader)
-    {
-        try { return reader.ReadEvent(); }
-        catch (Exception) { return null; }
+        catch (Exception) { failed = true; /* log not readable (usually elevation) */ }
+        return (groups, failed, full);
     }
 
     /// <summary>Plain-language notes for the event ids people actually see and worry about.</summary>

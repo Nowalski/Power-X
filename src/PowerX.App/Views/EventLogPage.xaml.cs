@@ -12,6 +12,8 @@ public sealed partial class EventLogPage : Page
     private IReadOnlyList<EventGroup> _all = [];
     private string _filter = "";
     private bool _loaded;
+    /// <summary>What the last read left out, in words.</summary>
+    private string? _gaps;
 
     /// <summary>Set once the XAML is built, so the window box's initial selection does not start
     /// a load of its own. Not <see cref="_loaded"/>: that is false while a load runs and after one
@@ -44,11 +46,11 @@ public sealed partial class EventLogPage : Page
         var window = WindowBox.SelectedIndex switch { 0 => TimeSpan.FromHours(24), 2 => TimeSpan.FromDays(30), _ => TimeSpan.FromDays(7) };
         bool warnings = WarnToggle.IsChecked == true;
 
-        IReadOnlyList<EventGroup> groups;
+        EventReading reading;
         try
         {
-            groups = Services.DemoData.Active
-                ? Services.DemoData.EventGroups()
+            reading = Services.DemoData.Active
+                ? new EventReading(Services.DemoData.EventGroups())
                 : await EventLogBrowser.ReadAsync(window, warnings);
         }
         catch (Exception ex)
@@ -64,8 +66,9 @@ public sealed partial class EventLogPage : Page
         }
         if (gen != _loadGen) return;   // a newer load is running and shows its own result
         RefreshButton.IsEnabled = true;
-        _all = groups;
-        ExportButton.IsEnabled = groups.Count > 0;
+        _all = reading.Groups;
+        _gaps = reading.Note;
+        ExportButton.IsEnabled = _all.Count > 0;
         _loaded = true;
         Render();
     }
@@ -80,10 +83,11 @@ public sealed partial class EventLogPage : Page
         if (crit > 0) parts.Add($"{crit} critical");
         if (err > 0) parts.Add($"{err} {(err == 1 ? "error" : "errors")}");
         Summary.Text = _all.Count == 0
-            ? "Nothing logged in this window. That is a good sign."
+            ? _gaps ?? "Nothing logged in this window. That is a good sign."
             : $"{_all.Count} distinct {(_all.Count == 1 ? "entry" : "entries")}"
               + (parts.Count > 0 ? $": {string.Join(", ", parts)}" : "")
-              + ". Grouped by source and ID, critical ones first, then the most frequent.";
+              + ". Grouped by source and ID, critical ones first, then the most frequent."
+              + (_gaps is null ? "" : " " + _gaps);
 
         IEnumerable<EventGroup> shown = _all;
         if (_filter.Length > 0)
@@ -104,7 +108,7 @@ public sealed partial class EventLogPage : Page
         if (Services.ListCapNote.Build(Math.Min(MaxRows, list.Count), list.Count) is { } note)
             List.Children.Add(note);
         if (List.Children.Count == 0)
-            List.Children.Add(new TextBlock { Text = Fmt.NoMatch("entries", _filter, _all.Count, "Nothing logged in this time range. Choose a longer one to look further back."), TextWrapping = TextWrapping.Wrap, Style = (Style)AppResources.Get("MutedStyle") });
+            List.Children.Add(new TextBlock { Text = Fmt.NoMatch("entries", _filter, _all.Count, _gaps is not null ? "No entries to show." : "Nothing logged in this time range. Choose a longer one to look further back."), TextWrapping = TextWrapping.Wrap, Style = (Style)AppResources.Get("MutedStyle") });
     }
 
     private Border BuildRow(EventGroup g)
