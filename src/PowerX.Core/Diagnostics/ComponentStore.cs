@@ -106,8 +106,8 @@ public static class ComponentStore
         try
         {
             var (code, _) = await RunDismAsync("/English /Online /Cleanup-Image /StartComponentCleanup", onLine, progress, ct);
-            onLine(code == 0 ? "Component cleanup finished." : $"DISM exited with code {code}.");
-            return code;
+            onLine(CleanupResultLine(code));
+            return CleanupFinished(code) ? 0 : code;
         }
         catch (OperationCanceledException)
         {
@@ -122,6 +122,17 @@ public static class ComponentStore
             return -1;
         }
     }
+
+    /// <summary>DISM did the cleanup: 0, or 3010 ("done, restart required"), which used to be shown
+    /// as "DISM exited with code 3010" and left the analysis on the page as if nothing had changed.</summary>
+    internal static bool CleanupFinished(int code) => code is 0 or 3010;
+
+    internal static string CleanupResultLine(int code) => code switch
+    {
+        0 => "Component cleanup finished.",
+        3010 => "Component cleanup finished. Restart Windows to complete it.",
+        _ => $"DISM exited with code {code}.",
+    };
 
     internal static ComponentStoreInfo Parse(string text)
     {

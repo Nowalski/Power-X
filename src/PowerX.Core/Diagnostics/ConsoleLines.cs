@@ -52,11 +52,15 @@ public static partial class ConsoleLines
     /// instead of stacking hundreds of near-identical lines.</summary>
     public static bool IsProgressLine(string? line) => TryParseProgress(line, out _);
 
+    // "0 errors" on its own: "10 errors" holds the same letters and was shown as a success.
+    [GeneratedRegex(@"(?<![\d.,])0 errors?\b")]
+    private static partial Regex ZeroErrors();
+
     private static readonly string[] ErrorWords =
         ["error:", "failed", "failure", "could not", "couldn't", "cannot", "can't", "access is denied", "unable to", "not recognized"];
 
     private static readonly string[] NotErrors =
-        ["no error", "0 error", "without error", "no integrity violations", "did not find any", "found no problems", "no problems", "no component store corruption"];
+        ["no error", "without error", "no integrity violations", "did not find any", "found no problems", "no problems", "no component store corruption"];
 
     private static readonly string[] WarningWords =
         ["warning", "restart windows", "restart your computer", "reboot", "found corrupt files", "is repairable", "skipping"];
@@ -80,7 +84,7 @@ public static partial class ConsoleLines
         if (IsProgressLine(t)) return ConsoleLineKind.Muted;
 
         var lower = t.ToLowerInvariant();
-        bool benign = NotErrors.Any(lower.Contains);
+        bool benign = NotErrors.Any(lower.Contains) || ZeroErrors().IsMatch(lower);
         if (!benign && (lower.StartsWith("error", StringComparison.Ordinal) || lower.StartsWith("fatal", StringComparison.Ordinal)
                         || ErrorWords.Any(lower.Contains)))
             return ConsoleLineKind.Error;

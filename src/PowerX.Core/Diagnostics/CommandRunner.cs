@@ -158,7 +158,18 @@ public static class CommandRunner
             }) { Estimate = "2 to 10 min" },
         new("Disk", "Schedule a full check of the system drive on next restart",
             "Queues chkdsk /f /r for the next boot (fixes errors and recovers readable data, and can take a long time). Answers 'Yes' to the schedule prompt for you.",
-            "cmd.exe", $"/c echo Y| chkdsk {SystemDrive} /f /r /x", destructive: true) { Estimate = "Seconds, then at restart" },
+            new Step[]
+            {
+                // chkdsk ends with 3 ("could not check the disk") when the drive is in use, which
+                // the Windows drive always is, whether or not it then scheduled the check. So its
+                // code says nothing here; the next step looks at what Windows has scheduled.
+                new("cmd.exe", $"/c ({YesAnswers})| chkdsk {SystemDrive} /f /r /x") { OkCodes = [1, 2, 3] },
+                new("confirm", $"{SystemDrive} is checked at the next restart")
+                {
+                    InProcess = ConfirmCheckScheduled, WarningCodes = [1],
+                    WarningNote = "PowerX could not confirm that the check was scheduled. Read chkdsk's answer above; it can also be run from File Explorer (drive Properties > Tools > Check).",
+                },
+            }, Destructive: true) { Estimate = "Seconds, then at restart" },
 
         // ---- Network ----
         new("Network", "Flush DNS cache", "Clears cached DNS lookups. Harmless; fixes many 'site won't load' issues.",
@@ -232,6 +243,32 @@ public static class CommandRunner
             "Lists installed kernel drivers with their type and link date. Read-only.",
             "driverquery.exe", "/fo table /si") { Estimate = "Seconds" },
     ];
+
+    /// <summary>
+    /// "Yes" for chkdsk's question in the languages Windows comes in. It takes the first letter of
+    /// the word in the display language and asks again after any other: a German Windows wants J
+    /// and only ever got Y, so nothing was scheduled. Once one is accepted the rest are not read.
+    /// The order matters where a letter means "no" elsewhere: Finnish K(yllä) before Turkish E(vet),
+    /// because E(i) is no in Finnish.
+    /// </summary>
+    internal const string YesAnswers = "echo Y&echo J&echo O&echo S&echo T&echo A&echo I&echo K&echo D&echo E";
+
+    /// <summary>0 when Windows has a check of the system drive queued for the next start, else 1.</summary>
+    private static int ConfirmCheckScheduled(Action<string> onLine)
+    {
+        using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager");
+        if (!IsCheckScheduled(key?.GetValue("BootExecute") as string[], SystemDrive)) return 1;
+        onLine($"The check of {SystemDrive} is scheduled. It runs the next time Windows starts.");
+        return 0;
+    }
+
+    /// <summary>Whether the Session Manager's BootExecute list holds a check of
+    /// <paramref name="drive"/> ("autocheck autochk /r \??\C:"). The standing entry
+    /// "autocheck autochk *" only checks drives already marked as damaged.</summary>
+    internal static bool IsCheckScheduled(IEnumerable<string>? bootExecute, string drive) =>
+        bootExecute is not null && bootExecute.Any(e =>
+            e.TrimStart().StartsWith("autocheck autochk ", StringComparison.OrdinalIgnoreCase)
+            && e.TrimEnd().TrimEnd('\\').EndsWith(@"\??\" + drive.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// A report is only this run's report if it was written after this run started.
