@@ -39,6 +39,8 @@ nothing from the visitor's PC, sends nothing and stores nothing.
 The tour presses the window's real controls and starts by itself when the window comes into view,
 except for visitors who asked for reduced motion. The first click or key in the window stops it.
 When an app page changes, change its function in `P` and check the tour step that points at it.
+The colours are those of `ResourceColor` in `src/PowerX.App/Design.cs`. `playground.css` also loads
+on the homepage itself, so start a rule with `.pgw` when the page uses the same class name.
 Without JavaScript, or if a file fails to load, `home-dark.webp` is shown instead.
 
 ## Download links

@@ -29,7 +29,7 @@ var svg = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="cu
 var I = {
   home: "M4 11 12 4l8 7v8.5h-5.5V14h-5v5.5H4z", health: "M4 4v16h16M7.5 15l3.5-5 3.5 3L20 6.5",
   processes: "M4 4h16v16H4zM7 12.5h2.5l2-4 2 7 1.5-3h2", cpu: "M6.5 6.5h11v11h-11zM9.5 3.5v3m5-3v3m-5 11v3m5-3v3m-11-11h3m-3 5h3m11-5h3m-3 5h3",
-  memory: "M3.5 7h17v8h-17zM7 10h2v2H7zM11 10h2v2h-2zM15 10h2v2h-2zM6 15v2.5m4-2.5v2.5m4-2.5v2.5m4-2.5v2.5", gpu: "M3.5 5v14M3.5 7h17v9h-17M8 16v2.5h5V16M7.5 10h4v3h-4zM15 10h2.5m-2.5 3h2.5",
+  memory: "M3.5 7h17v8h-17zM7 10h2v2H7zM11 10h2v2h-2zM15 10h2v2h-2zM6 15v2.5m4-2.5v2.5m4-2.5v2.5m4-2.5v2.5", disk: "M4.5 17.5a9 9 0 1 1 15 0M12 14l4-5M12 12.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3z", mapped: "M4 4.5h16v15H4zM12.500 4.5v15M12.500 11.500H20M4 14h8.500", more: "M6 12h.01M12 12h.01M18 12h.01", gpu: "M3.5 5v14M3.5 7h17v9h-17M8 16v2.5h5V16M7.5 10h4v3h-4zM15 10h2.5m-2.5 3h2.5",
   temps: "M10 13.5V5.5a2 2 0 0 1 4 0v8a3.5 3.5 0 1 1-4 0zM12 9v7", network: "M8 3.5h8v10H8zM12 13.5v6M5 19.5h14M11 7h2",
   reliability: "M6 3.5h8l4 4v13H6zM9.5 17v-3m2.5 3v-6m2.5 6v-4", crashes: "M12 4.5 3.5 19.5h17zM12 10v4.5m0 2.3v.2",
   events: "M6 3.5h8l4 4v13H6zM14 3.5v4h4", drivers: "M3.5 5h17v11h-17zM7 8.5h4m-4 4h4M15 8.5h2m-2 4h2M8 19.5h8",
@@ -51,7 +51,7 @@ var ico = function (n) { return svg(I[n]); };
 
 var NAV = [
   ["", [["home", "Home"], ["health", "Health check"]]],
-  ["Monitor", [["processes", "Processes"], ["cpu", "CPU"], ["memory", "Memory"], ["gpu", "GPU"], ["temps", "Temperatures"], ["network", "Network"]]],
+  ["Monitor", [["processes", "Processes"], ["cpu", "CPU"], ["memory", "Memory"], ["disk", "Disk"], ["gpu", "GPU"], ["temps", "Temperatures"], ["network", "Network"]]],
   ["Diagnose", [["reliability", "Reliability"], ["crashes", "Crash insights"], ["events", "Event log"], ["drivers", "Drivers"], ["changes", "What changed"]]],
   ["Optimize", [["startup", "Startup"], ["tasks", "Scheduled tasks"], ["services", "Services"], ["tweaks", "Tweaks"], ["debloat", "Debloat"], ["history", "Change history"]]],
   ["Configure", [["programs", "Programs"], ["firewall", "Firewall"], ["security", "Security"], ["tools", "Tools"]]],
@@ -80,7 +80,7 @@ var fresh = function () {
     on: {}, log: [], recOnly: false,
     clean: D.cleanup.map(function (c) { return { id: c[0], name: c[1], size: c[2], files: c[3], rec: c[4], pick: !!c[4], label: c[5], g: c[6], text: c[7], note: c[8] }; }),
     free: 126701535232, cleaning: null, cleaned: null,
-    path: [], view: "folders", map: true, scan: 1,
+    moment: null, pmap: false, pmem: false, host: "1.1.1.1", closed: {}, menu: "", use: null, path: [], view: "folders", map: true, scan: 1,
     con: { tool: "", lines: [], state: "Idle", pct: 0 },
     adapter: true, ping: [], sec: "", apps: D.apps.map(function (a) { return { name: a[0], g: a[1], text: a[2], rec: a[3], pick: false }; }), plan: "Balanced", score: null
   };
@@ -90,8 +90,8 @@ var fresh = function () {
 /* ---------- live numbers ---------- */
 var seed = 7, rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 var CORES = 16, cores = [], T0 = Date.now(), H = {}, HOUR = {}, NOW = {}, spike = 0, wob = 0, tickNo = 0;
-var KEYS = ["cpu", "mem", "gpu", "disk", "down", "up"];
-var cpuSum = function () { return sum(S.procs, function (p) { return p.k * sum(p.kids, function (c) { return c.cpu; }); }); };
+var KEYS = ["cpu", "mem", "gpu", "disk", "down", "up", "act", "act0", "act1", "rd", "wr"], ACT = [], burst = 0;
+var cpuSum = function () { return sum(S.procs, cpuOf); };
 var memBytes = function () { return (1.05 * 1024 + 0.7 * sum(S.procs, function (p) { return sum(p.kids, function (c) { return c.mb; }); })) * 1048576; };
 var step = function () {
   tickNo++;
@@ -106,12 +106,25 @@ var step = function () {
   NOW.mem = memBytes() / 17179869184 * 100 + Math.sin(tickNo / 21) * 0.5;
   var g = S.procs.some(function (p) { return p.name === "OBS Studio"; }) ? 15 : 6;
   NOW.gpu = clamp(g + wob * 12 + spike * 22 + rnd() * 4, 1, 99);
-  NOW.disk = (3.2 + spike * 38 + rnd() * 2.6) * 1048576;
+  NOW.act0 = clamp(7 + wob * 9 + spike * 26 + rnd() * 5 + burst, 1, 100);
+  NOW.act1 = clamp(2.4 + Math.sin(tickNo / 17) * 2, 0, 100);
+  NOW.act = Math.max(NOW.act0, NOW.act1);
+  NOW.rd = NOW.act0 * 1350000 + NOW.act1 * 900000;
+  NOW.wr = NOW.act0 * 610000;
+  NOW.disk = NOW.rd + NOW.wr;
   NOW.down = S.adapter ? (330 + wob * 240 + spike * 900 + rnd() * 90) * 1024 : 0;
   NOW.up = S.adapter ? (82 + wob * 40 + rnd() * 24) * 1024 : 0;
   for (var c = 0; c < CORES; c++) cores[c] = clamp((cores[c] || 30) * 0.5 + 0.5 * NOW.cpu * (0.35 + rnd() * 1.35) * (c % 2 ? 0.75 : 1.2), 1, 100);
 };
+/* which programs were using the most, every ten seconds for the last hour */
+var note = function (at) {
+  var all = S.procs.map(function (p) { return [p.kids[0].exe, p.kids.length, cpuOf(p), mbOf(p), ioOf(p)]; });
+  var top = function (i) { return all.slice().sort(function (a, b) { return b[i] - a[i]; }).slice(0, 6); };
+  ACT.push({ at: at, cpu: NOW.cpu, mem: NOW.mem, byCpu: top(2), byMem: top(3) });
+  while (ACT.length > 361) ACT.shift();
+};
 var push = function (at) {
+  if (at - ACT[ACT.length - 1].at >= 1e4) note(at);
   KEYS.forEach(function (k) {
     H[k].push([at, NOW[k]]);
     while (H[k].length && at - H[k][0][0] > 602e3) H[k].shift();
@@ -122,7 +135,15 @@ var push = function (at) {
 var backfill = function () {
   var now = Date.now(), i;
   KEYS.forEach(function (k) { H[k] = []; HOUR[k] = [[0, 0]]; });
-  for (i = 360; i > 0; i--) { step(); KEYS.forEach(function (k) { HOUR[k].push([now - i * 1e4, NOW[k]]); }); }
+  /* a heavy minute twenty minutes ago gives the hour view something to find */
+  var heavy = S.procs.filter(function (p) { return p.kids[0].exe === "MsMpEng.exe"; })[0];
+  ACT = [];
+  for (i = 360; i > 0; i--) {
+    burst = i <= 121 && i > 115 ? 48 + rnd() * 14 : 0;
+    heavy.x = burst;
+    step(); note(now - i * 1e4); KEYS.forEach(function (k) { HOUR[k].push([now - i * 1e4, NOW[k]]); });
+  }
+  burst = 0; heavy.x = 0;
   KEYS.forEach(function (k) { HOUR[k].shift(); });
   for (i = 300; i >= 0; i--) { step(); push(now - i * 2e3); }
 };
@@ -135,15 +156,18 @@ var LIVE = {
   memfree: function () { return fb((1 - NOW.mem / 100) * 17179869184 - 2040109466); },
   memsub: function () { return Math.round(NOW.mem) + "% · commit " + Math.round(NOW.mem + 3) + "% · cached 1.9 GB"; },
   gpu: function () { return Math.round(NOW.gpu) + "%"; },
-  disk: function () { return rate(NOW.disk); },
+  disk: function () { return rate(NOW.disk); }, act: function () { return Math.round(NOW.act) + "%"; }, rd: function () { return rate(NOW.rd); }, wr: function () { return rate(NOW.wr); },
+  act0: function () { return Math.round(NOW.act0) + "%"; }, rd0: function () { return rate(NOW.act0 * 1350000); }, ms0: function () { return (0.2 + NOW.act0 / 90).toFixed(1) + " ms"; }, qu0: function () { return String(Math.round(NOW.act0 / 25)); },
+  act1: function () { return Math.round(NOW.act1) + "%"; }, rd1: function () { return rate(NOW.act1 * 900000); }, ms1: function () { return "0.4 ms"; }, zero: function () { return "0/s"; }, qu1: function () { return "0"; },
+  io: function () { return rate(sum(S.procs, ioOf)); }, memof: function () { return fb(NOW.mem / 100 * 17179869184) + " of 16.0 GB"; },
   down: function () { return rate(NOW.down); }, up: function () { return rate(NOW.up); }, net: function () { return rate(NOW.down + NOW.up); },
   counts: function () { return s_(nProcs(), "process").replace("processs", "processes") + " · " + num(nThreads()) + " threads"; },
   kernel: function () { return "kernel " + (NOW.cpu * 0.28).toFixed(1) + "%"; },
   uptime: function () { var m = 384 + Math.floor((Date.now() - T0) / 6e4); return "Up " + Math.floor(m / 60) + "h " + m % 60 + "m"; }
 };
-["cpu", "mem", "gpu"].forEach(function (k) {
+["cpu", "mem", "gpu", "act"].forEach(function (k) {
   LIVE[k + "stat"] = function () {
-    var v = H[k].map(function (p) { return p[1]; });
+    var v = (S.range === "60" ? HOUR : H)[k].map(function (p) { return p[1]; });
     return "min " + Math.round(Math.min.apply(0, v)) + "% · avg " + Math.round(sum(v, Number) / v.length) + "% · peak " + Math.round(Math.max.apply(0, v)) + "%";
   };
 });
@@ -152,17 +176,20 @@ var nThreads = function () { return sum(S.procs, function (p) { return sum(p.kid
 var live = function (k) { return '<span data-l="' + k + '">' + esc(LIVE[k]()) + "</span>"; };
 
 /* ---------- charts ---------- */
-var chart = function (k, cls, label) { return '<div class="ch ' + (cls || "") + " c-" + k + '" data-c="' + k + '" role="img" aria-label="' + label + ' over time"></div>'; };
-var series = function (el) { return el.classList.contains("big") && S.range === "60" ? [HOUR[el.dataset.c], 36e5] : [H[el.dataset.c], 6e5]; };
+var chart = function (k, cls, label) { return '<div class="ch ' + (cls || "") + " c-" + k + '" data-c="' + k + '"' + (/pick/.test(cls) ? ' data-a="moment" data-v="' + k + '"' : "") + ' role="img" aria-label="' + label + ' over time"></div>'; };
+var HUE = { mem: "mem", gpu: "gpu", down: "net", up: "net", disk: "disk", act: "disk", act0: "disk", act1: "disk", rd: "disk", wr: "disk" };
+var series = function (el) { if (el.classList.contains("bg")) return [H[el.dataset.c].slice(-91), 18e4]; return el.classList.contains("big") && S.range === "60" ? [HOUR[el.dataset.c], 36e5] : [H[el.dataset.c], 6e5]; };
 var topOf = function (k, pts) {
-  if (k === "cpu" || k === "mem" || k === "gpu") return 100;
-  var m = Math.max.apply(0, pts.map(function (p) { return p[1]; })) * 1.15, n = 65536;
+  if (/^(cpu|mem|gpu|act\d?)$/.test(k)) return 100;
+  /* download and upload, and reads and writes, share a scale so they can be compared */
+  var from = pts === HOUR[k] ? HOUR : H, peak = function (x) { return Math.max.apply(0, from[x].map(function (p) { return p[1]; })); };
+  var m = 1.15 * (k === "down" || k === "up" ? Math.max(peak("down"), peak("up")) : k === "rd" || k === "wr" ? Math.max(peak("rd"), peak("wr")) : peak(k)), n = 65536;
   while (n < m) n *= 2;
   return n;
 };
 var draw = function (el) {
   var k = el.dataset.c, r = series(el), pts = r[0], now = pts[pts.length - 1][0], top = topOf(k, pts), d = "", x = 0, y = 0;
-  if (!el.firstChild) el.innerHTML = '<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill"/><path class="line"/></svg><i class="dot"></i><i class="hair" hidden></i><b class="tip" hidden></b>' + (el.classList.contains("big") ? '<small class="ymax"></small>' : "");
+  if (!el.firstChild) el.innerHTML = '<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path class="fill" fill="url(#pgg-' + (HUE[k] || "cpu") + ')"/><path class="line"/></svg><i class="dot" hidden></i><i class="hair" hidden></i><b class="tip" hidden></b>' + (el.classList.contains("big") ? '<small class="ymax"></small>' : "");
   pts.forEach(function (p, i) {
     x = 1000 * (1 - (now - p[0]) / r[1]);
     if (x < 0) return;
@@ -171,7 +198,6 @@ var draw = function (el) {
   });
   $(".line", el).setAttribute("d", d);
   $(".fill", el).setAttribute("d", d + "L1000 100L" + (/M([\d.]+)/.exec(d) || [0, 0])[1] + " 100Z");
-  $(".dot", el).style.top = y + "%";
   var ym = $(".ymax", el);
   if (ym) ym.textContent = top === 100 ? "100%" : rate(top);
   if (hover && hover.el === el) tip();
@@ -180,19 +206,32 @@ var hover = null;
 var tip = function () {
   var el = hover.el, r = series(el), pts = r[0], now = pts[pts.length - 1][0], at = now - (1 - hover.f) * r[1], best = pts[0];
   pts.forEach(function (p) { if (Math.abs(p[0] - at) < Math.abs(best[0] - at)) best = p; });
-  var age = Math.round((now - best[0]) / 1000), f = clamp(1 - (now - best[0]) / r[1], 0, 1), t = $(".tip", el), h = $(".hair", el);
-  var v = topOf(el.dataset.c, pts) === 100 ? best[1].toFixed(0) + "%" : rate(best[1]);
+  var age = Math.round((now - best[0]) / 1000), f = clamp(1 - (now - best[0]) / r[1], 0, 1), t = $(".tip", el), h = $(".hair", el), o = $(".dot", el), top = topOf(el.dataset.c, pts);
+  var v = top === 100 ? best[1].toFixed(0) + "%" : rate(best[1]);
   t.textContent = v + (age < 2 ? ", now" : ", " + (age < 60 ? age + " s" : Math.floor(age / 60) + " min" + (age % 60 && r[1] < 36e5 ? " " + age % 60 + " s" : "")) + " ago");
-  t.hidden = h.hidden = false;
+  t.hidden = h.hidden = o.hidden = false;
+  o.style.left = f * 100 + "%"; o.style.top = 98 - 94 * best[1] / top + "%";
   h.style.left = f * 100 + "%";
   t.style.left = clamp(f * 100, 9, 91) + "%";
 };
 var unhover = function () {
   if (!hover) return;
-  $$(".tip,.hair", hover.el).forEach(function (e) { e.hidden = true; });
+  $$(".tip,.hair,.dot", hover.el).forEach(function (e) { e.hidden = true; });
   hover = null;
 };
-var gauge = function () { return '<div class="gauge"><svg viewBox="0 0 120 120" aria-hidden="true"><path class="g0" pathLength="100" d="M24.600 95.400a50 50 0 1 1 70.800 0"/><path class="g1" pathLength="100" d="M24.600 95.400a50 50 0 1 1 70.800 0"/></svg><b>' + live("cpu") + "</b><small>load</small></div>"; };
+var gauge = function (k, words, sub) { return '<div class="gauge c-' + k + '" data-g="' + k + '"><svg viewBox="0 0 120 120" aria-hidden="true"><path class="g0" pathLength="100" d="M24.600 95.400a50 50 0 1 1 70.800 0"/><path class="g1" pathLength="100" d="M24.600 95.400a50 50 0 1 1 70.800 0"/></svg><b>' + live(k) + "</b><small>" + words + "</small>" + (sub ? "<p>" + sub + "</p>" : "") + "</div>"; };
+/* a tile: the figure in front, the chart fading in behind it */
+var tile = function (k, name, fig) { return '<div class="mt c-' + k + '"><small><i></i>' + name + '</small><b data-f="' + fig + '"></b>' + chart(k, "bg", name) + "</div>"; };
+/* what was running at a moment picked on the CPU or memory chart */
+var moment = function (k) {
+  var m = S.moment && S.moment.k === k ? S.moment.m : null, mem = k === "mem", d = m && new Date(m.at);
+  var peak = '<button type="button" class="lnk hl" data-a="peak" data-v="' + k + '">Show the peak</button>';
+  if (!m) return '<div class="mo"><p><span>Click the chart to see what was running at that moment.</span>' + peak + "</p></div>";
+  var t = hm(d) + ":" + p2(d.getSeconds());
+  return '<div class="mo"><p><b>' + (mem ? "Using the most memory at " + t : "Using the most processor time at " + t + ", when programs used " + Math.round(m.cpu) + "% together") + "</b>" + peak + '<button type="button" class="lnk hl" data-a="unmoment" data-v="">Hide</button></p><div class="mg"><span>Program</span><span>CPU</span><span>Memory</span><span>Disk and other</span>' +
+    (mem ? m.byMem : m.byCpu).map(function (r) { return "<b>" + esc(r[0]) + (r[1] > 1 ? " (" + r[1] + ")" : "") + "</b><b>" + pct(r[2]) + "</b><b>" + fb(r[3] * 1048576) + "</b><b>" + rate(r[4]) + "</b>"; }).join("") + "</div></div>";
+};
+var pct = function (v) { return v < 0.05 ? "—" : v.toFixed(1) + "%"; };
 
 /* ---------- shared bits of a page ---------- */
 var btn = function (a, v, label, cls, extra) { return '<button type="button" class="b ' + (cls || "") + '" data-a="' + a + '" data-v="' + esc(v) + '" ' + (extra || "") + ">" + label + "</button>"; };
@@ -206,7 +245,7 @@ var item = function (name, chips, lines, right, bar) { return '<div class="card 
 var none = function (t) { return '<p class="none">' + t + "</p>"; };
 var info = function (t) { return '<div class="card note"><span class="ii">' + ico("info") + "</span><p>" + t + "</p></div>"; };
 var sect = function (t) { return '<h4 class="sec">' + t + "</h4>"; };
-var ranges = function (stat) { return '<div class="rng"><span>' + stat + '</span><div class="seg">' + btn("range", "10", "10 min", S.range === "10" ? "on" : "", 'aria-pressed="' + (S.range === "10") + '"') + btn("range", "60", "1 hour", S.range === "60" ? "on" : "", 'aria-pressed="' + (S.range === "60") + '"') + "</div></div>"; };
+var ranges = function (stat) { return '<div class="ax"><span>' + (S.range === "60" ? "1 hour ago" : "10 min ago") + '</span><span>now</span></div><div class="rng"><span>' + stat + '</span><div class="seg">' + btn("range", "10", "10 min", "", 'aria-pressed="' + (S.range === "10") + '"') + btn("range", "60", "1 hour", "", 'aria-pressed="' + (S.range === "60") + '"') + "</div></div>"; };
 var dl = function (rows) { return "<dl>" + rows.map(function (r) { return "<div><dt>" + r[0] + "</dt><dd>" + r[1] + "</dd></div>"; }).join("") + "</dl>"; };
 
 var openRec = function () { return ALL.filter(function (t) { return t.rec && !S.on[t.id]; }); };
@@ -227,24 +266,28 @@ var score = function () { return 100 - sum(findings(), function (f) { return [2,
 
 /* ---------- processes ---------- */
 var COL = ["#4d86f0", "#b86f45", "#d9963a", "#2fa89a", "#9b5de5", "#36a853", "#6473dc", "#dc5a86"];
-var cpuOf = function (p) { return p.k * sum(p.kids, function (c) { return c.cpu; }); };
+var cpuOf = function (p) { return p.k * sum(p.kids, function (c) { return c.cpu; }) + (p.x || 0); };
 var mbOf = function (p) { return sum(p.kids, function (c) { return c.mb; }); };
 var thOf = function (p) { return sum(p.kids, function (c) { return c.th; }); };
-var dkOf = function (c) { return c > 0.9 ? c * 240000 : 0; };
-var heat = function (v, steps) { var h = 0; steps.forEach(function (s, i) { if (v >= s) h = i + 1; }); return h; };
+var ioOf = function (p) { var c = cpuOf(p); return c > 0.4 ? c * 550000 : 0; };
+var GPU = { "obs64.exe": 0.46, "dwm.exe": 0.22, "chrome.exe": 0.14, "Code.exe": 0.05, "Discord.exe": 0.03 };
+var gpuOf = function (p) { return (GPU[p.kids[0].exe] || 0) * NOW.gpu; };
+/* a wash of the resource's colour behind the figure, from 5% up */
+var heat = function (v) { var t = clamp((v - 5) / 95, 0, 1); return v < 5 ? "" : ' style="--h:' + ((14 + 126 * Math.pow(t, 0.7)) / 2.55).toFixed(1) + '%"'; };
+var cell = function (cls, text, h) { return '<span role="cell" class="' + cls + (/^(—|0\/s)$/.test(text) ? " dim" : "") + '"' + heat(h) + ">" + text + "</span>"; };
 var rowHtml = function (r) {
-  var id = r.id, on = S.sel === id, cpu = r.cpu;
-  return '<div class="pr' + (on ? " on" : "") + (r.kid ? " kid" : "") + '" role="row" data-a="sel" data-v="' + id + '"><span class="nm" role="cell">' +
+  var id = r.id, on = S.sel === id, hog = Math.max(r.cpu, r.mb / 163.84 * 2.2);
+  return '<div class="pr' + (on ? " on" : "") + (r.kid ? " kid" : "") + (hog >= 15 ? " hog" : "") + '" role="row" data-a="sel" data-v="' + id + '"><span class="nm" role="cell">' +
     (r.n > 1 ? '<button type="button" class="tw' + (S.open["p" + id] ? " o" : "") + '" data-a="kids" data-v="' + id + '" aria-expanded="' + !!S.open["p" + id] + '" aria-label="Processes of ' + esc(r.name) + '">' + ico("chev") + "</button>" : '<i class="tw"></i>') +
     (r.kid ? "" : '<i class="pi" style="background:' + COL[r.col] + '">' + r.name[0] + "</i>") +
-    '<button type="button" class="nb" data-a="sel" data-v="' + id + '" aria-pressed="' + on + '">' + (r.n > 1 ? "<b>" + esc(r.name) + "</b> (" + r.n + ")" : esc(r.name)) + "</button></span>" +
-    '<span class="pid" role="cell">' + (r.pid || "") + '</span><span role="cell" class="hc h' + heat(cpu, [2, 6, 12]) + '">' + (cpu < 0.05 ? "–" : cpu.toFixed(1) + "%") + '</span><span role="cell" class="hm h' + heat(r.mb, [120, 350, 900]) + '">' + fb(r.mb * 1048576) + '</span><span role="cell" class="hd h' + heat(dkOf(cpu), [1e6, 2e6, 4e6]) + '">' + rate(dkOf(cpu)) + '</span><span role="cell" class="th">' + r.th + "</span></div>";
+    '<button type="button" class="nb" data-a="sel" data-v="' + id + '" aria-pressed="' + on + '">' + (r.n > 1 ? "<b>" + esc(r.name) + "</b> (" + r.n + ")" : esc(r.name)) + (r.hung ? " <em>Not responding</em>" : "") + "</button></span>" +
+    '<span class="pid" role="cell">' + (r.pid || "") + "</span>" + cell("hc", pct(r.cpu), r.cpu * 2) + cell("hm", fb(r.mb * 1048576), r.mb / 163.84 * 3.5) + cell("hd", rate(r.io), r.io / 524288) + cell("hg", pct(r.gpu), r.gpu * 2) + '<span role="cell" class="th">' + r.th + "</span></div>";
 };
 var procRows = function () {
   var q = (S.q.processes || "").trim().toLowerCase(), key = S.sort, dir = S.desc ? -1 : 1;
   var cmp = function (a, b) { var x = a[key], y = b[key]; return (typeof x === "string" ? x.localeCompare(y) : x - y) * dir || a.name.localeCompare(b.name); };
-  var mk = function (p) { return { id: String(p.id), name: p.name, col: p.col, sec: p.sec, n: p.kids.length, pid: p.kids.length > 1 ? 0 : p.kids[0].pid, cpu: cpuOf(p), mb: mbOf(p), th: thOf(p), p: p }; };
-  var kid = function (p, c) { return { id: p.id + "-" + c.pid, kid: true, name: c.exe, col: p.col, sec: p.sec, n: 1, pid: c.pid, cpu: c.cpu * p.k, mb: c.mb, th: c.th }; };
+  var mk = function (p) { return { id: String(p.id), name: p.name, col: p.col, sec: p.sec, n: p.kids.length, pid: p.kids.length > 1 ? 0 : p.kids[0].pid, cpu: cpuOf(p), mb: mbOf(p), io: ioOf(p), gpu: gpuOf(p), th: thOf(p), hung: p.name === "Epic Games Launcher", p: p }; };
+  var kid = function (p, c) { return { id: p.id + "-" + c.pid, kid: true, name: c.exe, col: p.col, sec: p.sec, n: 1, pid: c.pid, cpu: c.cpu * p.k, mb: c.mb, io: ioOf({ k: p.k, kids: [c] }), gpu: c === p.kids[0] ? gpuOf(p) : 0, th: c.th, hung: c.exe === "EpicGamesLauncher.exe" }; };
   var list = S.procs.filter(function (p) { return !q || p.name.toLowerCase().indexOf(q) >= 0 || p.kids.some(function (c) { return (c.exe + " " + c.pid).toLowerCase().indexOf(q) >= 0; }); });
   if (!list.length) return none("No process matches this filter.");
   if (!S.group) {
@@ -268,15 +311,15 @@ var picked = function () {
   return a[1] && !c ? null : { p: p, c: c, name: c ? c.exe : p.name };
 };
 var procHead = function () {
-  return [["name", "Name", ""], ["pid", "PID", ""], ["cpu", "CPU", live("cpu")], ["mb", "Memory", live("mem")], ["", "Disk", live("disk")], ["th", "Threads", num(nThreads())]].map(function (c) {
+  return [["name", "Name", ""], ["pid", "PID", ""], ["cpu", "CPU", live("cpu")], ["mb", "Memory", live("mem")], ["io", "I/O", live("io")], ["gpu", "GPU", live("gpu")], ["th", "Threads", num(nThreads())]].map(function (c) {
     var on = c[0] && S.sort === c[0];
     return '<span role="columnheader"' + (on ? ' aria-sort="' + (S.desc ? "descending" : "ascending") + '"' : "") + ">" + (c[0] ? '<button type="button" data-a="sort" data-v="' + c[0] + '">' + (c[2] ? "<b>" + c[2] + "</b>" : "") + (on ? (S.desc ? "▾ " : "▴ ") : "") + c[1] + "</button>" : "<em><b>" + c[2] + "</b>" + c[1] + "</em>") + "</span>";
   }).join("");
 };
 var procTools = function () {
-  var off = picked() ? "" : "disabled";
+  var off = picked() && !S.pmap ? "" : "disabled";
   return btn("end", "", ico("x") + "End task", "", off) + btn("details", "", ico("info") + "Details", "", off) +
-    btn("group", "", ico("group") + "Group", S.group ? "ac" : "", 'aria-pressed="' + S.group + '"') + btn("freeze", "", ico("freeze") + "Freeze", S.frozen ? "ac" : "", 'aria-pressed="' + S.frozen + '"');
+    btn("group", "", ico("group") + "Group", "", 'aria-pressed="' + S.group + '"' + (S.pmap ? " disabled" : "")) + btn("pmap", "", ico("mapped") + "Map", "", 'aria-pressed="' + S.pmap + '" title="Show programs as areas"') + btn("freeze", "", ico("freeze") + "Freeze", "", 'aria-pressed="' + S.frozen + '"');
 };
 
 /* ---------- storage ---------- */
@@ -335,6 +378,37 @@ var storageBody = function () {
   }).join("");
 };
 
+/* ---------- ports and connections ---------- */
+var owner = function (exe) { return S.procs.filter(function (p) { return p.kids.some(function (c) { return c.exe === exe; }); })[0]; };
+var alive = function (c) { return !!owner(c[0]); };
+var pidOf = function (exe) { return owner(exe).kids.filter(function (c) { return c.exe === exe; })[0].pid; };
+/* a number finds that exact port or process, not every address with it inside */
+var netHit = function (c, port) {
+  var q = (S.q.net || "").trim().toLowerCase();
+  return !q || (/^\d+$/.test(q) ? q === String(port) || q === String(pidOf(c[0])) : (c[0] + " " + owner(c[0]).name + " " + c[1] + " " + c[2]).toLowerCase().indexOf(q) >= 0);
+};
+var rowMenu = function (id, c) {
+  var o = S.menu === id, it = function (a, t) { return '<button type="button" role="menuitem" data-a="' + a + '" data-v="' + id + '">' + t + "</button>"; };
+  return '<span class="rm"><button type="button" class="ib" data-a="menu" data-v="' + id + '" aria-haspopup="menu" aria-expanded="' + o + '" aria-label="More actions for ' + esc(c[0]) + '">' + ico("more") + "</button>" +
+    (o ? '<span class="mn" role="menu">' + it("goproc", "Go to process") + it("copyrow", "Copy") + (id[0] === "c" ? it("closecon", "Close connection") : "") + it("endowner", "End task") + "</span>" : "") + "</span>";
+};
+var rowOf = function (id) { return (id[0] === "c" ? D.conns : D.ports)[+id.slice(1)]; };
+
+/* ---------- the process map ---------- */
+var mapAt = 0;
+var procMap = function (force) {
+  var el = $("[data-map]");
+  if (!el || (!force && (S.frozen || el.matches(":hover") || Date.now() - mapAt < 4000))) return;
+  mapAt = Date.now();
+  var W = Math.max(280, el.clientWidth), Ht = el.clientHeight, val = S.pmem ? mbOf : cpuOf;
+  var items = S.procs.map(function (p) { return { p: p, size: val(p) }; }).filter(function (i) { return i.size > 0.02; }).sort(function (a, b) { return b.size - a.size; });
+  $("[data-mapnote]").textContent = S.pmem ? "Each area is the memory a program has to itself. Click one for its details." : Math.round(100 - NOW.cpu) + "% of the processor is idle. This is what the rest is busy with. Click an area for its details.";
+  keep(el, treemap(items, W, Ht).map(function (t) {
+    var p = t.i.p, show = t.w > 74 && t.h > 36, text = S.pmem ? fb(t.i.size * 1048576) : pct(t.i.size);
+    return '<button type="button" data-a="mapsel" data-v="' + p.id + '" title="' + esc(p.name) + ", " + text + '" aria-label="' + esc(p.name) + ", " + text + '" style="left:' + 100 * t.x / W + "%;top:" + 100 * t.y / Ht + "%;width:" + 100 * t.w / W + "%;height:" + 100 * t.h / Ht + '%"><span class="' + (S.pmem ? "c-mem" : "c-cpu") + '" style="background:color-mix(in srgb,var(--c) ' + Math.ceil(Math.sqrt(t.i.size / items[0].size) * 8) * 12.5 + '%,#5a6470)">' + (show ? "<b>" + esc(p.name) + "</b>" + text + (p.kids.length > 1 ? " · " + p.kids.length + " processes" : "") : "") + "</span></button>";
+  }).join(""));
+};
+
 /* ---------- pages ---------- */
 var pickBytes = function (g) { return sum(S.clean.filter(function (c) { return c.pick && (g === undefined || c.g === g); }), function (c) { return c.size; }); };
 var allBytes = function (g) { return sum(S.clean.filter(function (c) { return g === undefined || c.g === g; }), function (c) { return c.size; }); };
@@ -349,8 +423,8 @@ var P = {
   home: function () {
     var recs = openRec();
     return head("Home", "Windows 11 Pro · build 26200.7462 · AMD Ryzen 7 9800X3D 8-Core Processor · 16.0 GB RAM<br>" + live("uptime") + " · C: " + fb(S.free) + " free of " + fb(DRIVE)) +
-      card("Quick actions", '<div class="row wrapx">' + btn("say", "Explorer restarts in the app. Nothing happens to your PC here.", "Restart Explorer") + btn("say", "DNS cache flushed (sample).", "Flush DNS") + btn("nav", "cleanup", "Cleanup") + btn("nav", "startup", "Startup apps") + btn("nav", "health", "Health check") + "</div>") +
-      card("CPU", '<div class="gc">' + gauge() + chart("cpu", "big", "CPU load") + '</div><p class="mut">' + live("counts") + " · " + live("kernel") + "</p>") +
+      card("CPU", '<div class="gc">' + gauge("cpu", "load") + chart("cpu", "big", "CPU load") + '</div><p class="mut">' + live("counts") + " · " + live("kernel") + "</p>") +
+      card("Quick actions", '<div class="row wrapx">' + btn("say", "Explorer restarts in the app. Nothing happens to your PC here.", "Restart Explorer") + btn("say", "DNS cache flushed (sample).", "Flush DNS") + btn("nav", "cleanup", "Cleanup") + btn("nav", "startup", "Startup apps") + btn("nav", "health", "Health check") + btn("say", "The app copies a short description of the PC here.", "Copy system info") + "</div>") +
       '<div class="two">' + [["mem", "Memory", live("memgb"), live("memsub"), "memory"], ["gpu", "GPU", live("gpu"), "3D · VRAM 4.4 GB", "gpu"]].map(function (m) {
         return '<button type="button" class="card tile" data-a="nav" data-v="' + m[4] + '"><span><b>' + m[1] + "</b><em>" + m[2] + "</em><small>" + m[3] + "</small></span>" + chart(m[0], "", m[1]) + "</button>";
       }).join("") + "</div>" +
@@ -368,31 +442,48 @@ var P = {
       }).reverse().join("");
   },
   processes: function () {
-    return head("Processes", live("counts")) + '<div class="tiles">' + [["cpu", "CPU", "cpu"], ["mem", "Memory", "mem"], ["disk", "Disk", "disk"], ["gpu", "GPU", "gpu"], ["down", "Network", "net"]].map(function (t) { return '<div class="card tile"><span><small>' + t[1] + "</small><em>" + live(t[2]) + "</em></span>" + chart(t[0], "", t[1]) + "</div>"; }).join("") + "</div>" +
-      '<div class="row tl">' + box("processes", "Filter by name or PID…") + '<span class="row" data-tools>' + procTools() + '</span></div><div class="tbl" role="table" aria-label="Processes"><div class="pr hd" role="row" data-phead>' + procHead() + '</div><div data-rows>' + procRows() + "</div></div>";
+    return head("Processes", live("counts")) + '<div class="strip">' + tile("cpu", "CPU", "cpu") + tile("mem", "Memory", "mem") + tile("disk", "Disk", "disk") + tile("gpu", "GPU", "gpu") + tile("down", "Network", "net") + "</div>" +
+      '<div class="row tl">' + box("processes", "Filter by name or PID…").replace(">", S.pmap ? " disabled>" : ">") + '<span class="row" data-tools>' + procTools() + "</span></div>" +
+      (S.pmap ? '<div class="row"><p class="mut gr" data-mapnote></p>' + btn("pmem", "", "CPU", "", 'aria-pressed="' + !S.pmem + '"') + btn("pmem", "1", "Memory", "", 'aria-pressed="' + S.pmem + '"') + '</div><div class="tm" data-map style="height:' + (small ? 380 : 340) + 'px"></div>' :
+      '<div class="tbl" role="table" aria-label="Processes"><div class="pr hd" role="row" data-phead>' + procHead() + "</div><div data-rows>" + procRows() + "</div></div>");
   },
   cpu: function () {
-    return head("CPU", "AMD Ryzen 7 9800X3D 8-Core Processor") + card("", '<div class="gc">' + gauge() + '<div class="gr">' + chart("cpu", "big", "CPU load") + ranges(live("cpustat")) + '</div></div><p class="mut">' + live("counts") + " · " + live("kernel") + "</p>") +
+    return head("CPU", "AMD Ryzen 7 9800X3D 8-Core Processor") + card("", '<div class="gc">' + gauge("cpu", "load", live("kernel")) + '<div class="gr">' + chart("cpu", "big pick", "CPU load") + ranges(live("cpustat")) + moment("cpu") + '<p class="mut">' + live("counts") + "</p></div></div>") +
       '<div class="two">' + card("Specification", dl([["Vendor", "AMD"], ["Base speed", "4.70 GHz"], ["Max speed", "5.20 GHz"], ["Sockets", "1"], ["Cores", "8"], ["Logical processors", "16"], ["SMT (Hyper-Threading)", "On"], ["Hybrid cores", "No"], ["Virtualization", "Enabled in firmware"], ["Cache", "L1 640 KB · L2 8.0 MB · L3 96.0 MB"]])) +
       card("Logical processors", '<div class="cores" data-cores>' + cores.map(function (v, i) { return "<p><span>CPU " + i + '</span><i class="ub"><i></i></i><b></b></p>'; }).join("") + "</div>") + "</div>";
   },
   memory: function () {
-    return head("Memory", "16.0 GB installed") + card("Usage", chart("mem", "big", "Memory use") + ranges(live("memstat")) + '<div class="mb" data-mem><i class="a"></i><i class="c"></i></div>' + dl([["In use", live("memuse")], ["Cached", "1.9 GB"], ["Free", live("memfree")]])) +
+    return head("Memory", "16.0 GB · 2 of 2 slots used") + card("", '<div class="gc">' + gauge("mem", "in use", live("memof")) + '<div class="gr">' + chart("mem", "big pick", "Memory use") + ranges(live("memstat")) + moment("mem") + "</div></div>") +
+      card("Usage", '<div class="mb" data-mem><i class="a"></i><i class="c"></i></div><p class="leg"><i class="m"></i>In use<i class="m c"></i>Cached<i class="f"></i>Free</p>' + dl([["In use", live("memuse")], ["Cached", "1.9 GB"], ["Free", live("memfree")]])) +
       card("About your memory", '<p class="tx">Cached memory is standby pages backing the file cache. It can be reclaimed and is already counted as available. High in-use with plenty cached is a healthy state.</p><p class="tx">If committed keeps getting close to the limit, more RAM or a larger page file helps. Freeing cached memory does not.</p>');
+  },
+  disk: function () {
+    return head("Disk", "How busy each disk is right now. For what fills them, see Storage explorer.") +
+      card("", '<div class="gc">' + gauge("act", "active", "busiest: Disk 0 (C:)") + '<div class="gr"><p class="mut">Active time</p>' + chart("act", "big", "Active time") + ranges(live("actstat")) + "</div></div>") +
+      card("", [["rd", "Read"], ["wr", "Write"]].map(function (d) { return '<div class="nt"><p>' + d[1] + "<b>" + live(d[0]) + "</b></p>" + chart(d[0], "big", d[1]) + "</div>"; }).join("")) +
+      [["Disk 0 (C:)", "Samsung SSD 990 PRO 1TB · NVMe SSD · 931.5 GB", "act0", ["act0", "rd0", "wr", "ms0", "qu0"]], ["Disk 1 (D:)", "WD Blue SN580 2TB · NVMe SSD · 1.8 TB", "act1", ["act1", "rd1", "zero", "ms1", "qu1"]]].map(function (d) {
+        return card("", "<p><b>" + d[0] + '</b></p><p class="mut">' + d[1] + "</p>" + chart(d[2], "mid", d[0] + " active time") + '<div class="five">' + ["Active", "Read", "Write", "Response", "Queue"].map(function (n, i) { return "<p>" + n + "<b>" + live(d[3][i]) + "</b></p>"; }).join("") + "</div>");
+      }).join("");
   },
   gpu: function () {
     return head("GPU", "NVIDIA GeForce RTX 4070") + card("", '<p class="big">' + live("gpu") + "</p>" + chart("gpu", "big", "GPU load") + ranges(live("gpustat"))) +
       '<div class="two">' + card("Engines", '<div class="cores one" data-eng>' + ["3D", "Copy", "Video Decode", "Compute"].map(function (n) { return "<p><span>" + n + '</span><i class="ub g"><i></i></i><b></b></p>'; }).join("") + "</div>") + card("Video memory", dl([["Dedicated", "4.4 GB of 12.0 GB"], ["Shared", "0.8 GB"]]) + '<p class="mut">Temperature, power and clock speeds are not shown, because no built-in Windows API reports them.</p>') + "</div>";
   },
   temps: function () {
-    return head("Temperatures", "Only what Windows itself reports.") + card("Readings", dl([["Samsung SSD 990 PRO (C:)", '<span class="mono">41 °C</span>'], ["WD Blue HDD (D:)", '<span class="mono">33 °C</span>']])) + info("Windows does not expose a CPU or system temperature sensor on this sample machine. PowerX says so instead of showing a made-up number.");
+    return head("Temperatures", "Only what Windows itself reports.") + card("Readings", dl([["Samsung SSD 990 PRO (C:)", '<span class="mono">41 °C</span>'], ["WD Blue SN580 (D:)", '<span class="mono">33 °C</span>']])) + info("Windows does not expose a CPU or system temperature sensor on this sample machine. PowerX says so instead of showing a made-up number.");
   },
   network: function () {
     return head("Network", "Live throughput, adapters and connections, with ping, trace and DNS lookups for any host.") +
-      card("", '<div class="nt"><p>Download<b class="mono">' + live("down") + "</b></p>" + chart("down", "big", "Download") + '</div><div class="nt"><p>Upload<b class="mono">' + live("up") + "</b></p>" + chart("up", "big", "Upload") + "</div>" + ranges("Point at a chart to read any moment")) +
-      card("Diagnostics", '<div class="row tl"><input class="in" id="pgHost" aria-label="Host" value="1.1.1.1" autocomplete="off" spellcheck="false">' + btn("ping", "", "Ping") + "</div>" + (S.ping.length ? '<pre class="out">' + S.ping.map(esc).join("\n") + "</pre>" : '<p class="mut">Ping, trace or look up a host. In this demo the answer is made up and nothing leaves your browser.</p>')) +
+      card("", '<div class="nt"><p>Download<b>' + live("down") + "</b></p>" + chart("down", "big", "Download") + '</div><div class="nt"><p>Upload<b>' + live("up") + "</b></p>" + chart("up", "big", "Upload") + "</div>" + ranges("Point at a chart to read any moment")) +
+      card("Diagnostics", '<div class="row tl"><input class="in" id="pgHost" aria-label="Host" value="' + esc(S.host) + '" autocomplete="off" spellcheck="false">' + btn("ping", "", "Ping") + "</div>" + (S.ping.length ? '<pre class="out">' + S.ping.map(esc).join("\n") + "</pre>" : '<p class="mut">Ping, trace or look up a host. In this demo the answer is made up and nothing leaves your browser.</p>')) +
       card("Network adapters", '<div class="ln"><div class="gr"><p><b>Ethernet</b> ' + (S.adapter ? chip("Connected", "good") : chip("Disabled")) + "</p><p>192.0.2.24 · 2,500 Mbps</p></div>" + sw("adapter", "", S.adapter, "Ethernet", ["Disabled", "Enabled"]) + "</div>") +
-      card("Connections", '<div class="con">' + [["chrome.exe", "142.250.72.196:443", 4], ["Teams.exe", "52.113.194.132:443", 2], ["Code.exe", "140.82.113.25:443", 2], ["Spotify.exe", "35.186.224.25:443", 1], ["Discord.exe", "162.159.128.233:443", 1], ["svchost.exe", "listens on port 7680", 0]].filter(function (c) { return S.adapter || !c[2]; }).map(function (c) { return "<p><b>" + c[0] + '</b><span class="mono">' + c[1] + "</span>" + (c[2] ? "<span>established</span>" : chip("Others can reach it", "warn")) + "</p>"; }).join("") + "</div>");
+      box("net", "Search ports and connections: a port, program, address or PID") +
+      card("Listening ports", '<p class="mut">' + D.ports.filter(alive).length + " listening · " + D.ports.filter(function (c) { return alive(c) && c[4]; }).length + ' reachable from the network</p><div class="nw po"><p class="nh"><span>Port</span><span>Process</span><span>Bound to</span><span>Reach</span><i></i></p>' + (D.ports.map(function (c, i) {
+        return !alive(c) || !netHit(c, c[1]) ? "" : '<p><b>' + c[1] + "</b><span>" + esc(c[0]) + '</span><span class="cod">' + c[2] + '</span><span class="' + (c[4] ? "wa" : "mut") + '">' + (c[4] ? "Network" : "This PC") + "</span>" + rowMenu("p" + i, c) + "</p>";
+      }).join("") || none("No port matches this search.")) + "</div>") +
+      card("Active connections", '<div class="nw"><p class="nh"><span>Process</span><span>Remote</span><span>State</span><i></i></p>' + (D.conns.map(function (c, i) {
+        return !S.adapter || S.closed[i] || !alive(c) || !netHit(c, c[1].split(":")[1]) ? "" : "<p><b>" + esc(c[0]) + '</b><span class="cod">' + c[1] + '</span><span class="go">Established</span>' + rowMenu("c" + i, c) + "</p>";
+      }).join("") || none(S.adapter ? "No connection matches this search." : "The adapter is disabled.")) + "</div>");
   },
   reliability: function () {
     return head("Reliability", "In the last 30 days: 1 unexpected shutdown, 1 app failure, 1 Windows failure and 1 failed update.") +
@@ -407,7 +498,7 @@ var P = {
     }).join("");
   },
   events: function () { return simple("events", "Event log", "5 distinct entries: 1 critical, 2 errors. Grouped by source and ID, critical ones first, then the most frequent.", "Search source, message…", D.events.map(function (e) { return [e.join(" "), item(e[0], chip(e[1], e[1] === "warning" ? "warn" : "bad"), [e[2], e[3]])]; })); },
-  drivers: function () { return simple("drivers", "Drivers", "9 drivers, 7 from a third party. PowerX never installs a driver; check the vendor if one is flagged.", "Search devices, vendors…", D.drivers.filter(function (d) { return !S.old || d[3]; }).map(function (d) { return [d.join(" "), item(d[0], d[3] ? chip(d[3], d[3] === "unsigned" ? "bad" : "warn") : "", [d[1]], '<span class="mono">' + d[2] + "</span>")]; }), btn("old", "", "Flagged only", S.old ? "ac" : "", 'aria-pressed="' + !!S.old + '"')); },
+  drivers: function () { return simple("drivers", "Drivers", "9 drivers, 7 from a third party. PowerX never installs a driver; check the vendor if one is flagged.", "Search devices, vendors…", D.drivers.filter(function (d) { return !S.old || d[3]; }).map(function (d) { return [d.join(" "), item(d[0], d[3] ? chip(d[3], d[3] === "unsigned" ? "bad" : "warn") : "", [d[1]], '<span class="mono">' + d[2] + "</span>")]; }), btn("old", "", "Flagged only", "", 'aria-pressed="' + !!S.old + '"')); },
   changes: function () {
     var last = "", mine = S.log.filter(function (l) { return !l.gone; });
     return head("What changed", "Comparing " + day(7) + " with today.") + D.changes.map(function (c) { var h = c[0] !== last ? sect(c[0]) : ""; last = c[0]; return h + item(c[1], "", [c[2]], chip(c[3], { added: "good", removed: "bad", changed: "info" }[c[3]])); }).join("") +
@@ -437,7 +528,7 @@ var P = {
     return head("Tweaks", ALL.length + " tweaks · " + n + " applied") + sect("Profiles") + '<p class="mut">One click applies a named set. You see exactly what changes and confirm first, and every item stays individually reversible.</p><div class="profs">' +
       D.profiles.map(function (p, i) { return '<section class="card"><h4><i class="t-' + p[2] + '">' + ico(["security", "tweaks", "bolt", "tweaks"][i]) + "</i><span>" + p[1] + '<small class="t-' + p[2] + '">' + p[2] + "</small></span></h4><p>" + p[3] + "</p><small>" + p[4].length + " tweaks · all reversible</small>" + btn("profile", p[0], "Preview &amp; apply", i ? "" : "ac", 'aria-label="Preview and apply ' + esc(p[1]) + '"') + "</section>"; }).join("") + "</div>" +
       '<section class="card it"><div class="gr"><p><b>Restore Windows defaults</b></p><p>Puts every tweak PowerX has applied back to how Windows ships.</p></div>' + btn("restore", "", "Preview &amp; restore", "", n ? "" : "disabled") + "</section>" +
-      '<div class="row tl">' + box("tweaks", "Search tweaks…") + btn("reconly", "", "Recommended only", S.recOnly ? "ac" : "", 'aria-pressed="' + S.recOnly + '"') + "</div>" +
+      '<div class="row tl">' + box("tweaks", "Search tweaks…") + btn("reconly", "", "Recommended only", "", 'aria-pressed="' + S.recOnly + '"') + "</div>" +
       (list.map(function (t) {
         var h = t.cat !== last ? sect(t.cat) : ""; last = t.cat;
         return h + '<div class="card it tk"><div class="gr"><p><b>' + esc(t.name) + "</b> " + (t.rec ? chip("Recommended", "good") + " " : "") + chip(RISK[t.risk], t.risk === "SecurityTradeoff" ? "bad" : t.risk === "Low" ? "" : "warn") + " " + (RESTART[t.restart] ? chip(RESTART[t.restart]) : "") + "</p><p>" + esc(t.what) + "</p><p><small>Downside: " + esc(t.down) + "</small></p></div>" + sw("tweak", t.id, S.on[t.id], t.name) + "</div>";
@@ -463,7 +554,12 @@ var P = {
       card("Threats Defender has caught", [["Trojan:Win32/Wacatac.B!ml", "Severe", "Removed", 19, "C:\\Users\\user\\Downloads\\setup_x64_1042.exe"], ["PUA:Win32/Presenoker", "Low", "Quarantined", 41, "C:\\Users\\user\\AppData\\Local\\Temp\\driver-booster-setup.exe"]].map(function (t) { return item(t[0], chip(t[1], t[1] === "Severe" ? "bad" : "") + " " + chip(t[2], "good"), [day(t[3]) + " · " + t[4]]); }).join(""));
   },
   tools: function () {
-    return head("Tools", "Power plans, Windows Update, battery health, sleep and wake, disks, restore points and shortcuts.") + card("Power plan", '<div class="row wrapx" role="group" aria-label="Power plan">' + ["Balanced", "High performance", "Ultimate performance", "Power saver"].map(function (p) { return btn("plan", p, p, S.plan === p ? "ac" : "", 'aria-pressed="' + (S.plan === p) + '"'); }).join("") + '</div><p class="mut">High and Ultimate keep the CPU at higher clocks. Marginal on desktops, worse battery on laptops, and not a magic FPS switch.</p>') +
+    return head("Tools", "What is using a file, power plans, Windows Update, battery health, sleep and wake, disks, restore points and shortcuts.") +
+      '<div class="card note pend"><span class="ii">' + ico("info") + '</span><div class="gr"><p><b>A restart is pending</b></p><p>Windows Update installed something that needs a restart.</p></div>' + btn("say", "The app asks first, then restarts the PC. Nothing restarts here.", "Restart now") + "</div>" +
+      card("What is using this file?", '<div class="row wrapx"><input class="in" id="pgFile" aria-label="Path of the file or folder" placeholder="Path of a file or folder" value="' + esc(S.use ? S.use.path : "") + '" autocomplete="off" spellcheck="false">' + btn("usefind", "", "Find") + btn("usefile", "", "Choose file") + "</div>" +
+        '<p class="mut" role="status">' + (!S.use ? "Find out which program keeps a file or folder from being deleted, moved or renamed." : S.use.busy ? "Looking…" : S.use.who.length ? s_(S.use.who.length, "program") + (S.use.who.length === 1 ? " has" : " have") + " this file open." : "No program was found with this file open. You can delete, move or rename it now.") + "</p>" +
+        (S.use && !S.use.busy ? S.use.who.map(function (w, i) { return '<div class="card it"><div class="gr"><p><b>' + w[0] + "</b></p><p>" + w[1] + "</p></div>" + (w[2] ? btn("nav", "services", "Open Services") : btn("useend", i, "End task", "", 'aria-label="End ' + w[0] + '"')) + "</div>"; }).join("") : "")) +
+      card("Power plan", '<div class="row wrapx" role="group" aria-label="Power plan">' + ["Balanced", "High performance", "Ultimate performance", "Power saver"].map(function (p) { return btn("plan", p, p, "", 'aria-pressed="' + (S.plan === p) + '"'); }).join("") + '</div><p class="mut">High and Ultimate keep the CPU at higher clocks. Marginal on desktops, worse battery on laptops, and not a magic FPS switch.</p>') +
       card("Windows Update", '<div class="row wrapx">' + btn("say", "Updates pause for 7 days in the app.", "Pause 7 days") + btn("say", "Updates pause for 35 days in the app. Windows allows no more.", "Pause 35 days (max)") + "</div>") +
       card("Battery health", dl([["Full charge", "51.2 of 60.0 Wh (85%)"], ["Charge cycles", "214"], ["Charge now", "74%"]])) + card("System protection", '<div class="row wrapx">' + btn("say", "The app creates a Windows restore point here.", "Create restore point") + "</div>");
   },
@@ -483,7 +579,7 @@ var P = {
   storage: function () {
     var crumbs = ['<button type="button" data-a="crumb" data-v="0">C:\\</button>'].concat(S.path.map(function (p, i) { return '<button type="button" data-a="crumb" data-v="' + (i + 1) + '">' + esc(p) + "</button>"; })).join("<i>›</i>");
     return head("Storage explorer", S.scan < 1 ? "Reading the drive…" : fb(TREE.size) + " in " + TREE.n + " sample files, scanned just now.", btn("rescan", "", ico("search") + "Rescan", "", S.scan < 1 ? "disabled" : "")) +
-      '<div class="row wrapx" role="group" aria-label="View">' + [["folders", "Folders"], ["files", "Largest files"], ["types", "File types"], ["old", "Old files"], ["dupes", "Duplicates"]].map(function (v) { return btn("view", v[0], v[1], S.view === v[0] ? "ac" : "", 'aria-pressed="' + (S.view === v[0]) + '"'); }).join("") + '<span class="gr"></span>' + (S.view === "folders" ? btn("map", "", "Map", S.map ? "ac" : "", 'aria-pressed="' + S.map + '"') : "") + "</div>" +
+      '<div class="row wrapx" role="group" aria-label="View">' + [["folders", "Folders"], ["files", "Largest files"], ["types", "File types"], ["old", "Old files"], ["dupes", "Duplicates"]].map(function (v) { return btn("view", v[0], v[1], "", 'aria-pressed="' + (S.view === v[0]) + '"'); }).join("") + '<span class="gr"></span>' + (S.view === "folders" ? btn("map", "", "Map", "", 'aria-pressed="' + S.map + '"') : "") + "</div>" +
       (S.view === "folders" && S.scan === 1 ? '<div class="crumb"><button type="button" class="ib" data-a="crumb" data-v="' + (S.path.length - 1) + '" aria-label="Up one folder"' + (S.path.length ? "" : " disabled") + ">" + ico("up") + "</button>" + crumbs + '</div><div class="row tl">' + box("storage", "Search this folder") + "</div>" : "") + storageBody();
   },
   repair: function () {
@@ -493,7 +589,7 @@ var P = {
       D.repair.map(function (r, i) { return '<div class="ln"><div class="gr"><p><b>' + esc(r[0]) + "</b></p><p>" + esc(r[1]) + "</p><p><small>" + r[2] + "</small></p></div>" + btn("fix", i, "Run", "", (busy ? "disabled " : "") + 'aria-label="Run ' + esc(r[0]) + '"') + "</div>"; }).join("") + '</section><section class="term2" data-con></section></div>';
   },
   settings: function () {
-    var seg = function (a, list, cur, name) { return '<div class="seg" role="group" aria-label="' + name + '">' + list.map(function (x) { return btn(a, x[0], x[1], String(cur) === String(x[0]) ? "on" : "", 'aria-pressed="' + (String(cur) === String(x[0])) + '"'); }).join("") + "</div>"; };
+    var seg = function (a, list, cur, name) { return '<div class="seg" role="group" aria-label="' + name + '">' + list.map(function (x) { return btn(a, x[0], x[1], "", 'aria-pressed="' + (String(cur) === String(x[0])) + '"'); }).join("") + "</div>"; };
     var ln = function (t, d, c) { return '<div class="ln"><div class="gr"><p><b>' + t + "</b></p><p>" + d + "</p></div>" + c + "</div>"; };
     return head("Settings", "How PowerX looks and behaves. In this demo nothing is saved.") + card("Appearance", ln("Theme", "Changes this window, like the app does.", seg("theme", [["light", "Light"], ["dark", "Dark"]], theme, "Theme"))) +
       card("Monitoring", ln("Sampling interval", "How often PowerX queries Windows.", seg("every", [[0.5, "0.5 s"], [1, "1 s"], [2, "2 s"], [5, "5 s"]], every, "Sampling interval")) + ln("Confirm before ending processes", "Ending a critical Windows process always asks.", sw("askend", "", askEnd, "Confirm before ending processes")));
@@ -501,7 +597,7 @@ var P = {
 };
 
 /* ---------- the window ---------- */
-root.innerHTML = '<div class="pgw" data-theme="dark"><div class="tb"><button type="button" class="ib burger2" data-a="burger" aria-label="Menu">' + ico("menu") + '</button><img src="assets/mark-180.png" alt="" width="20" height="20"><span>PowerX</span><em>sample data</em><i class="gr"></i>' +
+root.innerHTML = '<div class="pgw" data-theme="dark"><svg class="defs" aria-hidden="true"><defs>' + ["cpu", "mem", "disk", "gpu", "net"].map(function (k) { return '<linearGradient id="pgg-' + k + '" x1="0" y1="0" x2="0" y2="1" style="--c:var(--' + k + ')"><stop offset="0" stop-color="var(--c)" stop-opacity=".22"/><stop offset="1" stop-color="var(--c)" stop-opacity="0"/></linearGradient>'; }).join("") + '</defs></svg><div class="tb"><button type="button" class="ib burger2" data-a="burger" aria-label="Menu">' + ico("menu") + '</button><img src="assets/mark-180.png" alt="" width="20" height="20"><span>PowerX</span><em>sample data</em><i class="gr"></i>' +
   '<button type="button" data-a="hide" aria-label="Minimize">' + ico("min") + '</button><button type="button" data-a="full" aria-label="Full screen">' + ico("max") + '</button><button type="button" data-a="hide" data-v="x" aria-label="Close">' + ico("x") + "</button></div>" +
   '<nav class="nv" aria-label="PowerX pages in the demo"><div class="nr"><button type="button" class="ib" data-a="burger" aria-label="Menu">' + ico("menu") + '</button><button type="button" class="ib" data-a="back" aria-label="Back">' + ico("back") + '</button><button type="button" class="ib" data-a="fwd" aria-label="Forward">' + ico("fwd") + '</button></div><button type="button" class="sr2" data-a="palette"><span>Search <kbd>Ctrl+K</kbd></span>' + ico("search") + '</button><div class="nl">' +
   NAV.map(function (g) { return (g[0] ? "<p>" + esc(g[0]) + "</p>" : "") + g[1].map(function (p) { return '<button type="button" class="ni" data-a="nav" data-v="' + p[0] + '">' + ico(p[0]) + "<span>" + p[1] + "</span></button>"; }).join(""); }).join("") +
@@ -514,13 +610,14 @@ var win = $(".pgw"), pc = $(".pc"), ov = $(".ov"), toastEl = $(".toast"), cur = 
 var tick = function () {
   $$("[data-l]", win).forEach(function (e) { var t = LIVE[e.dataset.l](); if (e.textContent !== t) e.textContent = t; });
   $$("[data-c]", win).forEach(draw);
-  $$(".g1", win).forEach(function (g) { g.style.strokeDasharray = NOW.cpu + " 200"; });
+  $$("[data-g]", win).forEach(function (g) { var v = NOW[g.dataset.g]; $(".g1", g).style.strokeDasharray = v + " 200"; g.classList.toggle("w", v >= 75 && v < 90); g.classList.toggle("r", v >= 90); });
+  $$("[data-f]", win).forEach(function (e) { var m = /^([\d.,]+)(.*)$/.exec(LIVE[e.dataset.f]()); e.innerHTML = m[1] + "<small>" + m[2].trim() + "</small>"; });
   var e = $("[data-cores]");
-  if (e) $$("p", e).forEach(function (p, i) { var v = Math.round(cores[i]); $("i i", p).style.width = v + "%"; $(".ub", p).classList.toggle("w", v >= 50); $("b", p).textContent = v + "%"; });
+  if (e) $$("p", e).forEach(function (p, i) { var v = Math.round(cores[i]); $("i i", p).style.width = v + "%"; $(".ub", p).className = "ub" + (v >= 90 ? " r" : v >= 75 ? " w" : ""); $("b", p).textContent = v + "%"; });
   if ((e = $("[data-eng]"))) $$("p", e).forEach(function (p, i) { var v = Math.round(NOW.gpu * [1, 0.2, 0.3, 0.4][i]); $("i i", p).style.width = v + "%"; $("b", p).textContent = v + "%"; });
   if ((e = $("[data-mem]"))) { $(".a", e).style.width = NOW.mem + "%"; $(".c", e).style.width = "12%"; }
   if ((e = $("[data-top]"))) e.innerHTML = S.procs.slice().sort(function (a, b) { return cpuOf(b) - cpuOf(a); }).slice(0, 6).map(function (p) { return "<p><span>" + esc(p.name) + (p.kids.length > 1 ? " (" + p.kids.length + ")" : "") + '</span><b class="mono">' + cpuOf(p).toFixed(1) + '%</b><span class="mono">' + fb(mbOf(p) * 1048576) + "</span></p>"; }).join("");
-  if (S.page === "processes" && !S.frozen && !held) rows();
+  if (S.page === "processes" && S.pmap) procMap(); else if (S.page === "processes" && !S.frozen && !held) rows();
 };
 /* swap part of a page without losing the keyboard's place */
 var keep = function (el, html) {
@@ -533,6 +630,7 @@ var keep = function (el, html) {
   else pc.focus({ preventScroll: true });
 };
 var rows = function () { var e = $("[data-rows]"); if (!e) return; keep(e, procRows()); keep($("[data-phead]"), procHead()); keep($("[data-tools]"), procTools()); };
+var filePath = "C:\\Users\\user\\Documents\\Quarterly report.docx";
 var console_ = function () {
   var e = $("[data-con]"); if (!e) return;
   var c = S.con;
@@ -552,6 +650,7 @@ var paint = function () {
   $('[data-a="fwd"]').disabled = !S.fwd.length;
   chapters();
   console_();
+  procMap(true);
   tick();
 };
 /* scroll one box only, never the page around it */
@@ -656,6 +755,34 @@ var acts = {
   say: function (v) { toast(v); },
   hide: function () { closeOv(true); win.classList.add("off"); $(".gone").hidden = false; if (!playing) $(".gone button").focus({ preventScroll: true }); },
   show: function () { win.classList.remove("off"); $(".gone").hidden = true; paint(); pc.focus({ preventScroll: true }); },
+  moment: function (v, b, e) {
+    var r = b.getBoundingClientRect(), f = e && e.clientX ? (e.clientX - r.left) / r.width : 0.6, at = Date.now() - (1 - f) * (S.range === "60" ? 36e5 : 6e5);
+    S.moment = { k: v, m: ACT.reduce(function (a, m) { return Math.abs(m.at - at) < Math.abs(a.at - at) ? m : a; }) };
+    paint();
+  },
+  peak: function (v) {
+    var from = Date.now() - (S.range === "60" ? 36e5 : 6e5);
+    S.moment = { k: v, m: ACT.filter(function (m) { return m.at >= from; }).reduce(function (a, m) { return m[v] > a[v] ? m : a; }) };
+    paint();
+  },
+  unmoment: function () { S.moment = null; paint(); },
+  pmap: function () { S.pmap = !S.pmap; paint(); },
+  pmem: function (v) { S.pmem = !!v; paint(); },
+  mapsel: function (v) { S.sel = v; acts.details(); },
+  menu: function (v) { S.menu = S.menu === v ? "" : v; paint(); var m = $(".mn"); if (m) { see(m, pc); if (!playing) $("button", m).focus({ preventScroll: true }); } },
+  goproc: function (v) { var o = owner(rowOf(v)[0]); S.pmap = false; S.q.processes = ""; S.group = true; S.sel = String(o.id); go("processes"); var e = $(".pr.on"); if (e) see(e, pc); },
+  copyrow: function () { paint(); toast("The app copies this row here."); },
+  closecon: function (v) { var c = rowOf(v); paint(); ask("Close this connection?", "<p>" + esc(c[0]) + " loses its connection to " + c[1] + ". A transfer over it is cut off. The program keeps running and may connect again.</p>", "Close connection", function () { S.closed[v.slice(1)] = 1; paint(); toast("Connection closed."); }); },
+  endowner: function (v) { S.sel = String(owner(rowOf(v)[0]).id); paint(); acts.end(); },
+  usefile: function () { $("#pgFile").value = filePath; acts.usefind(); },
+  usefind: function () {
+    var p = $("#pgFile").value.trim(), u;
+    if (!p) { toast("Choose a file, or type a path first."); return; }
+    u = S.use = { path: p, busy: true, who: p === filePath ? [["Microsoft Word", "PID 9312"], ["Windows Search", "Service WSearch · PID 5120", 1]] : [] };
+    paint();
+    later(function () { u.busy = false; if (S.page === "tools") paint(); }, 600);
+  },
+  useend: function (v) { var w = S.use.who[v]; ask("End " + w[0] + "?", "<p>Unsaved work in it is lost.</p>", "End task", function () { S.use.who.splice(v, 1); paint(); toast("Ended " + w[0] + "."); }); },
   range: function (v) { S.range = v; paint(); },
   totweak: function (v) { S.q.tweaks = TW[v].name; S.recOnly = false; go("tweaks"); },
   scan: function () {
@@ -681,7 +808,7 @@ var acts = {
   ping: function () {
     var h = ($("#pgHost").value.trim() || "1.1.1.1").slice(0, 60), n = 0;
     S.ping = ["Pinging " + h + " (sample answer)"];
-    (function next() { if (n++ < 4) { S.ping.push("Reply " + n + ": time=" + (S.adapter ? 9 + Math.round(Math.random() * 5) + " ms" : "no answer, the adapter is disabled")); if (S.page === "network") { var v = $("#pgHost").value; paint(); $("#pgHost").value = v; } later(next, 450); } })();
+    (function next() { if (n++ < 4) { S.ping.push("Reply " + n + ": time=" + (S.adapter ? 9 + Math.round(Math.random() * 5) + " ms" : "no answer, the adapter is disabled")); if (S.page === "network") paint(); later(next, 450); } })();
   },
   adapter: function () { S.adapter = !S.adapter; step(); push(Date.now()); paint(); toast(S.adapter ? "Ethernet is on again." : "Ethernet is off. The rates drop to zero."); },
   crash: function (v) { var o = S.open["c" + v]; S.open["c" + v] = !(o === undefined ? v === "0" : o); paint(); },
@@ -750,11 +877,14 @@ var acts = {
 root.addEventListener("click", function (e) {
   if (e.target === ov) { closeOv(); return; }
   var b = e.target.closest("[data-a]");
+  if (!b && S.menu) { S.menu = ""; paint(); return; }
   if (!b || b.disabled || !root.contains(b)) return;
-  if (acts[b.dataset.a]) acts[b.dataset.a](b.dataset.v, b);
+  if (S.menu && b.dataset.a !== "menu") S.menu = "";
+  if (acts[b.dataset.a]) acts[b.dataset.a](b.dataset.v, b, e);
 });
 root.addEventListener("input", function (e) {
   if (e.target.closest(".plt")) { palAt = 0; palList(); return; }
+  if (e.target.id === "pgHost") S.host = e.target.value;
   var q = e.target.dataset.q;
   if (q === undefined) return;
   S.q[q] = e.target.value;
@@ -762,8 +892,10 @@ root.addEventListener("input", function (e) {
 });
 win.addEventListener("keydown", function (e) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (ov.hidden && !win.classList.contains("off")) acts.palette(); return; }
-  if (e.key === "Escape") { if (!ov.hidden) { e.preventDefault(); e.stopPropagation(); closeOv(); } else if (win.classList.contains("nav")) win.classList.remove("nav"); return; }
+  if (e.key === "Escape") { if (!ov.hidden) { e.preventDefault(); e.stopPropagation(); closeOv(); } else if (S.menu) { var id = S.menu; e.preventDefault(); e.stopPropagation(); S.menu = ""; paint(); $('[data-a="menu"][data-v="' + id + '"]').focus({ preventScroll: true }); } else if (win.classList.contains("nav")) win.classList.remove("nav"); return; }
   if (e.target.id === "pgHost" && e.key === "Enter") { acts.ping(); return; }
+  if (e.target.id === "pgFile" && e.key === "Enter") { acts.usefind(); return; }
+  if (S.menu && (e.key === "ArrowDown" || e.key === "ArrowUp")) { var ms = $$(".mn button"), n = ms.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1); e.preventDefault(); ms[(n + ms.length) % ms.length].focus(); return; }
   if (ov.hidden) return;
   if ($(".plt")) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); palAt = (palAt + (e.key === "ArrowDown" ? 1 : -1) + pal.length) % (pal.length || 1); palList(); }
@@ -806,8 +938,9 @@ document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !e
 var N = function (p, cap) { return [cap, '.ni[data-v="' + p + '"]', "click", 900]; };
 var TOUR = [
   ["Home", "home", [["The whole PC at a glance", ".gauge", "move", 1500], ["Point at a chart to read any moment", ".c-cpu.big", "sweep", 1200], ["Open recommendations are listed here", ".hl", "move", 1300], N("health", "Health check ranks what is worth doing"), ["Every finding opens the page that deals with it", '.pc [data-v="tools"]', "move", 1500]]],
-  ["Processes", "processes", [["See where the weight actually is", '[data-a="kids"][data-v="1"]', "click", 1300], ["Sort by any column", '[data-a="sort"][data-v="mb"]', "click", 1300], ["Pick a program", '.nb[data-v="2"]', "click", 900], ["End it", '[data-a="end"]', "click", 1300], ["Nothing ends without your say-so", '[data-a="ok"]', "click", 2200]]],
-  ["CPU", "cpu", [["Read any point on the chart", ".c-cpu.big", "sweep", 1100], ["Switch to the last hour", '[data-a="range"][data-v="60"]', "click", 1500], ["Load per logical processor, live", "[data-cores]", "move", 1900]]],
+  ["Processes", "processes", [["See where the weight actually is", '[data-a="kids"][data-v="1"]', "click", 1300], ["Sort by any column", '[data-a="sort"][data-v="mb"]', "click", 1300], ["Pick a program", '.nb[data-v="2"]', "click", 900], ["End it", '[data-a="end"]', "click", 1300], ["Nothing ends without your say-so", '[data-a="ok"]', "click", 1700], ["Or see the load as a map", '[data-a="pmap"]', "click", 2200]]],
+  ["CPU", "cpu", [["Read any point on the chart", ".c-cpu.big", "sweep", 1100], ["Switch to the last hour", '[data-a="range"][data-v="60"]', "click", 1300], ["See what was busy at the peak", '[data-a="peak"]', "click", 2600], N("disk", "How busy each disk is, live"), ["Reads, writes and response time", ".five", "move", 1800]]],
+  ["Network", "network", [["Which program is using a port?", '[data-q="net"]', "type:3000", 1500], ["Each row has its own menu", '[data-a="menu"]', "click", 1500], ["From the port straight to the program", '[data-a="goproc"]', "click", 2000]]],
   ["Startup", "startup", [["Boot time, as Windows measured it", ".bars", "move", 1500], ["Switch off what slows the boot", '[data-a="boot"][data-v="4"]', "click", 1700], ["It can be switched back on any time", '[data-a="boot"][data-v="4"]', "move", 1200]]],
   ["Tweaks", "tweaks", [["Profiles you can read before you apply", '[data-a="profile"][data-v="recommended"]', "click", 2600], ["Apply the list you just saw", '[data-a="ok"]', "click", 2400], N("history", "Every change lands in the history"), ["And can be undone on its own", '[data-a="undo"]', "click", 1400], ["Back to the Windows default", '[data-a="ok"]', "click", 1700]]],
   ["Cleanup", "cleanup", [["Each location says how safe it is to remove", '[data-a="cinfo"][data-v="user-temp"]', "click", 1900], ["Choose what goes", '[data-a="pick"][data-v="0"]', "click", 1100], ["Clean the selection", '[data-a="clean"]', "click", 1700], ["Confirm, and watch the space come back", '[data-a="ok"]', "click", 4600]]],
@@ -882,7 +1015,7 @@ var play = function (i) {
           return;
         } else if (/^type:/.test(st[2])) {
           var t = st[2].slice(5), k = 0;
-          (function key() { if (k < t.length) { el.value += t[k++]; palList(); wait(key, 130); } })();
+          (function key() { var c = find(); if (c && k < t.length) { c.value += t[k++]; c.dispatchEvent(new Event("input", { bubbles: true })); wait(key, 130); } })();
         }
         wait(function () { play(i + 1); }, st[3]);
       }, calm.matches ? 150 : 750);
@@ -913,7 +1046,7 @@ new ResizeObserver(function () {
   lastW = w; small = w < 760;
   win.classList.toggle("sm", small); win.classList.toggle("md", w < 980);
   if (!small) win.classList.remove("nav");
-  if (S.page === "storage") paint();
+  if (S.page === "storage" || S.pmap) paint();
 }).observe(win);
 
 fresh(); backfill(); small = win.clientWidth < 760; win.classList.toggle("sm", small); label(); say("Sample data: click anything"); paint();

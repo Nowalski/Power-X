@@ -107,6 +107,10 @@ window.PX_DATA = {
     ["Windows Start-Up Application", 2, 6, [["wininit.exe", 0, 6.3, 3]]],
     ["Registry", 2, 6, [["Registry", 0, 96, 4]]]
   ],
+  /* program, port, bound to, protocol, others on the network can reach it */
+  ports: [["svchost.exe", 135, "0.0.0.0", "TCP", 1], ["System", 445, "0.0.0.0", "TCP", 1], ["Code.exe", 3000, "127.0.0.1", "TCP", 0], ["svchost.exe", 5040, "0.0.0.0", "TCP", 1], ["Spotify.exe", 7768, "127.0.0.1", "TCP", 0], ["steam.exe", 27036, "0.0.0.0", "TCP", 1], ["wininit.exe", 49665, "127.0.0.1", "TCP", 0]],
+  /* program, remote address (all from the ranges set aside for documentation) */
+  conns: [["chrome.exe", "203.0.113.46:443"], ["chrome.exe", "198.51.100.17:443"], ["Teams.exe", "203.0.113.132:443"], ["Code.exe", "192.0.2.201:443"], ["Spotify.exe", "198.51.100.25:443"], ["Discord.exe", "203.0.113.233:443"], ["steam.exe", "198.51.100.90:27021"]],
   /* name, publisher, command, all users, on, seconds at boot, program is missing */
   startup: [
     ["Adobe GC Invoker Utility", "Adobe Inc.", "\"C:\\Program Files (x86)\\Common Files\\Adobe\\AdobeGCClient\\AGCInvokerUtility.exe\"", 1, 0, 0],
