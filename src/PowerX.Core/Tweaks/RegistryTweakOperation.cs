@@ -114,8 +114,8 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
             try { observed = Detect(context); }
             catch { observed = TweakState.Unknown; }
 
-            string reason = ex is UnauthorizedAccessException
-                ? "Windows denied permission (elevation required)."
+            string reason = ex is UnauthorizedAccessException or System.Security.SecurityException
+                ? DeniedReason(context.IsElevated)
                 : ex.Message;
             if (snapshots.Count == 0)
                 reason += " No writes were made.";
@@ -127,6 +127,12 @@ public sealed class RegistryTweakOperation(params RegistryValueSpec[] values) : 
             return new TweakOutcome(false, observed, reason);
         }
     }
+
+    /// <summary>Why a write was refused. Elevated, asking for elevation is wrong: Windows itself
+    /// guards a few values (the Widgets button on recent builds, for one) even from administrators.</summary>
+    internal static string DeniedReason(bool elevated) => elevated
+        ? "Windows refused the change, even with administrator rights: this setting is protected by Windows or by a policy. Try changing it in Windows Settings."
+        : "Windows denied permission (elevation required).";
 
     private static void WriteValue(RegistryValueSpec v, bool revert, object? revertValue)
     {
