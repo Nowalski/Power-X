@@ -30,4 +30,15 @@ public sealed record TransactionResult(
 public sealed record RestartScopeSummary(bool Application, bool Explorer, bool SignOut, bool Reboot)
 {
     public bool Any => Application || Explorer || SignOut || Reboot;
+
+    /// <summary>What it still takes for the changes to show, or null when nothing does.</summary>
+    public string? Sentence()
+    {
+        var needs = new List<string>(4);
+        if (Explorer) needs.Add("restart Windows Explorer");
+        if (SignOut) needs.Add("sign out and back in");
+        if (Reboot) needs.Add("restart the PC");
+        if (Application) needs.Add("reopen the apps they affect");
+        return needs.Count == 0 ? null : "To take full effect: " + string.Join(", ", needs) + ".";
+    }
 }

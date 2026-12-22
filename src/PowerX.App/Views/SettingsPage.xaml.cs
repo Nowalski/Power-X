@@ -284,7 +284,10 @@ public sealed partial class SettingsPage : Page
             var path = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 $"PowerX-report-{DateTime.Now:yyyy-MM-dd-HHmm}.md");
-            await File.WriteAllTextAsync(path, md);   // off the UI thread: Desktop may be a OneDrive folder
+            // Off the UI thread: Desktop may be a OneDrive folder. Through a new file and a rename,
+            // because the name is predictable and a link planted at it would send an elevated write
+            // into whatever it points at.
+            await Task.Run(() => File.Move(SafeFile.WriteNewTemp(path, md), path, overwrite: true));
             // Opened unelevated: the .md viewer is usually an editor, which should not
             // run as administrator just because PowerX does.
             var opened = PowerX.Core.Processes.ShellLauncher.Open(path);
@@ -324,11 +327,10 @@ public sealed partial class SettingsPage : Page
         {
             var engine = new TweakEngine(TweakCatalog.Default);
             // Reads every tweak's registry values and services, so not on the UI thread.
-            var applied = await Task.Run(() => engine.GetAllStatus()
-                .Where(t => t.State == TweakState.Applied).Select(t => t.Definition.Id).ToList());
+            var applied = await Task.Run(() => engine.RestoreTargets());
             if (applied.Count == 0)
             {
-                await Info("Nothing to restore", "No PowerX tweaks are currently applied.");
+                await Info("Nothing to restore", "No tweak that PowerX applied is still on. Settings that Windows or another tool turned on are left as they are.");
                 return;
             }
 
@@ -345,7 +347,7 @@ public sealed partial class SettingsPage : Page
             // No page XamlRoot: the user may be somewhere else by the time it finishes.
             await Services.Dialogs.InfoAsync(result.Failed > 0 ? "Restore finished with failures" : "Restore complete",
                 $"{result.Succeeded} reverted, {result.AlreadyConfigured} already default, {result.Failed} failed."
-                + (result.Restart.Any ? "\n\nSome changes need Explorer or a sign-out to take effect." : "")
+                + (result.Restart.Sentence() is { } needs ? "\n\n" + needs : "")
                 + failureDetails);
         }
         catch (Exception ex)
@@ -411,8 +413,10 @@ public sealed partial class SettingsPage : Page
             if (!plan.AnyAction)
             {
                 await Info("Nothing to do",
-                    "Every tweak in this setup is already applied here"
-                    + (plan.Warnings.Count > 0 ? ".\n\n" + string.Join("\n", plan.Warnings) : "."));
+                    (plan.TweaksAlreadyApplied.Count > 0 && plan.Warnings.Count == 0
+                        ? "Every tweak in this setup is already applied here."
+                        : "There is nothing in this setup to apply on this PC.")
+                    + (plan.Warnings.Count > 0 ? "\n\n" + string.Join("\n", plan.Warnings) : ""));
                 return;
             }
 
@@ -489,10 +493,14 @@ public sealed partial class SettingsPage : Page
             PowerX.Core.Transactions.TransactionResult result;
             try { result = await Task.Run(() => ConfigBundleService.ApplyTweaks(plan, includeRisky)); }
             finally { Services.TweakSession.End(); }
-            await Info("Import complete",
+            string failed = string.Join("\n", result.Records.Where(r => !r.Success)
+                .Select(r => $"{r.TweakName}: {r.Message ?? "Unknown error."}"));
+            // No page XamlRoot: the user may have left Settings while it applied.
+            await Services.Dialogs.InfoAsync(result.Failed > 0 ? "Import finished with failures" : "Import complete",
                 $"{result.Succeeded} applied, {result.AlreadyConfigured} already set, {result.Failed} failed."
                 + (risky > 0 && !includeRisky ? $"\n\n{risky} tweak{Fmt.S(risky)} that lower{(risky == 1 ? "s" : "")} a protection or {(risky == 1 ? "is" : "are")} hard to undo {(risky == 1 ? "was" : "were")} skipped." : "")
-                + (result.Restart.Any ? "\n\nSome changes need Explorer or a sign-out to take effect." : "")
+                + (result.Restart.Sentence() is { } needs ? "\n\n" + needs : "")
+                + (failed.Length > 0 ? "\n\n" + failed : "")
                 + (plan.AppsToRemove.Count > 0 ? $"\n\n{plan.AppsToRemove.Count} app{Fmt.S(plan.AppsToRemove.Count)} can be removed on the Debloat page." : ""));
         }
         catch (Exception ex)

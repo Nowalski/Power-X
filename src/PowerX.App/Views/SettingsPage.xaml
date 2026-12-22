@@ -206,7 +206,7 @@
                         <StackPanel Spacing="2" VerticalAlignment="Center">
                             <TextBlock Text="Restore all PowerX tweaks" TextWrapping="Wrap" />
                             <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                                   Text="Puts every applied tweak back to the Windows default. You are asked before anything changes." />
+                                   Text="Puts every tweak PowerX applied, and that is still on, back to the Windows default. You are asked before anything changes." />
                         </StackPanel>
                         <Button AutomationProperties.Name="Restore all PowerX tweaks" Grid.Column="1" Content="Restore…" Click="RestoreTweaks_Click" VerticalAlignment="Center" MinWidth="120" />
                     </Grid>
