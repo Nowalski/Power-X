@@ -67,7 +67,13 @@ public static class ServiceProvider
         {
             try
             {
-                var (mode, account, image, description) = ReadConfig(sc.ServiceName);
+                // A service whose key refuses to be read is still a service: list it with an
+                // unknown start type instead of leaving it out.
+                (ServiceStartMode2 mode, string account, string image, string description) config =
+                    (ServiceStartMode2.Unknown, "", "", "");
+                try { config = ReadConfig(sc.ServiceName); }
+                catch (Exception ex) when (Programs.InstalledPrograms.IsUnreadable(ex)) { }
+                var (mode, account, image, description) = config;
                 result.Add(new ServiceEntry
                 {
                     Name = sc.ServiceName,
@@ -184,7 +190,7 @@ public static class ServiceProvider
 
     /// <summary>The services that depend on <paramref name="name"/> and are not stopped, in the
     /// order to start them. EnumDependentServices lists them in reverse start order.</summary>
-    private static List<string> RunningDependents(string name)
+    public static IReadOnlyList<string> RunningDependents(string name)
     {
         var running = new List<string>();
         try
@@ -205,6 +211,29 @@ public static class ServiceProvider
         catch (Exception) { /* no dependents can be read; restart the service alone */ }
         running.Reverse();
         return running;
+    }
+
+    /// <summary>
+    /// What to say before a service is stopped or restarted, or null when there is nothing to
+    /// warn about. Stopping a service stops every running service that depends on it, which
+    /// services.msc asks about and PowerX did without a word.
+    /// </summary>
+    /// <param name="dependents">The names to show for the running services that depend on it.</param>
+    public static string? StopWarning(bool critical, IReadOnlyList<string> dependents, bool restart)
+    {
+        var parts = new List<string>();
+        if (critical)
+            parts.Add(restart ? "This is a core Windows service."
+                : "This is a core Windows service. Stopping it can make the system unstable until you restart.");
+        if (dependents.Count > 0)
+        {
+            const int shown = 8;
+            string list = string.Join("\n", dependents.Take(shown).Select(d => "• " + d));
+            if (dependents.Count > shown) list += $"\nand {dependents.Count - shown} more";
+            parts.Add((restart ? "These running services depend on it and are restarted too:"
+                : "These running services depend on it and stop too:") + "\n" + list);
+        }
+        return parts.Count == 0 ? null : string.Join("\n\n", parts);
     }
 
     /// <summary>

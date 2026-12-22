@@ -116,8 +116,7 @@ public sealed partial class ServicesPage : Page
         object? parked = Focused();
         try
         {
-            if (!starting && vm.IsCritical &&
-                !await Confirm(vm, $"Stop {vm.DisplayName}?", "This is a core Windows service. Stopping it can make the system unstable until you restart."))
+            if (!starting && !await ConfirmStop(vm, restart: false))
                 return;
 
             await Run(vm, () => starting ? CoreServices.Start(vm.Name) : CoreServices.Stop(vm.Name), starting ? "start" : "stop");
@@ -137,7 +136,7 @@ public sealed partial class ServicesPage : Page
     private async void Restart_Click(object sender, RoutedEventArgs e)
     {
         if (Vm(sender) is not { } vm || vm.Busy) return;
-        if (vm.IsCritical && !await Confirm(vm, $"Restart {vm.DisplayName}?", "This is a core Windows service.")) return;
+        if (!await ConfirmStop(vm, restart: true)) return;
         await Run(vm, () => CoreServices.Restart(vm.Name), "restart");
     }
 
@@ -193,6 +192,20 @@ public sealed partial class ServicesPage : Page
 
         if (!result.Success)
             await Services.Dialogs.InfoAsync($"Could not {verb} the service", result.Message ?? "Unknown error.", XamlRoot);
+    }
+
+    /// <summary>Ask before stopping a core service, or one that takes others down with it.</summary>
+    private async Task<bool> ConfirmStop(ServiceVm vm, bool restart)
+    {
+        vm.SetBusy(true);   // reading the dependents takes a moment: no second click meanwhile
+        try
+        {
+            var names = await Task.Run(() => CoreServices.RunningDependents(vm.Name));
+            var shown = names.Select(n => _all.FirstOrDefault(s => string.Equals(s.Name, n, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? n).ToList();
+            return CoreServices.StopWarning(vm.IsCritical, shown, restart) is not { } warning
+                || await Confirm(vm, $"{(restart ? "Restart" : "Stop")} {vm.DisplayName}?", warning);
+        }
+        finally { vm.SetBusy(false); }
     }
 
     /// <summary>Ask first, with the row switched off while the question is open so a double
