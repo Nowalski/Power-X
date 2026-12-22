@@ -27,6 +27,7 @@ public sealed class GpuMetricsProvider : IDisposable
     // Reused every tick: one entry per physical engine, and the known-LUID set.
     private readonly Dictionary<EngineKey, EngineSum> _perEngine = [];
     private readonly HashSet<long> _knownLuids = [];
+    private readonly HashSet<long> _presentLuids = [];
 
     /// <summary>How long to wait before trying the counters again after they failed to open,
     /// and the least time between two rebuilds of the adapter list.</summary>
@@ -108,11 +109,16 @@ public sealed class GpuMetricsProvider : IDisposable
             // list is out of date: read it again (at most every RetryInterval).
             var adapters = QueryAdapters();
             FillLuids(_knownLuids, adapters);
-            if (Refresh.ShouldRefresh(byAdapterAndType.Keys, _knownLuids, NowMs))
+            // The other way round, an adapter with no counters at all may have been unplugged.
+            _presentLuids.Clear();
+            _presentLuids.UnionWith(byAdapterAndType.Keys);
+            _presentLuids.UnionWith(dedicatedByAdapter.Keys);
+            _presentLuids.UnionWith(sharedByAdapter.Keys);
+            if (Refresh.ShouldRefresh(byAdapterAndType.Keys, _knownLuids, NowMs, _presentLuids))
             {
                 adapters = RefreshAdapters();
                 FillLuids(_knownLuids, adapters);
-                Refresh.Refreshed(byAdapterAndType.Keys, _knownLuids, NowMs);
+                Refresh.Refreshed(byAdapterAndType.Keys, _knownLuids, NowMs, _presentLuids);
             }
             var perAdapter = new List<GpuAdapterUsage>(adapters.Count);
             foreach (var a in adapters)
@@ -430,21 +436,36 @@ public sealed class GpuMetricsProvider : IDisposable
 /// have, and the last rebuild was at least <c>minInterval</c> ago. A LUID that is still unknown
 /// right after a rebuild (a software or remote adapter, or a duplicate the list folds away) is
 /// remembered and ignored, so it cannot cause a rebuild every interval for ever.
+/// <para>
+/// Also when a listed adapter no longer has any counter: an eGPU that was unplugged otherwise
+/// stayed on the GPU page, at 0%, until PowerX was restarted. One that Windows still lists after
+/// the rebuild (a graphics card that is switched off) is remembered the same way until it is back.
+/// </para>
 /// </summary>
 internal sealed class AdapterRefreshPolicy(TimeSpan minInterval)
 {
     private readonly HashSet<long> _ignored = [];
+    private readonly HashSet<long> _idle = [];
     private long _lastRefreshMs = long.MinValue / 2;
 
-    public bool ShouldRefresh(IEnumerable<long> counterLuids, IReadOnlySet<long> known, long nowMs)
+    /// <param name="present">Every LUID that has a counter of any kind; null to skip the check for removed adapters.</param>
+    public bool ShouldRefresh(IEnumerable<long> counterLuids, IReadOnlySet<long> known, long nowMs, IReadOnlySet<long>? present = null)
     {
+        if (present is not null) _idle.ExceptWith(present);
         if (nowMs - _lastRefreshMs < (long)minInterval.TotalMilliseconds) return false;
         lock (_ignored)
-            return counterLuids.Any(l => l != 0 && !known.Contains(l) && !_ignored.Contains(l));
+            return counterLuids.Any(l => l != 0 && !known.Contains(l) && !_ignored.Contains(l))
+                || Missing(known, present).Any(l => !_idle.Contains(l));
     }
 
-    public void Refreshed(IEnumerable<long> counterLuids, IReadOnlySet<long> knownAfter, long nowMs)
+    /// <summary>Listed adapters without a counter. None when nothing has one: then it is the
+    /// counters that are missing, not the adapters.</summary>
+    private static IEnumerable<long> Missing(IReadOnlySet<long> known, IReadOnlySet<long>? present) =>
+        present is null || !present.Any(l => l != 0) ? [] : known.Where(l => l != 0 && !present.Contains(l));
+
+    public void Refreshed(IEnumerable<long> counterLuids, IReadOnlySet<long> knownAfter, long nowMs, IReadOnlySet<long>? present = null)
     {
+        _idle.UnionWith(Missing(knownAfter, present));
         _lastRefreshMs = nowMs;
         lock (_ignored)
             foreach (long l in counterLuids)
