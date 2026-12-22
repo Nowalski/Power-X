@@ -185,6 +185,29 @@ internal sealed class CliArgs
     }
 
     /// <summary>
+    /// An option that only means something next to one of <paramref name="others"/>: given alone it
+    /// would be ignored without a word, so it sets <see cref="Error"/>.
+    /// </summary>
+    public void OnlyWith(string option, params string[] others)
+    {
+        if (Value(option) is null) return;
+        if (!others.Any(o => Has(o) || Value(o) is not null))
+            Fail($"{option.ToLowerInvariant()} goes with {string.Join(" or ", others)}");
+    }
+
+    /// <summary>
+    /// A folder typed on the command line. <c>"D:\"</c> in quotes reaches the program as <c>D:"</c>
+    /// (the backslash escapes the closing quote), and a bare <c>D:</c> means "the current folder on D"
+    /// to Windows; both are meant as the folder or drive that was typed. A quote cannot be part of
+    /// a Windows path, so dropping it loses nothing.
+    /// </summary>
+    public static string FolderPath(string typed)
+    {
+        string p = typed.TrimEnd('"');
+        return p.Length == 2 && p[1] == ':' && char.IsAsciiLetter(p[0]) ? p + "\\" : p;
+    }
+
+    /// <summary>
     /// A duration written as a number with an optional unit: <c>7</c> or <c>7d</c> (days),
     /// <c>2w</c> (weeks), <c>48h</c> (hours). Returns whole days, at least 1, at most
     /// <paramref name="maxDays"/>; sets <see cref="Error"/> on anything else.

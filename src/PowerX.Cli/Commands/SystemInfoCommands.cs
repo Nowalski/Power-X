@@ -105,6 +105,7 @@ internal static class StorageCommand
         var a = CliArgs.Parse(args, flags: ["--files", "--types", "--duplicates", "--walk", "--json"],
                               options: ["--top", "--old", "--min-mb"], maxPositionals: 1);
         a.OneOf("--files", "--types", "--duplicates");
+        a.OnlyWith("--min-mb", "--files", "--old", "--duplicates");
         int top = a.Int("--top", 30, 1, 10_000);
         int oldDays = a.Days("--old", 365, 36_500);
         int minMb = a.Int("--min-mb", a.Has("--duplicates") ? 1 : 0, 0, 1_000_000);
@@ -113,7 +114,7 @@ internal static class StorageCommand
             return Cli.Usage("--old cannot be used with --files, --types or --duplicates", Usage);
 
         string path = a.Positionals.Count > 0
-            ? a.Positionals[0]
+            ? CliArgs.FolderPath(a.Positionals[0])
             : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (!Directory.Exists(path))
         {
@@ -165,10 +166,10 @@ internal static class StorageCommand
             if (a.Has("--types"))
             {
                 var cats = tree.Categories(StorageTree.Root);
-                if (json) return Done(Cli.Json(CliJson.StorageTypes(tree, cats)));
+                if (json) return Done(Cli.Json(CliJson.StorageTypes(tree, cats.Take(top))));
                 var t = new Table().Border(TableBorder.Rounded);
                 t.AddColumn("Size"); t.AddColumn("Share"); t.AddColumn("Files"); t.AddColumn("Type");
-                foreach (var c in cats)
+                foreach (var c in cats.Take(top))
                     t.AddRow(Markup.Escape(Bytes(c.Bytes)), $"{Share(c.Bytes, root.Size),5:0.0}%", c.Files.ToString("N0"), Markup.Escape(c.Label));
                 AnsiConsole.Write(t);
                 return Done(Footer(tree));
@@ -179,7 +180,8 @@ internal static class StorageCommand
                 bool old = a.Value("--old") is not null;
                 var files = old
                     ? tree.OldFiles(StorageTree.Root, oldDays, (long)minMb * 1024 * 1024, top)
-                    : tree.LargestFiles(StorageTree.Root, top);
+                    // Largest first, so filtering the top ones loses none that are big enough.
+                    : tree.LargestFiles(StorageTree.Root, top).Where(f => f.Size >= (long)minMb * 1024 * 1024).ToList();
                 if (json) return Done(Cli.Json(CliJson.StorageFiles(tree, files, old ? oldDays : null)));
                 var t = new Table().Border(TableBorder.Rounded);
                 t.AddColumn("Size"); t.AddColumn("Modified"); t.AddColumn("File");
@@ -216,6 +218,8 @@ internal static class StorageCommand
     private static int Footer(StorageTree tree)
     {
         var root = tree.Folder(StorageTree.Root);
+        // Which folder these figures are for: with no path it is the user folder, and nothing else said so.
+        AnsiConsole.MarkupLineInterpolated($"[grey]Folder:[/] {tree.RootPath}");
         AnsiConsole.MarkupLineInterpolated(
             $"[grey]Total:[/] {Bytes(root.Size)} ({Bytes(root.Allocated)} on disk) in {root.Files:N0} files and {root.Folders:N0} folders, scanned in {tree.Elapsed.TotalSeconds:0.0} s");
         AnsiConsole.MarkupLine(tree.Method == StorageScanMethod.Mft
