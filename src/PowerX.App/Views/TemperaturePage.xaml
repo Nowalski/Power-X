@@ -18,7 +18,7 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="10">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -27,7 +27,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="Readings" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center" />
                             <ctl:InfoButton Title="What these sensors are"
-                                            Body="A thermal zone is a temperature the motherboard firmware reports through ACPI. It is usually a board or chipset sensor, not the CPU cores themselves, so it reads lower than a vendor tool's CPU temperature and moves slowly. Disk temperatures come from each drive's own sensor. Readings refresh every few seconds while this page is open; low and high are kept from when PowerX started. As a rough guide, NVMe SSDs are fine below 70 °C and hard disks below 50 °C." />
+                                            Body="A thermal zone is a temperature the motherboard firmware reports through ACPI. It is usually a board or chipset sensor, not the CPU cores themselves, so it reads lower than a vendor tool's CPU temperature and moves slowly. Disk temperatures come from each drive's own sensor. Readings refresh every few seconds while this page is open; low and high are kept from when PowerX started. As a rough guide, NVMe SSDs are fine below 70 °C, hard disks below 50 °C and thermal zones below 75 °C." />
                         </StackPanel>
                         <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh" Click="Refresh_Click" />
                     </Grid>

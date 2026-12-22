@@ -96,11 +96,19 @@ public sealed class ChartToolbar : Grid
     {
         _stats.Text = s.Count == 0
             ? "Session statistics start with the first sample"
-            : $"Since {s.Since:HH:mm}   min {fmt(s.Min)}  ·  avg {fmt(s.Mean)}  ·  peak {fmt(s.Max)}";
+            : $"Since {ChartMath.SinceText(s.Since, DateTimeOffset.Now)}   min {fmt(s.Min)}  ·  avg {fmt(s.Mean)}  ·  peak {fmt(s.Max)}";
+        ShowFullOnHover();
     }
 
     /// <summary>Show a custom statistics line (for charts with two series, like Network).</summary>
-    public void SetStatsText(string text) => _stats.Text = text;
+    public void SetStatsText(string text) { _stats.Text = text; ShowFullOnHover(); }
+
+    // A narrow window trims the line; the whole of it stays readable on hover.
+    private void ShowFullOnHover() => ToolTipService.SetToolTip(_stats, _stats.Text.Length > 0 ? _stats.Text : null);
+
+    /// <summary>The time between two points of the series <see cref="Series"/> returns.</summary>
+    public static double SecondsPerSlot =>
+        ShowHour ? TelemetryHub.HourBucket.TotalSeconds : TelemetryHub.Instance.Interval.TotalSeconds;
 
     /// <summary>The data for a chart: the recent ring or the hour buckets, per the range.</summary>
     public static (double[] Data, int Slots) Series(MetricRing recent, BucketedRing hour) =>

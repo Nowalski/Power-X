@@ -24,7 +24,14 @@ public sealed partial class TemperaturePage : Page
         _ = LoadAsync();
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e) => _subscription = TelemetryHub.Instance.Subscribe(OnTick);
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        // The page is kept between visits: read again at once, not up to eight samples from now
+        // with the readings of the last visit on screen.
+        _tick = 0;
+        _subscription = TelemetryHub.Instance.Subscribe(OnTick);
+    }
+
     protected override void OnNavigatedFrom(NavigationEventArgs e) => _subscription?.Dispose();
 
     private void OnTick(object? sender, EventArgs e)
@@ -60,6 +67,7 @@ public sealed partial class TemperaturePage : Page
         {
             App.Log("Temperatures.Load", ex);
             Summary.Text = "Could not read temperatures: " + ex.Message;
+            if (_rows.Count == 0) ListEmpty.Text = "Press Refresh to try again.";
         }
         finally
         {
@@ -94,11 +102,10 @@ public sealed partial class TemperaturePage : Page
                 ? (Math.Min(lh.Low, r.TemperatureC), Math.Max(lh.High, r.TemperatureC))
                 : (r.TemperatureC, r.TemperatureC);
             SessionRange[key] = (low, high);
-            string range = $"low {low:0} °C · high {high:0} °C since {Since:HH:mm}";
-            // NVMe drives run warmer than SATA ones by design. The word goes with the colour, so
-            // the state does not depend on telling two colours apart.
-            var (warm, hot) = r.Detail.Contains("NVMe", StringComparison.OrdinalIgnoreCase) ? (70, 80) : (55, 75);
-            string state = r.TemperatureC >= hot ? "Hot" : r.TemperatureC >= warm ? "Warm" : "";
+            string range = $"low {low:0} °C · high {high:0} °C since {PowerX.Core.Telemetry.ChartMath.SinceText(Since, DateTimeOffset.Now)}";
+            // The word goes with the colour, so the state does not depend on telling two colours
+            // apart.
+            string state = ThermalReadings.Level(r.Category, r.Detail, r.TemperatureC);
             string detail = string.Join("  ·  ", new[] { state, r.Detail, range }.Where(s => s.Length > 0));
             rows.Add(new TempVm(
                 r.Name,

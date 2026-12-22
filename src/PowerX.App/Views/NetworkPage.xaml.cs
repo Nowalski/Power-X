@@ -33,6 +33,7 @@ public sealed partial class NetworkPage : Page
         UpSpark.Accent = Color.FromArgb(0xFF, 0xE0, 0x9B, 0x3A);
         PageLayout.LeftCap(this, Root, 1500);
         Range.RangeChanged += (_, _) => DrawCharts();
+        DownSpark.HoverValue = UpSpark.HoverValue = Fmt.Rate;
         ProcNetList.ItemsSource = _procNet;
         ListenList.ItemsSource = _listen;
         Connections.ItemsSource = _conns;
@@ -56,6 +57,7 @@ public sealed partial class NetworkPage : Page
         while (scale < peak && double.IsFinite(peak)) scale *= 2;
         DownSpark.MaxLabel = UpSpark.MaxLabel = Fmt.Rate(scale);
         DownSpark.Slots = UpSpark.Slots = slots;
+        DownSpark.SecondsPerSlot = UpSpark.SecondsPerSlot = Controls.ChartToolbar.SecondsPerSlot;
         DownSpark.SetData(down, scale);
         UpSpark.SetData(up, scale);
     }
@@ -203,7 +205,7 @@ public sealed partial class NetworkPage : Page
         DrawCharts();
         var hub = TelemetryHub.Instance;
         Range.SetStatsText(hub.NetDownSession.Count == 0 ? "" :
-            $"Since {hub.NetDownSession.Since:HH:mm}   down avg {Fmt.Rate(hub.NetDownSession.Mean)}, peak {Fmt.Rate(hub.NetDownSession.Max)}"
+            $"Since {ChartMath.SinceText(hub.NetDownSession.Since, DateTimeOffset.Now)}   down avg {Fmt.Rate(hub.NetDownSession.Mean)}, peak {Fmt.Rate(hub.NetDownSession.Max)}"
             + $"  ·  up avg {Fmt.Rate(hub.NetUpSession.Mean)}, peak {Fmt.Rate(hub.NetUpSession.Max)}");
 
         RefreshProcNet();

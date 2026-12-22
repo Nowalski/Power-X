@@ -14,6 +14,42 @@ public sealed record ThermalReading
     public string Detail { get; init; } = "";
 }
 
+/// <summary>Judgements about temperature readings that need no hardware.</summary>
+public static class ThermalReadings
+{
+    /// <summary>
+    /// Numbers readings that share a name, "Name (1)", "Name (2)": two disks of the same model
+    /// were two rows nobody could tell apart, sharing one session low and high. The numbers follow
+    /// the order given, so pass the order Windows lists them in, not one sorted by temperature.
+    /// </summary>
+    public static IReadOnlyList<ThermalReading> NumberDuplicates(IReadOnlyList<ThermalReading> readings)
+    {
+        var total = readings.GroupBy(r => (r.Category, r.Name)).ToDictionary(g => g.Key, g => g.Count());
+        var seen = new Dictionary<(ThermalCategory, string), int>();
+        var result = new List<ThermalReading>(readings.Count);
+        foreach (var r in readings)
+        {
+            var key = (r.Category, r.Name);
+            if (total[key] == 1) { result.Add(r); continue; }
+            int n = seen[key] = seen.GetValueOrDefault(key) + 1;
+            result.Add(r with { Name = $"{r.Name} ({n})" });
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// "Hot", "Warm" or nothing. NVMe drives run warmer than other disks by design, and a firmware
+    /// thermal zone on a laptop often idles in the 50s and 60s, which is not warm for it.
+    /// </summary>
+    public static string Level(ThermalCategory category, string detail, double celsius)
+    {
+        var (warm, hot) = category == ThermalCategory.System ? (75, 90)
+            : detail.Contains("NVMe", StringComparison.OrdinalIgnoreCase) ? (70, 80)
+            : (55, 75);
+        return celsius >= hot ? "Hot" : celsius >= warm ? "Warm" : "";
+    }
+}
+
 public sealed record ThermalReport
 {
     public required IReadOnlyList<ThermalReading> Readings { get; init; }
@@ -61,7 +97,8 @@ public static class ThermalInfo
 
         return new ThermalReport
         {
-            Readings = readings.OrderBy(r => r.Category).ThenByDescending(r => r.TemperatureC).ToList(),
+            Readings = ThermalReadings.NumberDuplicates(readings)
+                .OrderBy(r => r.Category).ThenByDescending(r => r.TemperatureC).ToList(),
             AcpiThermalZoneSupported = acpiSupported,
         };
     }

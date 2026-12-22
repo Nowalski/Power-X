@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
+using PowerX.Core.Telemetry;
 using Windows.UI;
 
 namespace PowerX.App.Controls;
@@ -38,31 +39,44 @@ public sealed class SegmentBar : Grid
 
     private void Render()
     {
+        var visible = _segments.Where(s => s.Value > 0).ToList();
+        var widths = ChartMath.SliceWidths(visible.Select(s => s.Value).ToList(), ActualWidth);
+
+        // Same number of slices: change them where they are. A bar fed on every sample (Memory)
+        // would otherwise close its own tooltip each time.
+        if (ActualWidth > 0 && visible.Count > 0 && _row.Children.Count == visible.Count)
+        {
+            for (int i = 0; i < visible.Count; i++)
+            {
+                var rect = (Rectangle)_row.Children[i];
+                rect.Width = widths[i];
+                rect.Height = ActualHeight;
+                if (rect.Fill is SolidColorBrush b && b.Color != visible[i].Color) b.Color = visible[i].Color;
+                SetTip(rect, visible[i]);
+            }
+            return;
+        }
+
         // Grow in only when the bar first gets something to show. A list that fills in row by
         // row (Cleanup's scan) or a resize redraws it many times, and replaying the animation
         // each time made the bar flicker. Never with Windows' animation effects off.
         bool animate = _row.Children.Count == 0 && PowerX.App.Design.AnimationsEnabled;
         _row.Children.Clear();
-        double total = 0;
-        foreach (var s in _segments) total += Math.Max(0, s.Value);
-        double w = ActualWidth;
-        if (total <= 0 || w <= 0) return;
+        if (ActualWidth <= 0) return;
 
-        var visible = _segments.Where(s => s.Value > 0).ToList();
         for (int i = 0; i < visible.Count; i++)
         {
-            var s = visible[i];
             var scale = new ScaleTransform { ScaleX = animate ? 0 : 1, CenterX = 0 };
             var rect = new Rectangle
             {
-                Width = Math.Max(2, w * s.Value / total - (i < visible.Count - 1 ? 1.5 : 0)),
+                Width = widths[i],
                 Height = ActualHeight,
-                Fill = new SolidColorBrush(s.Color),
+                Fill = new SolidColorBrush(visible[i].Color),
                 Margin = new Thickness(0, 0, i < visible.Count - 1 ? 1.5 : 0, 0),
                 RenderTransform = scale,
                 RenderTransformOrigin = new Point(0, 0.5),
             };
-            ToolTipService.SetToolTip(rect, $"{s.Label}   {Fmt.Bytes((ulong)s.Value)}");
+            SetTip(rect, visible[i]);
             _row.Children.Add(rect);
             if (!animate) continue;
 
@@ -77,5 +91,12 @@ public sealed class SegmentBar : Grid
             Storyboard.SetTargetProperty(anim, "ScaleX");
             new Storyboard { Children = { anim } }.Begin();
         }
+    }
+
+    private static void SetTip(Rectangle rect, Segment s)
+    {
+        string tip = $"{s.Label}   {Fmt.Bytes((ulong)s.Value)}";
+        if (!tip.Equals(ToolTipService.GetToolTip(rect) as string, StringComparison.Ordinal))
+            ToolTipService.SetToolTip(rect, tip);
     }
 }

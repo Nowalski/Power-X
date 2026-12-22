@@ -21,6 +21,7 @@ public sealed partial class MemoryPage : Page
         InitializeComponent();
         Spark.Accent = Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0);
         Spark.MaxLabel = "100%";
+        Spark.HoverValue = v => $"{v:0}%";
         foreach (var r in Rows) _breakdown.Add(new NameValueVm { Name = r });
         Breakdown.ItemsSource = _breakdown;
         PageLayout.LeftCap(this, Root, 1120);
@@ -32,11 +33,29 @@ public sealed partial class MemoryPage : Page
     {
         var (data, slots) = Controls.ChartToolbar.Series(TelemetryHub.Instance.MemHistory, TelemetryHub.Instance.MemHour);
         Spark.Slots = slots;
+        Spark.SecondsPerSlot = Controls.ChartToolbar.SecondsPerSlot;
         Spark.SetData(data, 100);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e) => _subscription = TelemetryHub.Instance.Subscribe(OnTick);
     protected override void OnNavigatedFrom(NavigationEventArgs e) => _subscription?.Dispose();
+
+    private static readonly Color InUseColor = Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0);
+    private static readonly Color CachedColor = Color.FromArgb(0x80, 0xA9, 0x6B, 0xF0);
+    private static readonly Color FreeColor = Color.FromArgb(0x40, 0x88, 0x88, 0x88);
+
+    /// <summary>RAM as one bar: in use, the cached part of what is available, and the rest.</summary>
+    private void ShowComposition(ulong inUse, ulong available, ulong cached)
+    {
+        cached = Math.Min(cached, available);
+        Composition.SetSegments(
+        [
+            new("In use", inUse, InUseColor),
+            new("Cached", cached, CachedColor),
+            new("Free", available - cached, FreeColor),
+        ]);
+        Legend.Visibility = Visibility.Visible;
+    }
 
     private async Task LoadHardwareAsync()
     {
@@ -111,8 +130,11 @@ public sealed partial class MemoryPage : Page
         if (TelemetryHub.Instance.LastMemory?.Value is not { } m)
         {
             if (TelemetryHub.Instance.LastMemory is null) return;
+            Gauge.Value = 0;   // no arc or bar left over from the last sample
             Gauge.ValueText = "n/a";
             Sub.Text = "Not available";
+            Composition.SetSegments([]);
+            Legend.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -122,6 +144,7 @@ public sealed partial class MemoryPage : Page
         DrawChart();
         Range.SetStats(TelemetryHub.Instance.MemSession, v => $"{v:0}%");
 
+        ShowComposition(m.InUsePhysical, m.AvailablePhysical, m.CachedApprox);
         _breakdown[0].Value = Fmt.Bytes(m.InUsePhysical);
         _breakdown[1].Value = Fmt.Bytes(m.AvailablePhysical);
         _breakdown[2].Value = Fmt.Bytes(m.CachedApprox);

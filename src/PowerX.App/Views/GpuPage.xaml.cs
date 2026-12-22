@@ -27,6 +27,7 @@ public sealed partial class GpuPage : Page
         InitializeComponent();
         Spark.Accent = Color.FromArgb(0xFF, 0x3F, 0xB9, 0x50);
         Spark.MaxLabel = "100%";
+        Spark.HoverValue = v => $"{v:0}%";
         Engines.ItemsSource = _engines;
         PageLayout.LeftCap(this, Root, 1120);
         // Redraw at once when the range changes (here or on another chart's toolbar), as the CPU,
@@ -216,7 +217,8 @@ public sealed partial class GpuPage : Page
             refs.Vram.Text = au.DedicatedMemoryTotal > 0
                 ? $"VRAM {Fmt.Bytes(au.DedicatedMemoryUsed)} / {Fmt.Bytes(au.DedicatedMemoryTotal)}"
                 : $"VRAM {Fmt.Bytes(au.DedicatedMemoryUsed)}";
-            refs.Engine.Text = au.Engines.Count > 0 ? $"busiest: {au.Engines[0].Engine}" : "idle";
+            string top = GpuEngineList.Busiest(au.Engines);
+            refs.Engine.Text = top.Length > 0 ? top : "idle";
         }
     }
 
@@ -259,10 +261,13 @@ public sealed partial class GpuPage : Page
 
         Gauge.Value = util;
         Gauge.ValueText = $"{util:0}%";
-        string busiest = engines.Count > 0 ? $"busiest: {engines[0].Engine}" : "";
-        OverallSub.Text = !showingOne && g.Adapters.Count > 1 ? $"{busiest}  ·  combined across {g.Adapters.Count} GPUs" : busiest;
+        string busiest = GpuEngineList.Busiest(engines);
+        OverallSub.Text = !showingOne && g.Adapters.Count > 1
+            ? string.Join("  ·  ", new[] { busiest, $"combined across {g.Adapters.Count} GPUs" }.Where(s => s.Length > 0))
+            : busiest;
         var (data, slots) = Controls.ChartToolbar.Series(history, hour);
         Spark.Slots = slots;
+        Spark.SecondsPerSlot = Controls.ChartToolbar.SecondsPerSlot;
         Spark.SetData(data, 100);
         Range.SetStats(session, v => $"{v:0}%");
 
@@ -274,18 +279,10 @@ public sealed partial class GpuPage : Page
         SharedText.Text = $"Shared memory in use: {Fmt.Bytes(shared)}";
     }
 
-    // GPUs expose ~20 engine types, most permanently idle (OFA, JPEG decode, timers…). Show the
-    // ones people care about plus anything currently active — never more than ten.
-    private static readonly string[] CoreEngines = ["3D", "Copy", "Compute", "Video Decode", "Video Encode", "Graphics"];
-
+    // GPUs expose ~20 engine types, most permanently idle (OFA, JPEG decode, timers…).
     private void SyncEngines(IReadOnlyList<GpuEngineLoad> engines)
     {
-        var shown = engines
-            .Where(e => e.Percent >= 0.3 || CoreEngines.Any(c => e.Engine.StartsWith(c, StringComparison.OrdinalIgnoreCase)))
-            .OrderByDescending(e => e.Percent)
-            .ThenBy(e => e.Engine, StringComparer.OrdinalIgnoreCase)
-            .Take(10)
-            .ToList();
+        var shown = GpuEngineList.Pick(engines);
 
         EnginesEmpty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         while (_engines.Count < shown.Count) _engines.Add(new CoreVm(_engines.Count));

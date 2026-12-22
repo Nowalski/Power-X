@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using PowerX.Core.Telemetry;
 using Windows.Foundation;
 using Windows.UI;
 using WShapes = Microsoft.UI.Xaml.Shapes;
@@ -77,9 +78,20 @@ public sealed class AreaChart : Grid
         _canvas.Children.Add(_fill);
         _canvas.Children.Add(_line);
         _canvas.Children.Add(_dot);
+        _hoverLine.Visibility = _hoverDot.Visibility = _hoverBox.Visibility = Visibility.Collapsed;
+        _hoverBox.Child = _hoverText;
+        _canvas.Children.Add(_hoverLine);
+        _canvas.Children.Add(_hoverDot);
+        _canvas.Children.Add(_hoverBox);
         Children.Add(_canvas);
         Children.Add(_maxLabel);
         ApplyAccent();
+        PointerMoved += (_, e) => { _hoverX = e.GetCurrentPoint(this).Position.X; ShowHover(); };
+        PointerPressed += (_, e) => { _hoverX = e.GetCurrentPoint(this).Position.X; ShowHover(); };
+        PointerExited += (_, _) => HideHover();
+        PointerCanceled += (_, _) => HideHover();
+        PointerCaptureLost += (_, _) => HideHover();
+        Unloaded += (_, _) => HideHover();
         SizeChanged += (_, _) => ScheduleRedraw();
     }
 
@@ -114,6 +126,63 @@ public sealed class AreaChart : Grid
         set { _accent = value; ApplyAccent(); Redraw(); }
     }
 
+    /// <summary>Set to let the pointer read a sample off the chart: formats its value.</summary>
+    public Func<double, string>? HoverValue { get; set; }
+
+    /// <summary>The time between two samples, for "how long ago" under the pointer.</summary>
+    public double SecondsPerSlot { get; set; }
+
+    private readonly Rectangle _hoverLine = new() { Width = 1, IsHitTestVisible = false };
+    private readonly Ellipse _hoverDot = new() { Width = 7, Height = 7, IsHitTestVisible = false };
+    private readonly TextBlock _hoverText = new() { FontSize = 11 };
+    private readonly Border _hoverBox = new()
+    {
+        IsHitTestVisible = false,
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(4),
+        Padding = new Thickness(6, 1, 6, 2),
+    };
+    private double _hoverX = double.NaN;
+
+    private void HideHover()
+    {
+        _hoverX = double.NaN;
+        _hoverLine.Visibility = _hoverDot.Visibility = _hoverBox.Visibility = Visibility.Collapsed;
+    }
+
+    // Called on pointer moves and after each redraw, so the readout follows the data under a
+    // resting pointer.
+    private void ShowHover()
+    {
+        if (HoverValue is null || double.IsNaN(_hoverX)) return;
+        double w = ActualWidth, h = ActualHeight;
+        int n = _data.Length;
+        int i = ChartMath.SampleAt(_hoverX, w, n, Slots);
+        if (i < 0 || h <= 0)
+        {
+            _hoverLine.Visibility = _hoverDot.Visibility = _hoverBox.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        int slots = Math.Max(n, Slots);
+        double x = slots > 1 ? (slots - n + i) * (w / (slots - 1)) : w;
+        double y = PlotY(_data[i], h);
+        _hoverLine.Height = h;
+        Canvas.SetLeft(_hoverLine, Math.Clamp(x - 0.5, 0, Math.Max(0, w - 1)));
+        Canvas.SetLeft(_hoverDot, x - _hoverDot.Width / 2);
+        Canvas.SetTop(_hoverDot, y - _hoverDot.Height / 2);
+
+        string age = SecondsPerSlot > 0 ? "  ·  " + ChartMath.AgeText((n - 1 - i) * SecondsPerSlot) : "";
+        _hoverText.Text = HoverValue(_data[i]) + age;
+        _hoverLine.Visibility = _hoverDot.Visibility = _hoverBox.Visibility = Visibility.Visible;
+        _hoverBox.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double bw = _hoverBox.DesiredSize.Width;
+        // Beside the line, on whichever side has room.
+        double left = x + 8 + bw <= w ? x + 8 : x - 8 - bw;
+        Canvas.SetLeft(_hoverBox, Math.Max(0, left));
+        Canvas.SetTop(_hoverBox, 2);
+    }
+
     public void SetData(double[] data, double max)
     {
         _data = data;
@@ -121,10 +190,18 @@ public sealed class AreaChart : Grid
         Redraw();
     }
 
-    private void ApplyLabelTheme() =>
-        _maxLabel.Foreground = new SolidColorBrush(ActualTheme == ElementTheme.Light
-            ? Color.FromArgb(0xFF, 0x5C, 0x5C, 0x5C)
-            : Color.FromArgb(0xFF, 0xA0, 0xA0, 0xA0));
+    private void ApplyLabelTheme()
+    {
+        bool light = ActualTheme == ElementTheme.Light;
+        var muted = light ? Color.FromArgb(0xFF, 0x5C, 0x5C, 0x5C) : Color.FromArgb(0xFF, 0xA0, 0xA0, 0xA0);
+        _maxLabel.Foreground = new SolidColorBrush(muted);
+        _hoverLine.Fill = new SolidColorBrush(Color.FromArgb(0x99, muted.R, muted.G, muted.B));
+        _hoverText.Foreground = new SolidColorBrush(light
+            ? Color.FromArgb(0xFF, 0x1A, 0x1A, 0x1A) : Color.FromArgb(0xFF, 0xF3, 0xF3, 0xF3));
+        _hoverBox.Background = new SolidColorBrush(light
+            ? Color.FromArgb(0xF5, 0xFB, 0xFB, 0xFB) : Color.FromArgb(0xF5, 0x2C, 0x2C, 0x2C));
+        _hoverBox.BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0x88, 0x88, 0x88));
+    }
 
     private void ApplyAccent()
     {
@@ -132,6 +209,7 @@ public sealed class AreaChart : Grid
         _dot.Fill = new SolidColorBrush(_accent);
         _dot.Stroke = new SolidColorBrush(Color.FromArgb(0x88, 0xFF, 0xFF, 0xFF));
         _dot.StrokeThickness = 1;
+        _hoverDot.Fill = new SolidColorBrush(_accent);
         _fill.Fill = new LinearGradientBrush
         {
             StartPoint = new Point(0, 0),
@@ -206,20 +284,29 @@ public sealed class AreaChart : Grid
             ((LineSegment)fig.Segments[0]).Point = new Point(w, y);
         }
 
-        int n = _data.Length;
-        if (n < 2) { _dot.Visibility = Visibility.Collapsed; _lineFig.Segments.Clear(); _fillFig.Segments.Clear(); return; }
+        _plotH = plotH;
+        if (_data.Length < 2)
+        {
+            _lineFig.Segments.Clear();
+            _fillFig.Segments.Clear();
+            // A single sample (the hour view in its first ten seconds) is shown as its dot.
+            _dot.Visibility = _data.Length == 1 ? Visibility.Visible : Visibility.Collapsed;
+            if (_data.Length == 1) PlaceDot(w, h, new Point(w, PlotY(_data[0], h)));
+            ShowHover();
+            return;
+        }
 
-        if (_pts.Length != n) _pts = new Point[n];
         // With Slots set, a history that has not filled up yet is drawn against the right edge at
         // its final spacing, so the time axis means the same thing from the first minute on.
-        int slots = Math.Max(n, Slots);
+        int slots = Math.Max(_data.Length, Slots);
         double stepX = w / (slots - 1);
-        double x0 = (slots - n) * stepX;
+        double x0 = (slots - _data.Length) * stepX;
+        // A narrow chart holds several samples per pixel; draw no more points than it can show.
+        var drawn = ChartMath.Decimate(_data, slots, w);
+        int n = drawn.Length;
+        if (_pts.Length != n) _pts = new Point[n];
         for (int i = 0; i < n; i++)
-        {
-            double y = h - PlotPad - Math.Clamp(_data[i] / _max, 0, 1) * plotH;
-            _pts[i] = new Point(x0 + i * stepX, y);
-        }
+            _pts[i] = new Point(x0 + drawn[i].Slot * stepX, PlotY(drawn[i].Value, h));
 
         int curves = n - 1;
         SyncBezier(_lineBez, curves);
@@ -252,14 +339,26 @@ public sealed class AreaChart : Grid
             Point p0 = _pts[Math.Max(0, i - 1)], p1 = _pts[i], p2 = _pts[i + 1], p3 = _pts[Math.Min(n - 1, i + 2)];
             var c1 = new Point(p1.X + (p2.X - p0.X) * t, p1.Y + (p2.Y - p0.Y) * t);
             var c2 = new Point(p2.X - (p3.X - p1.X) * t, p2.Y - (p3.Y - p1.Y) * t);
+            c1.Y = ChartMath.ClampControl(c1.Y, p1.Y, p2.Y);
+            c2.Y = ChartMath.ClampControl(c2.Y, p1.Y, p2.Y);
             if (!SamePoint(c1, _segC1[i])) { _lineBez[i].Point1 = c1; _fillBez[i].Point1 = c1; _segC1[i] = c1; }
             if (!SamePoint(c2, _segC2[i])) { _lineBez[i].Point2 = c2; _fillBez[i].Point2 = c2; _segC2[i] = c2; }
             if (!SamePoint(p2, _segP3[i])) { _lineBez[i].Point3 = p2; _fillBez[i].Point3 = p2; _segP3[i] = p2; }
         }
 
         _dot.Visibility = Visibility.Visible;
-        Canvas.SetLeft(_dot, Math.Clamp(_pts[^1].X - _dot.Width / 2, 0, Math.Max(0, w - _dot.Width)));
-        Canvas.SetTop(_dot, Math.Clamp(_pts[^1].Y - _dot.Height / 2, 0, Math.Max(0, h - _dot.Height)));
+        PlaceDot(w, h, _pts[^1]);
+        ShowHover();
+    }
+
+    private double _plotH = 1;
+
+    private double PlotY(double value, double h) => h - PlotPad - Math.Clamp(value / _max, 0, 1) * _plotH;
+
+    private void PlaceDot(double w, double h, Point at)
+    {
+        Canvas.SetLeft(_dot, Math.Clamp(at.X - _dot.Width / 2, 0, Math.Max(0, w - _dot.Width)));
+        Canvas.SetTop(_dot, Math.Clamp(at.Y - _dot.Height / 2, 0, Math.Max(0, h - _dot.Height)));
     }
 
     private void GrowSegmentCache(int count)

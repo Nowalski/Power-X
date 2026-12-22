@@ -17,6 +17,7 @@ public sealed partial class CpuPage : Page
         InitializeComponent();
         Spark.Accent = Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5);
         Spark.MaxLabel = "100%";
+        Spark.HoverValue = v => $"{v:0}%";
         Cores.ItemsSource = _cores;
         PageLayout.LeftCap(this, Root, 1120);
         Range.RangeChanged += (_, _) => DrawChart();
@@ -59,6 +60,7 @@ public sealed partial class CpuPage : Page
         if (hub.LastCpu?.Value is not { } cpu)
         {
             if (hub.LastCpu is null) return;
+            Gauge.Value = 0;   // no arc left over from the last sample
             Gauge.ValueText = "n/a";
             OverallSub.Text = "";
             Detail.Text = "Windows did not return processor usage. PowerX keeps trying.";
@@ -82,6 +84,7 @@ public sealed partial class CpuPage : Page
     {
         var (data, slots) = Controls.ChartToolbar.Series(TelemetryHub.Instance.CpuHistory, TelemetryHub.Instance.CpuHour);
         Spark.Slots = slots;
+        Spark.SecondsPerSlot = Controls.ChartToolbar.SecondsPerSlot;
         Spark.SetData(data, 100);
     }
 

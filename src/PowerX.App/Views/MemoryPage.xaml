@@ -72,13 +72,28 @@
 
                 <!-- The cards stretch to the row, so the pair ends on one line. -->
                 <Border x:Name="UsageCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}">
-                    <StackPanel Spacing="8">
+                    <StackPanel Spacing="10">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <TextBlock Text="Usage" Style="{StaticResource SectionHeaderStyle}" />
                             <ctl:InfoButton Title="Windows memory terms"
                                             Body="In use is RAM actively held by processes and the kernel. Cached is standby data, mostly the file cache. It can be reclaimed instantly, so Windows counts it as available. Committed is the total memory the OS has promised to processes, backed by RAM plus the page file, and the commit limit is the ceiling. High commit with low in-use is normal. Paged and non-paged pool are kernel allocations." />
                         </StackPanel>
                         <Border Style="{StaticResource CardDividerStyle}" />
+                        <ctl:SegmentBar x:Name="Composition" AutomationProperties.Name="Memory in use, cached and free" />
+                        <StackPanel x:Name="Legend" Orientation="Horizontal" Spacing="14" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFA96BF0" VerticalAlignment="Center" />
+                                <TextBlock Text="In use" Style="{StaticResource MutedStyle}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#80A96BF0" VerticalAlignment="Center" />
+                                <TextBlock Text="Cached" Style="{StaticResource MutedStyle}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#40888888" VerticalAlignment="Center" />
+                                <TextBlock Text="Free" Style="{StaticResource MutedStyle}" />
+                            </StackPanel>
+                        </StackPanel>
                         <ItemsControl x:Name="Breakdown">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="local:NameValueVm">
@@ -99,7 +114,7 @@
                 </Border>
 
                 <Border x:Name="AboutCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}">
-                    <StackPanel Spacing="8">
+                    <StackPanel Spacing="10">
                         <TextBlock Text="About your memory" Style="{StaticResource SectionHeaderStyle}" />
                         <Border Style="{StaticResource CardDividerStyle}" />
                         <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
@@ -113,7 +128,7 @@
 
                 <Border x:Name="ModulesCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}"
                         Visibility="Collapsed">
-                    <StackPanel Spacing="8">
+                    <StackPanel Spacing="10">
                         <TextBlock Text="Installed modules" Style="{StaticResource SectionHeaderStyle}" />
                         <Border Style="{StaticResource CardDividerStyle}" />
                         <ItemsControl x:Name="Modules">
