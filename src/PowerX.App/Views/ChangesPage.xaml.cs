@@ -22,10 +22,12 @@ public sealed partial class ChangesPage : Page
     /// visit: one taken in the background since then did not show until PowerX was restarted.</summary>
     protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
-        if (_loading || _snapshots.Count == 0) return;
+        if (_loading || Services.DemoData.Active) return;
         try
         {
-            if (SystemSnapshot.List() is [var newest, ..] && newest.Path != _snapshots[0].Path) _ = LoadAsync();
+            // With none listed (the first visit's load failed) any snapshot at all is news.
+            if (SystemSnapshot.List() is [var newest, ..] && (_snapshots.Count == 0 || newest.Path != _snapshots[0].Path))
+                _ = LoadAsync();
         }
         catch (Exception ex) { App.Log("Changes.Navigate", ex); }
     }
@@ -136,7 +138,7 @@ public sealed partial class ChangesPage : Page
         int n = diff.Changes.Count;
         Summary.Text = n == 0
             ? "No configuration changes between these two snapshots."
-            : $"{n} change{(n == 1 ? "" : "s")} between {diff.FromWhen.LocalDateTime:ddd d MMM} and {diff.ToWhen.LocalDateTime:ddd d MMM}.";
+            : $"{n} change{(n == 1 ? "" : "s")} between {Stamp(diff.FromWhen, diff)} and {Stamp(diff.ToWhen, diff)}.";
 
         if (n == 0)
         {
@@ -156,6 +158,10 @@ public sealed partial class ChangesPage : Page
                 List.Children.Add(BuildRow(c));
         }
     }
+
+    /// <summary>The day, with the time when both snapshots are from the same one.</summary>
+    private static string Stamp(DateTimeOffset when, SnapshotDiff diff) =>
+        when.LocalDateTime.ToString(diff.FromWhen.LocalDateTime.Date == diff.ToWhen.LocalDateTime.Date ? "ddd d MMM HH:mm" : "ddd d MMM");
 
     private void ShowNote(string text)
     {
