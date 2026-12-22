@@ -212,6 +212,8 @@ public sealed class TelemetryHub
         return new Unsub(this, handler);
     }
 
+    private static readonly TimeSpan FirstSampleAfter = TimeSpan.FromMilliseconds(400);
+
     private int _tick;
 
     /// <summary>Samples that threw (background loop only).</summary>
@@ -225,6 +227,16 @@ public sealed class TelemetryHub
             catch (Exception ex) { PowerX.App.App.Log("TelemetryHub.Gpu", ex); }
             _cpu.Sample();       // prime the CPU delta
             _proc.Enumerate();   // prime per-process CPU/IO deltas
+            _net.Sample();       // prime the byte counters
+            // Rates need some time between two readings. The first sample used to follow within
+            // milliseconds, so its CPU figure was mostly the granularity of Windows' counters (0%
+            // or a false 100%) and its network rate always 0. That sample also fills the charts and
+            // starts the session's minimum and peak, where the false value stayed until a reset.
+            if (!DemoData.Active)
+            {
+                try { await Task.Delay(FirstSampleAfter, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return; }
+            }
 
             // Track real elapsed time for the hidden cadence. Counting one-second wakes against
             // Interval made the background rate depend on the foreground setting (for example,
