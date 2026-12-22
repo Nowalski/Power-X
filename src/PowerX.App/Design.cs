@@ -50,11 +50,16 @@ internal static class Design
             ChipTone.Info => ("SystemFillColorAttentionBackgroundBrush", "SystemFillColorAttentionBrush"),
             _ => ("SystemFillColorNeutralBackgroundBrush", "TextFillColorSecondaryBrush"),
         };
+        // The neutral fill is within a few percent of a light card's colour, so that tone gets a
+        // hairline too (and as much less padding, so every chip has the same size).
+        bool neutral = tone == ChipTone.Neutral;
         return new Microsoft.UI.Xaml.Controls.Border
         {
             Background = Services.AppResources.Brush(background),
+            BorderBrush = neutral ? Services.AppResources.Brush("ControlStrokeColorDefaultBrush") : null,
+            BorderThickness = new Microsoft.UI.Xaml.Thickness(neutral ? 1 : 0),
             CornerRadius = new Microsoft.UI.Xaml.CornerRadius(4),
-            Padding = new Microsoft.UI.Xaml.Thickness(7, 1, 7, 2),
+            Padding = neutral ? new Microsoft.UI.Xaml.Thickness(6, 0, 6, 1) : new Microsoft.UI.Xaml.Thickness(7, 1, 7, 2),
             VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Center,
             Child = new Microsoft.UI.Xaml.Controls.TextBlock
             {
