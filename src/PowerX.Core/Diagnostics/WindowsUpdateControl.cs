@@ -236,7 +236,7 @@ public static class WindowsUpdateControl
             using (var wu = Registry.LocalMachine.CreateSubKey(WuPolicy, writable: true))
                 wu.SetValue(DoNotConnect, 1, RegistryValueKind.DWord);
 
-            ScheduledTasks.SetEnabledMany(UpdateTasks, false);
+            var tasks = ScheduledTasks.SetEnabledMany(UpdateTasks, false);
 
             // A disabled service that is still running keeps checking and downloading until it
             // stops, so stop it now rather than at the next boot. Stopping wuauserv is what
@@ -249,7 +249,8 @@ public static class WindowsUpdateControl
                 if (ServiceProvider.LiveState(name) is { Running: true }) stillRunning.Add(name);
             }
 
-            string? details = ChangeDetails(disabling: true, refused, pending, stillRunning);
+            string? details = ChangeDetails(disabling: true, refused, pending, stillRunning,
+                                            tasks.Success ? null : tasks.Message);
             return details is null ? ActionResult.Ok : new ActionResult(true, details);
         }
         catch (UnauthorizedAccessException) { return ActionResult.Fail("Administrator rights required."); }
@@ -296,11 +297,10 @@ public static class WindowsUpdateControl
                 using (var wu = Registry.LocalMachine.OpenSubKey(WuPolicy, writable: true))
                     RestoreOrDelete(wu, DoNotConnect, snap.WuPolicy);
 
-                foreach (var task in UpdateTasks)
-                    ScheduledTasks.SetEnabled(task, snap.Tasks.TryGetValue(task, out bool b) ? b : true);
+                string? taskError = PutTasks(task => !snap.Tasks.TryGetValue(task, out bool b) || b);
 
                 ClearSnapshot();
-                return Restored(refused, pending, restored);
+                return Restored(refused, pending, restored, taskError);
             }
 
             // No snapshot (disabled by an older PowerX or another tool) — fall back to the
@@ -318,11 +318,24 @@ public static class WindowsUpdateControl
             using (var wu = Registry.LocalMachine.OpenSubKey(WuPolicy, writable: true))
                 wu?.DeleteValue(DoNotConnect, false);
 
-            ScheduledTasks.SetEnabledMany(UpdateTasks, true);
-            return Restored(refused, pending, restored);
+            return Restored(refused, pending, restored, PutTasks(_ => true));
         }
         catch (UnauthorizedAccessException) { return ActionResult.Fail("Administrator rights required."); }
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
+    }
+
+    /// <summary>Set each update task that is not already as wanted. One Windows would not let
+    /// PowerX turn off is still on, so it is not tried again and not reported as a failure.
+    /// Returns the first failure, or null.</summary>
+    private static string? PutTasks(Func<string, bool> wanted)
+    {
+        string? error = null;
+        foreach (var group in UpdateTasks.GroupBy(wanted))
+        {
+            var r = ScheduledTasks.SetEnabledMany(group.Where(t => ScheduledTasks.GetEnabled(t) != group.Key).ToList(), group.Key);
+            if (!r.Success) error ??= r.Message;
+        }
+        return error;
     }
 
     private static void RestoreOrDelete(RegistryKey? key, string name, Dictionary<string, int> prior)
@@ -343,12 +356,13 @@ public static class WindowsUpdateControl
     /// Start the services that are back on Automatic, so updates resume now instead of at the
     /// next boot (the others are demand- or trigger-started and need nothing), then report.
     /// </summary>
-    private static ActionResult Restored(List<string> refused, List<string> pending, Dictionary<string, int> restored)
+    private static ActionResult Restored(List<string> refused, List<string> pending, Dictionary<string, int> restored,
+                                         string? taskError)
     {
         foreach (var (name, start) in restored)
             if (start == 2 && ServiceProvider.LiveState(name) is { Running: false })
                 ServiceProvider.Start(name);   // best effort: a failure here leaves it for the next boot
-        string? details = ChangeDetails(disabling: false, refused, pending, []);
+        string? details = ChangeDetails(disabling: false, refused, pending, [], taskError);
         return details is null ? ActionResult.Ok : new ActionResult(true, details);
     }
 
@@ -381,9 +395,13 @@ public static class WindowsUpdateControl
     /// Null when there is nothing to add.
     /// </summary>
     public static string? ChangeDetails(bool disabling, IReadOnlyCollection<string> refused,
-                                        IReadOnlyCollection<string> pending, IReadOnlyCollection<string> stillRunning)
+                                        IReadOnlyCollection<string> pending, IReadOnlyCollection<string> stillRunning,
+                                        string? taskError = null)
     {
         var lines = new List<string>();
+        if (taskError is not null)
+            lines.Add((disabling ? "Not every update task could be turned off" : "Not every update task could be turned back on")
+                      + ". The Scheduled tasks page shows how each one is set.");
         if (refused.Count > 0)
             lines.Add(disabling
                 ? $"Windows protects {string.Join(", ", refused)}, so {(refused.Count == 1 ? "that service was" : "those services were")} left as {(refused.Count == 1 ? "it was" : "they were")}; "
@@ -398,13 +416,17 @@ public static class WindowsUpdateControl
 
     /// <summary>What the Disable confirmation says once it is done.</summary>
     public static string DisabledText(bool restartNeeded, string? details) =>
-        "Update services are stopped and set to disabled, and the update tasks and policy are off. "
+        (string.IsNullOrEmpty(details)
+            ? "Update services are stopped and set to disabled, and the update tasks and policy are off. "
+            : "Windows Update is disabled, with the exceptions below. ")
         + "Use Restore defaults to undo this."
         + Tail(restartNeeded, details);
 
     /// <summary>What Restore says once it is done.</summary>
     public static string RestoredText(bool restartNeeded, string? details) =>
-        "Services, tasks and policy are back as they were, and any pause has ended."
+        (string.IsNullOrEmpty(details)
+            ? "Services, tasks and policy are back as they were, and any pause has ended."
+            : "Windows Update is restored, with the exceptions below. Any pause has ended.")
         + Tail(restartNeeded, details);
 
     private static string Tail(bool restartNeeded, string? details) =>
