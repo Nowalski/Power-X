@@ -21,6 +21,9 @@ public sealed partial class FirewallPage : Page
     private int _dir;
     private bool _reviewOnly;
     private bool _loaded;
+    /// <summary>Why the rules are missing or incomplete.</summary>
+    private string? _problem;
+    private bool _unavailable;
 
     public FirewallPage()
     {
@@ -70,11 +73,12 @@ public sealed partial class FirewallPage : Page
         {
             if (Services.DemoData.Active)
             {
-                (_all, state) = (Services.DemoData.FirewallRules(), new FirewallProfileState(true, true, true));
+                (_all, state, _problem, _unavailable) = (Services.DemoData.FirewallRules(), new FirewallProfileState(true, true, true), null, false);
             }
             else
             {
-                (_all, state) = await Task.Run(() => (FirewallRules.Rules(), FirewallRules.ProfileState()));
+                var (read, profiles) = await Task.Run(() => (FirewallRules.ReadRules(), FirewallRules.ProfileState()));
+                (_all, state, _problem, _unavailable) = (read.Value ?? [], profiles, read.Detail, !read.HasValue);
             }
         }
         catch (Exception ex)
@@ -107,16 +111,21 @@ public sealed partial class FirewallPage : Page
     private void Render()
     {
         int review = _all.Count(r => r.WorthReviewing);
-        Summary.Text = $"{_all.Count} rule{Fmt.S(_all.Count)}, {_all.Count(r => r.Enabled)} enabled."
-                     + (review > 0 ? $" {review} let{(review == 1 ? "s" : "")} any program in and {(review == 1 ? "is" : "are")} worth a look." : "")
-                     + " PowerX shows rules but never changes them.";
+        Summary.Text = _unavailable
+            ? "Could not read the firewall rules. Try Refresh. (" + _problem + ")"
+            : $"{_all.Count} rule{Fmt.S(_all.Count)}, {_all.Count(r => r.Enabled)} enabled."
+              + (review > 0 ? $" {review} let{(review == 1 ? "s" : "")} any program in and {(review == 1 ? "is" : "are")} worth a look." : "")
+              + " PowerX shows rules but never changes them."
+              + (_problem is null ? "" : " " + _problem);
 
         IEnumerable<FirewallRule> shown = _all;
         if (_dir == 1) shown = shown.Where(r => r.Direction == FwDirection.In);
         if (_dir == 2) shown = shown.Where(r => r.Direction == FwDirection.Out);
         if (_reviewOnly) shown = shown.Where(r => r.WorthReviewing);
+        int port = int.TryParse(_filter, out var p) && p is > 0 and <= 65535 ? p : 0;
         if (_filter.Length > 0)
             shown = shown.Where(r =>
+                (port > 0 && r.NamesPort(port)) ||
                 r.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 r.Program.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 // A program-less rule's row reads "service: <name>"; that name must be findable.
@@ -153,7 +162,7 @@ public sealed partial class FirewallPage : Page
         }).ToList();
         List.ItemsSource = rows;
 
-        EmptyText.Text = Fmt.NoMatch("rules", _filter, _all.Count, "No firewall rules were found.",
+        EmptyText.Text = _unavailable ? "No rules to show." : Fmt.NoMatch("rules", _filter, _all.Count, "No firewall rules were found.",
             _dir != 0 ? "choose All directions" : null, _reviewOnly ? "turn off Worth a look" : null);
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }

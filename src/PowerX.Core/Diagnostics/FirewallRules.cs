@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using PowerX.Core.Telemetry;
 
 namespace PowerX.Core.Diagnostics;
 
@@ -39,6 +40,22 @@ public sealed record FirewallRule
         || AppContainer
         || Name.StartsWith("@{", StringComparison.Ordinal)
         || Grouping.Contains("ms-resource:", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when the rule names <paramref name="port"/>, alone, in a list or in a
+    /// range: the port on this PC for an inbound rule, on the other side for an outbound one.
+    /// A rule for "any" port does not count, or every search would list hundreds.</summary>
+    public bool NamesPort(int port)
+    {
+        string ports = Direction == FwDirection.In ? LocalPorts : RemotePorts;
+        foreach (var part in ports.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            var range = part.Split('-', 2);
+            if (!int.TryParse(range[0], out int from)) continue;   // "RPC", "Teredo"
+            int to = range.Length == 2 && int.TryParse(range[1], out var t) ? t : from;
+            if (port >= from && port <= to) return true;
+        }
+        return false;
+    }
 
     public bool AppContainer { get; init; }
     public string Owner { get; init; } = "";
@@ -80,15 +97,22 @@ public static class FirewallRules
         finally { Release(policy); }
     }
 
-    public static IReadOnlyList<FirewallRule> Rules()
+    public static IReadOnlyList<FirewallRule> Rules() => ReadRules().Value ?? [];
+
+    /// <summary>The rules, or "unavailable" when the firewall could not be asked, so a failed
+    /// read is not shown as a PC without rules. <c>Approximate</c> when some could not be read.</summary>
+    public static ProviderResult<IReadOnlyList<FirewallRule>> ReadRules()
     {
         var result = new List<FirewallRule>();
+        int unread = 0;
+        string? failure = null;
         dynamic? policy = null;
         dynamic? rules = null;
         try
         {
             var type = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
-            if (type is null) return result;
+            if (type is null)
+                return ProviderResult<IReadOnlyList<FirewallRule>>.NotAvailable("The Windows Firewall service is not available.");
             policy = Activator.CreateInstance(type);
             rules = policy!.Rules;
 
@@ -116,18 +140,29 @@ public static class FirewallRules
                         Grouping = SafeStr(() => r.Grouping),
                     });
                 }
-                catch (Exception) { }
+                catch (Exception) { unread++; }
                 finally { Release(r); }
             }
         }
-        catch (Exception) { }
+        catch (Exception ex) { failure = ex.Message; }
         finally { Release(rules); Release(policy); }
 
-        return result
+        IReadOnlyList<FirewallRule> sorted = result
             .OrderByDescending(r => r.WorthReviewing)
             .ThenBy(r => r.Direction)
             .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+        return Reading(sorted, unread, failure);
+    }
+
+    internal static ProviderResult<IReadOnlyList<FirewallRule>> Reading(
+        IReadOnlyList<FirewallRule> rules, int unread, string? failure)
+    {
+        if (failure is not null && rules.Count == 0)
+            return ProviderResult<IReadOnlyList<FirewallRule>>.NotAvailable(failure);
+        if (failure is not null || unread > 0)
+            return ProviderResult<IReadOnlyList<FirewallRule>>.Approximate(rules, "Some rules could not be read.");
+        return ProviderResult<IReadOnlyList<FirewallRule>>.Ok(rules);
     }
 
     private static string ProtocolName(int p) => p switch

@@ -24,7 +24,7 @@
         <StackPanel Grid.Row="0" Spacing="12">
             <StackPanel Style="{StaticResource PageHeaderStyle}">
                 <TextBlock Text="Firewall" Style="{StaticResource PageTitleStyle}" />
-                <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Loading…" />
+                <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Loading…" TextWrapping="Wrap" />
             </StackPanel>
             <InfoBar x:Name="OffBar" IsOpen="False" Visibility="Collapsed" IsClosable="False" Severity="Warning" />
         </StackPanel>
@@ -39,7 +39,7 @@
             </Grid.ColumnDefinitions>
             <!-- The export and the link to Windows' own console are in the More menu: with Refresh
                  as a sixth item in the row the search box had no room left in a small window. -->
-            <TextBox x:Name="Filter" AutomationProperties.Name="Search firewall rules" Grid.Column="0" PlaceholderText="Search rules, programs…" TextChanged="Filter_Changed" />
+            <TextBox x:Name="Filter" AutomationProperties.Name="Search firewall rules" Grid.Column="0" PlaceholderText="Search rules, programs, ports…" TextChanged="Filter_Changed" />
             <ComboBox x:Name="DirBox" AutomationProperties.Name="Direction" Grid.Column="1" SelectedIndex="0" SelectionChanged="Filter_Toggled">
                 <ComboBoxItem Content="All directions" />
                 <ComboBoxItem Content="Inbound" />

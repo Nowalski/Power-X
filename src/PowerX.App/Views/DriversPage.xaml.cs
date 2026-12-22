@@ -21,6 +21,8 @@ public sealed partial class DriversPage : Page
     private string _filter = "";
     private bool _oldOnly;
     private bool _loaded;
+    /// <summary>Why the list is empty or incomplete, as Windows reported it.</summary>
+    private string? _problem;
 
     public DriversPage()
     {
@@ -40,7 +42,12 @@ public sealed partial class DriversPage : Page
         Summary.Text = "Reading the driver inventory…";
         try
         {
-            _all = Services.DemoData.Active ? Services.DemoData.Drivers() : await DriverInventory.ReadAsync();
+            if (Services.DemoData.Active) (_all, _problem) = (Services.DemoData.Drivers(), null);
+            else
+            {
+                var read = await DriverInventory.ReadAsync();
+                (_all, _problem) = (read.Value ?? [], read.Detail);
+            }
         }
         catch (Exception ex)
         {
@@ -57,12 +64,12 @@ public sealed partial class DriversPage : Page
     {
         ExportButton.IsEnabled = _all.Count > 0;
         int old = _all.Count(d => d.Age is DriverAge.Old or DriverAge.VeryOld);
-        // The inventory answers a failed query with an empty list, and "0 drivers, none look
-        // stale" would pass that off as good news.
-        Summary.Text = _all.Count == 0 ? "Windows returned no driver information. Try Rescan."
+        // "0 drivers, none look stale" would pass a failed query off as good news.
+        Summary.Text = _all.Count == 0 ? "Windows returned no driver information. Try Rescan." + (_problem is null ? "" : " (" + _problem + ")")
                      : $"{_all.Count} driver{Fmt.S(_all.Count)}, {_all.Count(d => !d.IsInbox)} from a third party."
                      + (old > 0 ? $" {old} {(old == 1 ? "is" : "are")} three years old or more." : " None look stale.")
-                     + " PowerX never installs a driver; check the vendor if one is flagged.";
+                     + " PowerX never installs a driver; check the vendor if one is flagged."
+                     + (_problem is null ? "" : " " + _problem);
 
         IEnumerable<DriverEntry> shown = _all;
         if (_oldOnly) shown = shown.Where(d => d.Age is DriverAge.Old or DriverAge.VeryOld);
@@ -82,7 +89,7 @@ public sealed partial class DriversPage : Page
             {
                 string.IsNullOrEmpty(d.Provider) ? null : d.Provider,
                 string.IsNullOrEmpty(d.DeviceClass) ? null : ClassName(d.DeviceClass),
-                d.Date is { } dt ? dt.LocalDateTime.ToString("MMM yyyy") : null,
+                d.ReleaseDate is { } dt ? dt.LocalDateTime.ToString("MMM yyyy") : null,
             }.Where(x => x is not null));
 
             var (flag, tone) = d.Age switch
