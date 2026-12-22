@@ -21,6 +21,31 @@ internal static partial class IpHlpApi
     internal static partial uint GetExtendedUdpTable(nint table, ref uint size, [MarshalAs(UnmanagedType.Bool)] bool order,
         int af, int tableClass, uint reserved);
 
+    [LibraryImport("iphlpapi.dll")]
+    private static partial uint ConvertInterfaceGuidToLuid(in Guid guid, out ulong luid);
+
+    [LibraryImport("iphlpapi.dll")]
+    private static unsafe partial uint GetIfEntry2(byte* row);
+
+    // MIB_IF_ROW2 (netioapi.h): 1352 bytes, of which only two fields are used here. The LUID comes
+    // first; the InterfaceAndOperStatusFlags bit field is at 1152, HardwareInterface its lowest bit.
+    private const int IfRow2Size = 1352, IfRow2Flags = 1152;
+
+    /// <summary>Whether the interface with this GUID is a real network card, as Windows classifies
+    /// it. Null when Windows cannot say.</summary>
+    internal static unsafe bool? IsHardwareInterface(string id)
+    {
+        try
+        {
+            if (!Guid.TryParse(id, out var guid) || ConvertInterfaceGuidToLuid(guid, out ulong luid) != 0) return null;
+            byte* row = stackalloc byte[IfRow2Size];
+            new Span<byte>(row, IfRow2Size).Clear();
+            *(ulong*)row = luid;
+            return GetIfEntry2(row) == 0 ? (row[IfRow2Flags] & 1) != 0 : null;
+        }
+        catch (Exception) { return null; }   // not Windows
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct MIB_TCPROW_OWNER_PID
     {

@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Net.NetworkInformation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using PowerX.Core.Interop;
 
 namespace PowerX.Core.Telemetry;
 
@@ -11,7 +13,7 @@ namespace PowerX.Core.Telemetry;
 public sealed class NetworkMetricsProvider
 {
     private readonly ILogger _log;
-    private Dictionary<string, (long Rx, long Tx, DateTimeOffset At)> _prev = new();
+    private Dictionary<string, (long Rx, long Tx, long At)> _prev = new();
 
     // GetAllNetworkInterfaces() rebuilds an object for every adapter on the machine, which on a
     // box with a lot of virtual and filter adapters is most of a sampling tick all by itself
@@ -34,7 +36,7 @@ public sealed class NetworkMetricsProvider
     private NicInfo?[] _info = [];
 
     private sealed record NicInfo(
-        string Name, string Description, string Type, string MacAddress,
+        string Name, string Description, string Type, string MacAddress, bool IsHardware,
         IReadOnlyList<string> IpAddresses, IReadOnlyList<string> Gateways, IReadOnlyList<string> DnsServers);
 
     public NetworkMetricsProvider(ILogger<NetworkMetricsProvider>? log = null)
@@ -57,8 +59,9 @@ public sealed class NetworkMetricsProvider
         try
         {
             var now = DateTimeOffset.UtcNow;
+            long at = Stopwatch.GetTimestamp();
             var list = new List<NetworkInterfaceMetrics>();
-            var next = new Dictionary<string, (long, long, DateTimeOffset)>();
+            var next = new Dictionary<string, (long, long, long)>();
 
             var nics = Interfaces();
             var infos = _info;
@@ -73,14 +76,11 @@ public sealed class NetworkMetricsProvider
                 double rxRate = 0, txRate = 0;
                 if (_prev.TryGetValue(nic.Id, out var p))
                 {
-                    double secs = (now - p.At).TotalSeconds;
-                    if (secs > 0)
-                    {
-                        rxRate = Math.Max(0, (rx - p.Rx) / secs);
-                        txRate = Math.Max(0, (tx - p.Tx) / secs);
-                    }
+                    var elapsed = Stopwatch.GetElapsedTime(p.At, at);
+                    rxRate = Rate(p.Rx, rx, elapsed);
+                    txRate = Rate(p.Tx, tx, elapsed);
                 }
-                next[nic.Id] = (rx, tx, now);
+                next[nic.Id] = (rx, tx, at);
 
                 var info = infos[k] ??= Describe(nic);
 
@@ -90,6 +90,7 @@ public sealed class NetworkMetricsProvider
                     Description = info.Description,
                     Type = info.Type,
                     IsUp = nic.OperationalStatus == OperationalStatus.Up,
+                    IsHardware = info.IsHardware,
                     LinkSpeedBps = nic.Speed > 0 ? nic.Speed : 0,
                     SendBytesPerSec = txRate,
                     ReceiveBytesPerSec = rxRate,
@@ -114,6 +115,15 @@ public sealed class NetworkMetricsProvider
         }
     }
 
+    /// <summary>
+    /// Bytes per second between two counter readings. The time comes from <see cref="Stopwatch"/>,
+    /// not the wall clock: Windows setting the clock back between two samples (often just after
+    /// waking up) left a fraction of the real interval, and the false spike stayed on as the
+    /// session's peak. A counter that went down (the adapter was reset) gives 0.
+    /// </summary>
+    internal static double Rate(long before, long after, TimeSpan elapsed) =>
+        elapsed <= TimeSpan.Zero || after <= before ? 0 : (after - before) / elapsed.TotalSeconds;
+
     private static NicInfo Describe(NetworkInterface nic)
     {
         IPInterfaceProperties? props;
@@ -125,6 +135,7 @@ public sealed class NetworkMetricsProvider
             nic.Description,
             FriendlyType(nic.NetworkInterfaceType),
             FormatMac(nic.GetPhysicalAddress().GetAddressBytes()),
+            IpHlpApi.IsHardwareInterface(nic.Id) ?? true,
             props?.UnicastAddresses
                 .Where(a => a.Address.AddressFamily is System.Net.Sockets.AddressFamily.InterNetwork or System.Net.Sockets.AddressFamily.InterNetworkV6)
                 .Select(a => a.Address.ToString()).ToList() ?? [],
