@@ -17,11 +17,21 @@ public sealed partial class TasksPage : Page
     {
         InitializeComponent();
         PageLayout.CapListPage(this);
+        _typing.Tick += (_, _) => { _typing.Stop(); if (_loaded) Render(); };
         _ = LoadAsync();
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
-    private void Filter_Changed(object sender, TextChangedEventArgs e) { _filter = Filter.Text.Trim(); if (_loaded) Render(); }
+    private void Filter_Changed(object sender, TextChangedEventArgs e)
+    {
+        _filter = Filter.Text.Trim();
+        // Every task is a row built in code, a few hundred of them, so the list is rebuilt when
+        // the typing pauses rather than on every letter.
+        _typing.Stop();
+        _typing.Start();
+    }
+
+    private readonly DispatcherTimer _typing = new() { Interval = TimeSpan.FromMilliseconds(180) };
     private void Filter_Toggled(object sender, RoutedEventArgs e) { _reviewedOnly = ReviewedOnly.IsChecked == true; if (_loaded) Render(); }
 
     /// <summary>Which load is the newest. A switch flipped during a load starts another, and the
