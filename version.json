@@ -1,10 +1,10 @@
 {
-  "version": "0.1.35",
+  "version": "0.1.36",
   "published": "2026-12-22",
-  "notes": "About 80 fixes, safer cleanup, Back and Forward, charts you can read with the pointer, and Undo in Change history.",
+  "notes": "A new look, a live Disk page, what was busy a moment ago, and what is using a file or a port.",
   "url": "https://github.com/Nowalski/Power-X/releases",
   "minimumWindowsBuild": 19041,
-  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.35/PowerX-Setup-0.1.35-win-x64.msi",
-  "installerSha256": "ba802842452c0acd875f004b199ac3af7be695ae6c20c03af71c5d80432545d8",
-  "installerBytes": 71639164
+  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.36/PowerX-Setup-0.1.36-win-x64.msi",
+  "installerSha256": "490867430bf1fb5713c464e1e7594e57fbf3478956dd1f452d80f02f779381ed",
+  "installerBytes": 71696508
 }
