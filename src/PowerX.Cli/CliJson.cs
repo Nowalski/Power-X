@@ -311,6 +311,9 @@ internal static class CliJson
         w.WriteNumber("high", report.High);
         w.WriteNumber("medium", report.Medium);
         w.WriteNumber("low", report.Low);
+        w.WriteStartArray("notChecked");
+        foreach (var n in report.NotChecked) w.WriteStringValue(n);
+        w.WriteEndArray();
         w.WriteStartArray("items");
         foreach (var i in report.Items)
         {

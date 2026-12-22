@@ -21,9 +21,14 @@ internal static class DoctorCommand
         AnsiConsole.MarkupLine($"\n[teal]Score[/] {report.Score}/100   "
             + $"[red]{report.High} high[/]  [yellow]{report.Medium} medium[/]  [grey]{report.Low} low[/]");
 
+        if (report.NotChecked.Count > 0)
+            AnsiConsole.MarkupLine($"[yellow]Not checked (could not be read):[/] {Markup.Escape(string.Join(", ", report.NotChecked))}");
+
         if (report.Items.Count == 0)
         {
-            AnsiConsole.MarkupLine("[green]Nothing outstanding in any of PowerX's checks.[/]");
+            AnsiConsole.MarkupLine(report.NotChecked.Count == 0
+                ? "[green]Nothing outstanding in any of PowerX's checks.[/]"
+                : "Nothing outstanding in the checks that ran.");
             return 0;
         }
 

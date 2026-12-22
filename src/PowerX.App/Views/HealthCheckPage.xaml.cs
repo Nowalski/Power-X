@@ -91,14 +91,21 @@ public sealed partial class HealthCheckPage : Page
         });
 
         ScanHeadline.Text = report.Items.Count == 0
-            ? "Nothing to report"
+            ? (report.NotChecked.Count == 0 ? "Nothing to report" : "Nothing found, but not everything could be checked")
             : $"{report.Items.Count} item{(report.Items.Count == 1 ? "" : "s")} worth a look "
               + $"({report.High} high, {report.Medium} medium, {report.Low} low impact)";
         ScanDetail.Text = $"Scanned {report.When.LocalDateTime:ddd d MMM, HH:mm}"
                          + (report.Deep ? "  ·  included the component store" : "");
 
         List.Children.Clear();
-        if (report.Items.Count == 0)
+        if (report.NotChecked.Count > 0)
+            List.Children.Add(new InfoBar
+            {
+                IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning,
+                Title = "Not checked",
+                Message = $"PowerX could not read: {string.Join(", ", report.NotChecked)}. The score does not cover {(report.NotChecked.Count == 1 ? "it" : "them")}.",
+            });
+        if (report.Items.Count == 0 && report.NotChecked.Count == 0)
         {
             List.Children.Add(new TextBlock
             {

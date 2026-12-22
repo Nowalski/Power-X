@@ -25,6 +25,9 @@ public sealed record HealthReport
     public required DateTimeOffset When { get; init; }
     public required IReadOnlyList<Recommendation> Items { get; init; }
     public required bool Deep { get; init; }
+    /// <summary>Checks that could not be run, by name ("firewall", "hosts file"). Nothing is
+    /// known about those, so an empty list of items does not mean they passed.</summary>
+    public IReadOnlyList<string> NotChecked { get; init; } = [];
 
     public int High => Items.Count(i => i.Impact == RecommendationImpact.High);
     public int Medium => Items.Count(i => i.Impact == RecommendationImpact.Medium);
@@ -62,15 +65,19 @@ public static class HealthCheck
         // takes a couple of seconds and one that takes well under one, since the slowest single
         // check (rather than the sum of all of them) sets the pace. One check failing never blanks
         // the rest: each runs in its own try/catch and contributes nothing on failure.
-        Func<List<Recommendation>>[] checks =
+        (string Name, Func<List<Recommendation>> Run)[] checks =
         [
-            CheckRestart, CheckSecurity, CheckRestoreProtection, CheckFirewall, CheckStorage, CheckStartup,
-            CheckScheduledTasks, CheckDrivers, () => CheckBattery(ct), CheckEventLog, CheckCrashes, CheckTweaks,
-            () => HostsItems(HostsFile.Read()), () => AutostartItems(AutostartHijacks.Read()),
+            ("pending restart", CheckRestart), ("antivirus", CheckSecurity), ("System Protection", CheckRestoreProtection),
+            ("firewall", CheckFirewall), ("disk space and health", CheckStorage), ("startup entries", CheckStartup),
+            ("scheduled tasks", CheckScheduledTasks), ("drivers", CheckDrivers), ("battery", () => CheckBattery(ct)),
+            ("event log", CheckEventLog), ("crashes", CheckCrashes), ("tweaks", CheckTweaks),
+            ("hosts file", () => HostsItems(HostsFile.Read())),
+            ("autostart locations", () => AutostartItems(AutostartHijacks.Read())),
         ];
 
-        var results = await Task.WhenAll(checks.Select(check => Task.Run(() => Safe(check), ct)));
-        var items = results.SelectMany(r => r).ToList();
+        var results = await Task.WhenAll(checks.Select(check => Task.Run(() => Safe(check.Run), ct)));
+        var items = results.SelectMany(r => r ?? []).ToList();
+        var notChecked = checks.Where((_, i) => results[i] is null).Select(c => c.Name).ToList();
 
         if (deep && DismGate.IsBusy)
         {
@@ -86,12 +93,13 @@ public static class HealthCheck
             try
             {
                 var store = await ComponentStore.AnalyzeAsync(ct);
-                if (store.Error is null && store.CleanupRecommended)
+                if (store.Error is not null) notChecked.Add("component store");
+                else if (store.CleanupRecommended)
                     items.Add(R("Storage", $"Component store cleanup recommended ({Bytes((ulong)store.PotentialSavingsBytes)} reclaimable)",
                         "Windows itself flags this as worth doing.", RecommendationImpact.Low, "cleanup", "Open Cleanup"));
             }
             catch (OperationCanceledException) { throw; }
-            catch (Exception) { }
+            catch (Exception) { notChecked.Add("component store"); }
         }
 
         var ordered = items
@@ -99,14 +107,18 @@ public static class HealthCheck
             .ThenBy(i => i.Category, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        return new HealthReport { When = DateTimeOffset.Now, Items = ordered, Deep = deep };
+        return new HealthReport { When = DateTimeOffset.Now, Items = ordered, Deep = deep, NotChecked = notChecked };
     }
 
-    private static List<Recommendation> Safe(Func<List<Recommendation>> check)
+    /// <summary>The check's items, or null when it could not run. Internal for tests.</summary>
+    internal static List<Recommendation>? Safe(Func<List<Recommendation>> check)
     {
         try { return check(); }
-        catch (Exception) { return []; }
+        catch (Exception) { return null; }
     }
+
+    /// <summary>Thrown by a check whose source answered "could not read" instead of throwing.</summary>
+    private static InvalidOperationException Unread() => new("Could not be read.");
 
     private static List<Recommendation> CheckRestart()
     {
@@ -122,6 +134,7 @@ public static class HealthCheck
     {
         var list = new List<Recommendation>();
         var status = Defender.Status();
+        if (status.Mode == DefenderMode.NotAvailable && status.OtherAntivirus is null) throw Unread();
         if (status.Unprotected)
             list.Add(R("Security", "No active real-time antivirus", "Nothing is watching for malware in real time right now.",
                 RecommendationImpact.High, "security", "Open Security"));
@@ -151,10 +164,14 @@ public static class HealthCheck
     /// telemetry-block list reports nothing. Internal for tests.</summary>
     internal static List<Recommendation> HostsItems(HostsReport hosts)
     {
+        if (!hosts.Readable) throw Unread();
         var list = new List<Recommendation>();
         void Add(HostsFindingKind kind, string one, string many, string why, RecommendationImpact impact)
         {
-            var found = hosts.Findings.Where(f => f.Kind == kind).ToList();
+            // One per name: a list that blocks a site for IPv4 and again for IPv6 (0.0.0.0 and ::)
+            // counted it as two services.
+            var found = hosts.Findings.Where(f => f.Kind == kind)
+                .DistinctBy(f => f.Entry.Host, StringComparer.OrdinalIgnoreCase).ToList();
             if (found.Count == 0) return;
             string title = found.Count == 1 ? one : string.Format(System.Globalization.CultureInfo.InvariantCulture, many, found.Count);
             string examples = string.Join(" ", found.Take(3).Select(HostsFile.Describe));
@@ -191,6 +208,7 @@ public static class HealthCheck
     {
         var list = new List<Recommendation>();
         var state = FirewallRules.ProfileState();
+        if (!state.Known) throw Unread();
         if (state.AnyOff)
             list.Add(R("Firewall", "Firewall is off for a network profile",
                 "At least one Windows Firewall profile (domain, private or public) is turned off.",
@@ -249,7 +267,9 @@ public static class HealthCheck
     private static List<Recommendation> CheckScheduledTasks()
     {
         var list = new List<Recommendation>();
-        int telemetry = TaskInventory.Enumerate().Count(t => t.Stance == TaskStance.Telemetry && t.Enabled);
+        var tasks = TaskInventory.Enumerate();
+        if (tasks.Count == 0) throw Unread();   // Windows always has some
+        int telemetry = tasks.Count(t => t.Stance == TaskStance.Telemetry && t.Enabled);
         if (telemetry > 0)
             list.Add(R("Scheduled tasks", $"{telemetry} telemetry task{(telemetry == 1 ? "" : "s")} enabled",
                 "Reporting tasks you can safely turn off if you would rather they didn't run.",
@@ -261,6 +281,7 @@ public static class HealthCheck
     {
         var list = new List<Recommendation>();
         var drivers = DriverInventory.Read();
+        if (drivers.Count == 0) throw Unread();   // an empty list means the query failed
         int veryOld = drivers.Count(d => d.Age == DriverAge.VeryOld);
         int unsigned = drivers.Count(d => !d.Signed);
         if (veryOld > 0)
@@ -277,6 +298,7 @@ public static class HealthCheck
     {
         var list = new List<Recommendation>();
         var battery = BatteryHealth.ReadAsync(ct).GetAwaiter().GetResult();
+        if (battery.HasBattery && battery.Error is not null) throw Unread();
         if (battery.HasBattery && battery.WearPercent >= 50)
             list.Add(R("Battery", $"Battery health is poor ({battery.WearPercent}% capacity lost)",
                 "Runtime on battery will be noticeably shorter than when it was new.",
@@ -298,8 +320,9 @@ public static class HealthCheck
     private static List<Recommendation> CheckCrashes()
     {
         var list = new List<Recommendation>();
-        var crashes = CrashScanner.Scan(new CrashScanner.ScanOptions { Window = TimeSpan.FromDays(7), Max = 20 });
-        if (CrashesItem(crashes.Count) is { } item) list.Add(item);
+        const int max = 20;
+        var crashes = CrashScanner.Scan(new CrashScanner.ScanOptions { Window = TimeSpan.FromDays(7), Max = max });
+        if (CrashesItem(crashes.Count, max) is { } item) list.Add(item);
         return list;
     }
 
@@ -316,19 +339,25 @@ public static class HealthCheck
     }
 
     /// <summary>The crashes item, or null ("1 crash or hang", "3 crashes or hangs").</summary>
-    internal static Recommendation? CrashesItem(int count)
+    /// <param name="limit">Where the scan stopped counting: reaching it means "or more".</param>
+    internal static Recommendation? CrashesItem(int count, int limit = int.MaxValue)
         => count > 0
-            ? R("Crashes", $"{count} {(count == 1 ? "crash or hang" : "crashes or hangs")} in the last 7 days",
+            ? R("Crashes", $"{count}{(count >= limit ? " or more" : "")} {(count == 1 ? "crash or hang" : "crashes or hangs")} in the last 7 days",
                 "See Crash insights for what Windows recorded about each one.",
                 RecommendationImpact.Medium, "crashes", "Open Crash insights")
             : null;
+
+    /// <summary>Whether a recommended tweak in this state is still to do. A value of the user's
+    /// own counts (applying would change it); one that could not be read does not. Home and the
+    /// health check share this, so they cannot disagree.</summary>
+    public static bool IsOutstanding(TweakState state) => state is TweakState.Default or TweakState.Custom;
 
     private static List<Recommendation> CheckTweaks()
     {
         var list = new List<Recommendation>();
         var engine = new TweakEngine(TweakCatalog.Default);
         var all = engine.GetAllStatus();
-        int missing = all.Count(s => s.Definition.Recommended && s.State != TweakState.Applied && s.State != TweakState.NotApplicable);
+        int missing = all.Count(s => s.Definition.Recommended && IsOutstanding(s.State));
         if (missing > 0)
             list.Add(R("Tweaks", $"{missing} recommended tweak{(missing == 1 ? " is" : "s are")} not applied",
                 "Conservative, broadly safe changes you have not turned on yet.", RecommendationImpact.Low, "tweaks", "Open Tweaks"));

@@ -205,7 +205,7 @@ public sealed partial class HomePage : Page
 
     internal static string SystemInfoText()
     {
-        var info = SystemInfoProvider.Collect();
+        var info = DemoData.Active ? DemoData.PcInfo(SystemInfoProvider.Collect()) : SystemInfoProvider.Collect();
         var hub = TelemetryHub.Instance;
         var sb = new System.Text.StringBuilder();
         string version = string.IsNullOrEmpty(info.DisplayVersion) ? "" : $" {info.DisplayVersion}";
@@ -371,7 +371,7 @@ public sealed partial class HomePage : Page
         try
         {
             pending = (await TweakSession.DetectAsync())
-                .Where(s => s.Definition.Recommended && s.State == TweakState.Default)
+                .Where(s => s.Definition.Recommended && HealthCheck.IsOutstanding(s.State))
                 .Select(s => $"›  {s.Definition.Name}")
                 .ToList();
         }
