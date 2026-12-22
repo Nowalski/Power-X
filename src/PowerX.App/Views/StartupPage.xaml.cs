@@ -63,7 +63,9 @@ public sealed partial class StartupPage : Page
                 {
                     var read = StartupProvider.Enumerate().ToList();
                     return (read, BootPerformance.Read(),
-                        read.Where(e => StartupDelay.CanDelay(e) && StartupDelay.IsDelayed(e)).Select(Key).ToHashSet());
+                        // A delayed entry is switched off, and stays delayed when its program has
+                        // since gone or moved: those must still offer to remove the delay.
+                        read.Where(e => e.IsRun && (!e.Enabled || StartupDelay.CanDelay(e)) && StartupDelay.IsDelayed(e)).Select(Key).ToHashSet());
                 });
             }
         }
@@ -313,10 +315,24 @@ public sealed partial class StartupPage : Page
     private void FillMenu(MenuFlyout flyout, StartupEntry entry)
     {
         flyout.Items.Clear();
-        var open = new MenuFlyoutItem { Text = "Open file location" };
-        open.Click += (_, _) => { var r = StartupProvider.OpenLocation(entry); if (!r.Success) _ = Info("Open location", r.Message); };
-        flyout.Items.Add(open);
-        if (StartupProvider.CanRemove(entry))
+        bool delayed = _delayed.Contains(Key(entry));
+        // Only where there is a location to open: for a scheduled task, or a program that is
+        // missing, the item could only answer "No file location available".
+        if (entry.Source is StartupSource.StartupFolderUser or StartupSource.StartupFolderCommon
+            || !string.IsNullOrEmpty(entry.ExecutablePath))
+        {
+            var open = new MenuFlyoutItem { Text = "Open file location" };
+            open.Click += (_, _) => { var r = StartupProvider.OpenLocation(entry); if (!r.Success) _ = Info("Open location", r.Message); };
+            flyout.Items.Add(open);
+        }
+        if (!string.IsNullOrWhiteSpace(entry.Command))
+        {
+            var copy = new MenuFlyoutItem { Text = "Copy command" };
+            copy.Click += (_, _) => Services.Clip.SetText(entry.Command);
+            flyout.Items.Add(copy);
+        }
+        // Removing the value of a delayed entry would leave its delay task behind.
+        if (!delayed && StartupProvider.CanRemove(entry))
         {
             var remove = new MenuFlyoutItem { Text = "Remove entry" };
             remove.Click += async (_, _) => await RemoveEntry(entry);
@@ -326,8 +342,7 @@ public sealed partial class StartupPage : Page
         // A delayed entry is switched off by the delay itself, so Undo is offered whatever the
         // switch says; a new delay only for an entry that is on (a switched-off one does not
         // start at sign-in, and delaying it would start it again).
-        bool delayed = _delayed.Contains(Key(entry));
-        if (!Services.DemoData.Active && StartupDelay.CanDelay(entry) && (delayed || entry.Enabled))
+        if (!Services.DemoData.Active && (delayed || (entry.Enabled && StartupDelay.CanDelay(entry))))
         {
             flyout.Items.Add(new MenuFlyoutSeparator());
             if (delayed)
@@ -377,7 +392,10 @@ public sealed partial class StartupPage : Page
             return;
         }
 
-        var result = StartupProvider.SetEnabled(entry, sw.IsOn);
+        // Switching a delayed entry on has to take its delay task away too, or the program starts
+        // twice at every sign-in: once from the entry and once from the task.
+        bool endsDelay = sw.IsOn && _delayed.Contains(Key(entry));
+        var result = endsDelay ? StartupDelay.Undelay(entry) : StartupProvider.SetEnabled(entry, sw.IsOn);
         if (!result.Success)
         {
             sw.Toggled -= Toggle_Toggled; sw.IsOn = entry.Enabled; sw.Toggled += Toggle_Toggled;
@@ -389,6 +407,12 @@ public sealed partial class StartupPage : Page
         // keyboard focus off the switch and read every location again.
         var changed = entry with { Enabled = sw.IsOn };
         sw.Tag = changed;
+        if (endsDelay)
+        {
+            // The label and the menu of the row change with it.
+            await LoadAsync();
+            return;
+        }
         int at = _entries.IndexOf(entry);
         if (at >= 0) _entries[at] = changed;
         // A delay is only offered for an entry that is on, so the menu follows the switch.
