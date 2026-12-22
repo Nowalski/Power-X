@@ -98,7 +98,8 @@ public sealed class GpuMetricsProvider : IDisposable
             // Group engine utilisation by adapter LUID — embedded in every instance name
             // (…luid_0xHHHHHHHH_0xLLLLLLLL…) and the only way to tell two GPUs' numbers apart —
             // then by engine type. See GroupEngineLoads for how the numbers combine.
-            var byAdapterAndType = GroupEngineLoads(Pdh.ReadArray(_engineCounter), _perEngine);
+            var byProcess = new GpuProcessUsage();
+            var byAdapterAndType = GroupEngineLoads(Pdh.ReadArray(_engineCounter), _perEngine, byProcess);
 
             var dedicatedByAdapter = SumByLuid(Pdh.ReadArray(_dedicatedCounter));
             var sharedByAdapter = SumByLuid(Pdh.ReadArray(_sharedCounter));
@@ -158,6 +159,7 @@ public sealed class GpuMetricsProvider : IDisposable
                 SharedMemoryUsed = sharedTotal,
                 Timestamp = DateTimeOffset.UtcNow,
                 Adapters = perAdapter,
+                ByProcess = byProcess,
             };
 
             if (!_primed) { _primed = true; return ProviderResult<GpuMetrics>.Approximate(metrics, "priming"); }
@@ -182,7 +184,8 @@ public sealed class GpuMetricsProvider : IDisposable
     /// per counter instance.
     /// </summary>
     internal static Dictionary<long, Dictionary<string, double>> GroupEngineLoads(
-        IReadOnlyList<(string Name, double Value)> samples, Dictionary<EngineKey, EngineSum> perEngine)
+        IReadOnlyList<(string Name, double Value)> samples, Dictionary<EngineKey, EngineSum> perEngine,
+        GpuProcessUsage? byProcess = null)
     {
         perEngine.Clear();
         for (int i = 0; i < samples.Count; i++)
@@ -192,6 +195,7 @@ public sealed class GpuMetricsProvider : IDisposable
             ref var sum = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(perEngine, key, out bool existed);
             if (!existed) sum.Type = ParseEngineType(name);
             sum.Percent += value;
+            if (value > 0) byProcess?.Add(ParseIndex(name, "pid_"), key, value);
         }
 
         var result = new Dictionary<long, Dictionary<string, double>>();

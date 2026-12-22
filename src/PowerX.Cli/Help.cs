@@ -53,6 +53,7 @@ internal static class Help
         Row("powerx tasks", "Scheduled tasks with a curated stance  [--telemetry | --reviewed] [--json]");
         Row("powerx firewall", "Firewall status and broad inbound rules  [--all]");
         Row("powerx hosts", "Hosts-file entries that redirect well-known sites or block security tools and Windows Update  [--all]");
+        Row("powerx locks <path>", "Which programs have a file, or a file in a folder, open  [--json]");
         Row("powerx ports", "Listening ports, the program behind each, and which are reachable from the network  [--exposed] [--tcp | --udp] [--json]");
         Row("powerx events", "Recent event-log errors, grouped and explained  [--24h | --7d | --30d] [--warnings] [--json]");
         Row("powerx config export|import", "Save or apply a shareable tweak setup  (import --apply [--include-security-tradeoffs])");

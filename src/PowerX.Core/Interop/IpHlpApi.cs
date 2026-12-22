@@ -21,6 +21,22 @@ internal static partial class IpHlpApi
     internal static partial uint GetExtendedUdpTable(nint table, ref uint size, [MarshalAs(UnmanagedType.Bool)] bool order,
         int af, int tableClass, uint reserved);
 
+    /// <summary>MIB_TCPROW, the row SetTcpEntry takes. The only state it accepts is 12, "delete".</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct MIB_TCPROW
+    {
+        internal uint State;
+        internal uint LocalAddr;
+        internal uint LocalPort;   // network byte order, like the addresses
+        internal uint RemoteAddr;
+        internal uint RemotePort;
+    }
+
+    internal const uint MIB_TCP_STATE_DELETE_TCB = 12;
+
+    [LibraryImport("iphlpapi.dll")]
+    internal static partial uint SetTcpEntry(in MIB_TCPROW row);
+
     [LibraryImport("iphlpapi.dll")]
     private static partial uint ConvertInterfaceGuidToLuid(in Guid guid, out ulong luid);
 

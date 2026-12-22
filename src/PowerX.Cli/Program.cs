@@ -70,6 +70,7 @@ try
         "events" => EventsCommand.Run(rest),
         "config" => ConfigCommand.Run(rest),
         "doctor" or "health" => DoctorCommand.Run(rest),
+        "locks" or "inuse" => LocksCommand.Run(rest),
         "ports" or "listening" => PortsCommand.Run(rest),
         "version" or "--version" or "-v" => Version(rest),
         _ => Unknown(args[0]),

@@ -202,6 +202,21 @@ public static class ProcessActions
     internal static uint? PriorityAfterEfficiencyMode(uint current, uint? remembered) =>
         current != 0 && current != PriorityClass[ProcessPriority.Idle] ? null : remembered ?? PriorityClass[ProcessPriority.Normal];
 
+    /// <summary>Whether efficiency mode is on for the process, or null when Windows does not say.</summary>
+    public static bool? EfficiencyMode(int pid)
+    {
+        if (pid <= 4) return null;
+        nint h = ProcessNative.OpenProcess(ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
+        if (h == 0) return null;
+        try
+        {
+            var state = new ProcessNative.PROCESS_POWER_THROTTLING_STATE { Version = ProcessNative.PROCESS_POWER_THROTTLING_CURRENT_VERSION };
+            if (!ProcessNative.GetProcessInformation(h, ProcessNative.ProcessPowerThrottling, ref state, (uint)Marshal.SizeOf(state))) return null;
+            return (state.ControlMask & state.StateMask & ProcessNative.PROCESS_POWER_THROTTLING_EXECUTION_SPEED) != 0;
+        }
+        finally { ProcessNative.CloseHandle(h); }
+    }
+
     /// <summary>Toggle EcoQoS (Task Manager's "Efficiency mode").</summary>
     public static ActionResult SetEfficiencyMode(int pid, bool enabled) =>
         WithHandle(pid, ProcessNative.PROCESS_SET_INFORMATION | ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION,

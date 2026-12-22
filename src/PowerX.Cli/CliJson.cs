@@ -80,6 +80,27 @@ internal static class CliJson
         w.WriteEndObject();
     });
 
+    public static string Locks(FileLockReport report) => Write(w =>
+    {
+        w.WriteStartObject();
+        w.WriteString("path", report.Path);
+        w.WriteNumber("filesChecked", report.Checked);
+        w.WriteNumber("filesNotChecked", report.NotChecked);
+        w.WriteBoolean("capped", report.Capped);
+        w.WriteStartArray("programs");
+        foreach (var h in report.Holders)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("pid", h.Pid);
+            w.WriteString("name", h.Name);
+            w.WriteString("service", h.Service);
+            w.WriteBoolean("critical", h.Critical);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    });
+
     public static string Reboot(PendingRebootStatus status) => Write(w =>
     {
         w.WriteStartObject();

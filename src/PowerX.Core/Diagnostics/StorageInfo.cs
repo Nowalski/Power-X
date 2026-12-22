@@ -5,6 +5,8 @@ namespace PowerX.Core.Diagnostics;
 public sealed record PhysicalDiskInfo
 {
     public required string Name { get; init; }
+    /// <summary>The number Disk Management and the performance counters use; null when Windows gives none.</summary>
+    public int? Number { get; init; }
     public required string MediaType { get; init; }   // SSD / HDD / SCM / Unknown
     public required string BusType { get; init; }      // NVMe / SATA / USB / …
     public required ulong SizeBytes { get; init; }
@@ -58,7 +60,7 @@ public static class StorageInfo
             // GetRelated() needs the key property populated on the object to resolve the
             // association, and dropping it makes GetRelated throw.
             using var s = new ManagementObjectSearcher(scope,
-                new ObjectQuery("SELECT ObjectId, FriendlyName, MediaType, BusType, Size, HealthStatus FROM MSFT_PhysicalDisk"));
+                new ObjectQuery("SELECT ObjectId, DeviceId, FriendlyName, MediaType, BusType, Size, HealthStatus FROM MSFT_PhysicalDisk"));
             foreach (ManagementObject o in s.Get())
             {
                 string name = o["FriendlyName"]?.ToString()?.Trim() ?? "Disk";
@@ -66,6 +68,7 @@ public static class StorageInfo
                 list.Add(new PhysicalDiskInfo
                 {
                     Name = name,
+                    Number = int.TryParse(o["DeviceId"]?.ToString(), out int number) ? number : null,
                     MediaType = ToInt(o["MediaType"]) switch { 3 => "HDD", 4 => "SSD", 5 => "SCM", _ => "Unknown" },
                     BusType = BusName(ToInt(o["BusType"])),
                     SizeBytes = ToULong(o["Size"]),

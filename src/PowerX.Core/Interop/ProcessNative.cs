@@ -54,6 +54,10 @@ internal static partial class ProcessNative
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetProcessInformation(nint handle, int informationClass, ref PROCESS_POWER_THROTTLING_STATE info, uint size);
 
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetProcessInformation(nint handle, int informationClass, ref PROCESS_POWER_THROTTLING_STATE info, uint size);
+
     // ---- token: elevation + integrity ----
     internal const uint TOKEN_QUERY = 0x0008;
     internal const int TokenElevation = 20;

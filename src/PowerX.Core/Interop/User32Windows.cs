@@ -24,6 +24,20 @@ internal static unsafe partial class User32Windows
     [LibraryImport("user32.dll")]
     internal static partial uint GetWindowThreadProcessId(nint hwnd, out uint pid);
 
+    /// <summary>Whether the window's program has not answered it for five seconds: the test behind
+    /// "Not responding". Microsoft reserves the right to remove it, so callers catch its absence.</summary>
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsHungAppWindow(nint hwnd);
+
+    /// <summary>The real window behind the white copy Windows shows in place of one that hangs.
+    /// Exported since Windows Vista but not documented, so callers catch its absence.</summary>
+    [LibraryImport("user32.dll")]
+    internal static partial nint HungWindowFromGhostWindow(nint ghost);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetClassNameW")]
+    internal static partial int GetClassName(nint hwnd, char* name, int max);
+
     [LibraryImport("dwmapi.dll")]
     internal static partial int DwmGetWindowAttribute(nint hwnd, uint attribute, out int value, int size);
 

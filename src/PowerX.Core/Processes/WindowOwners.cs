@@ -3,6 +3,9 @@ using PowerX.Core.Interop;
 
 namespace PowerX.Core.Processes;
 
+/// <summary>The processes with a window on the desktop, and those of them that do not answer Windows.</summary>
+public sealed record WindowScan(IReadOnlySet<int> Apps, IReadOnlySet<int> Hung);
+
 /// <summary>
 /// Which processes have a window on the desktop: the test Task Manager uses for "Apps". A window
 /// counts when it is visible, has a title, is not owned by another window, is not a tool window
@@ -10,11 +13,17 @@ namespace PowerX.Core.Processes;
 /// </summary>
 public static unsafe class WindowOwners
 {
-    /// <summary>The PIDs that own at least one such window. Empty if enumeration fails.</summary>
-    public static IReadOnlySet<int> Pids()
+    private sealed class Found
     {
-        var set = new HashSet<int>();
-        var handle = GCHandle.Alloc(set);
+        public readonly HashSet<int> Apps = [];
+        public readonly HashSet<int> Hung = [];
+    }
+
+    /// <summary>The PIDs that own at least one such window. Empty if enumeration fails.</summary>
+    public static WindowScan Scan()
+    {
+        var found = new Found();
+        var handle = GCHandle.Alloc(found);
         try
         {
             User32Windows.EnumWindows(&Visit, GCHandle.ToIntPtr(handle));
@@ -27,7 +36,7 @@ public static unsafe class WindowOwners
         {
             handle.Free();
         }
-        return set;
+        return new WindowScan(found.Apps, found.Hung);
     }
 
     [UnmanagedCallersOnly]
@@ -41,13 +50,33 @@ public static unsafe class WindowOwners
             if ((User32Windows.GetWindowLongPtr(hwnd, User32Windows.GWL_EXSTYLE) & User32Windows.WS_EX_TOOLWINDOW) != 0) return 1;
             if (User32Windows.DwmGetWindowAttribute(hwnd, User32Windows.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
                 return 1;
-            User32Windows.GetWindowThreadProcessId(hwnd, out uint pid);
-            if (pid != 0 && GCHandle.FromIntPtr(state).Target is HashSet<int> set) set.Add((int)pid);
+            // In place of a window that hangs, Windows shows a copy of it that belongs to dwm.exe.
+            nint real = Behind(hwnd);
+            User32Windows.GetWindowThreadProcessId(real != 0 ? real : hwnd, out uint pid);
+            if (pid == 0 || GCHandle.FromIntPtr(state).Target is not Found found) return 1;
+            found.Apps.Add((int)pid);
+            if (real != 0 || IsHung(hwnd)) found.Hung.Add((int)pid);
         }
         catch (Exception)
         {
             // An exception must not cross back into user32; skip this window.
         }
         return 1;
+    }
+
+    private static bool IsHung(nint hwnd)
+    {
+        try { return User32Windows.IsHungAppWindow(hwnd); }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    /// <summary>The hung window <paramref name="hwnd"/> stands in for, or 0 when it is an ordinary one.</summary>
+    private static nint Behind(nint hwnd)
+    {
+        char* name = stackalloc char[8];
+        int length = User32Windows.GetClassName(hwnd, name, 8);
+        if (!new ReadOnlySpan<char>(name, Math.Max(0, length)).SequenceEqual("Ghost")) return 0;
+        try { return User32Windows.HungWindowFromGhostWindow(hwnd); }
+        catch (EntryPointNotFoundException) { return 0; }
     }
 }

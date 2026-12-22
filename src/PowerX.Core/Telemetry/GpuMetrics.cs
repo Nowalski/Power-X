@@ -44,4 +44,6 @@ public sealed record GpuMetrics
     /// adapters and the Basic Render Driver are excluded). Empty when only one adapter was found
     /// or its LUID could not be correlated, in which case the totals above already cover it.</summary>
     public IReadOnlyList<GpuAdapterUsage> Adapters { get; init; } = [];
+    /// <summary>The share of each process, or null when it was not measured.</summary>
+    public GpuProcessUsage? ByProcess { get; init; }
 }

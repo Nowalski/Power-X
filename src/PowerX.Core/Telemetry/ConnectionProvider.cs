@@ -78,6 +78,67 @@ public static class ConnectionProvider
         .ThenBy(c => c.Protocol, StringComparer.Ordinal)
         .ToList();
 
+    /// <summary>Whether <see cref="Close"/> can close it: Windows offers that only for an open IPv4
+    /// TCP connection, not for IPv6, UDP or a port that is being listened on.</summary>
+    public static bool CanClose(NetworkConnection c) =>
+        c is { Protocol: "TCP", IsListening: false, RemoteAddress: not null, State: "ESTABLISHED" or "CLOSE-WAIT" };
+
+    /// <summary>
+    /// Close one connection. The program keeps running and may open a new one straight away. The
+    /// four addresses and ports name exactly one connection, so nothing else can be hit; the owner is
+    /// checked first, because the same four can belong to another program a moment later.
+    /// </summary>
+    public static Processes.ActionResult Close(NetworkConnection c)
+    {
+        if (!CanClose(c)) return Processes.ActionResult.Fail("Windows can close only open IPv4 connections.");
+        try
+        {
+            var now = new List<NetworkConnection>();
+            ReadTcp4(now, new Dictionary<int, string>());
+            if (!now.Any(n => n.Pid == c.Pid && n.LocalAddress == c.LocalAddress && n.LocalPort == c.LocalPort
+                              && n.RemoteAddress == c.RemoteAddress && n.RemotePort == c.RemotePort))
+                return Processes.ActionResult.Fail("This connection is already closed.");
+            uint status = IpHlpApi.SetTcpEntry(Row(c));
+            return status switch
+            {
+                0 => Processes.ActionResult.Ok,
+                5 or 317 => Processes.ActionResult.Fail("Windows denied access. Closing a connection needs administrator rights."),
+                _ => Processes.ActionResult.Fail(new System.ComponentModel.Win32Exception((int)status).Message),
+            };
+        }
+        catch (Exception ex) { return Processes.ActionResult.Fail(ex.Message); }
+    }
+
+    internal static IpHlpApi.MIB_TCPROW Row(NetworkConnection c) => new()
+    {
+        State = IpHlpApi.MIB_TCP_STATE_DELETE_TCB,
+        LocalAddr = Address(c.LocalAddress),
+        LocalPort = NetPort(c.LocalPort),
+        RemoteAddr = Address(c.RemoteAddress!),
+        RemotePort = NetPort(c.RemotePort),
+    };
+
+    private static uint Address(string ip) => BitConverter.ToUInt32(IPAddress.Parse(ip).GetAddressBytes());
+    private static uint NetPort(int port) => (uint)(((port & 0xFF) << 8) | ((port >> 8) & 0xFF));
+
+    /// <summary>
+    /// Whether a row matches what was typed. Digits alone are a port or a process ID and must match
+    /// one of them in full: "80" used to list port 8080, 180 and every address with an 80 in it.
+    /// Anything else is looked for in the program's name, the addresses and the state.
+    /// </summary>
+    public static bool Matches(NetworkConnection c, string filter)
+    {
+        filter = filter.Trim();
+        if (filter.Length == 0) return true;
+        if (filter.All(char.IsAsciiDigit))
+            return int.TryParse(filter, out int n) && (c.LocalPort == n || (c.RemoteAddress is not null && c.RemotePort == n) || c.Pid == n);
+        return c.ProcessName.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || c.LocalEndpoint.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || c.RemoteEndpoint.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || c.State.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            || c.Protocol.Contains(filter, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static void ReadTable(bool udp, int af, Action<nint> parse)
     {
         uint size = 0;
