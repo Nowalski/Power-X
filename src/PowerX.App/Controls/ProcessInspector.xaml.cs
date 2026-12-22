@@ -44,6 +44,7 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
     private readonly List<Member> _members = [];
     private readonly IDisposable? _subscription;
     private int _pid;
+    private long? _startedAt;
     private string _name;
     private string? _path;
     private string? _commandLine;
@@ -159,10 +160,11 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
     }
 
     /// <summary>Show another process (a parent or child link), keeping the picker in step.</summary>
-    private void Navigate(int pid)
+    private void Navigate(ProcessInfo target)
     {
-        long? started = DemoData.Active ? null : ProcessActions.StartTimeOf(pid);
-        Show(pid, started);
+        int pid = target.Pid;
+        _name = target.Name;   // kept when it has exited meanwhile, instead of the last one's name
+        Show(pid, target.StartTime?.ToFileTime());
         if (GroupBar.Visibility == Visibility.Visible)
         {
             _pickerQuiet = true;
@@ -177,6 +179,10 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
     private static ProcessInfo? Find(int pid) =>
         TelemetryHub.Instance.LastProcesses?.Processes.FirstOrDefault(p => p.Pid == pid);
 
+    /// <summary>The PID now belongs to a process that started at another time.</summary>
+    private bool Reused(ProcessInfo info) =>
+        !DemoData.Active && _startedAt is { } then && info.StartTime?.ToFileTime() is { } now && now != then;
+
     private void Show(int pid, long? startedAt)
     {
         int version = ++_version;
@@ -187,9 +193,13 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         _commandLine = null;
         _modules = [];
 
+        _startedAt = startedAt;
         var info = Find(pid);
+        bool reused = info is not null && Reused(info);
+        if (reused) info = null;
+        _startedAt ??= info?.StartTime?.ToFileTime();
         _name = info?.Name ?? _name;
-        try { _path = info is not null ? ProcessVisuals.Instance.PathOf(info) : DemoData.Active ? null : ProcessDetailsProvider.ImagePath(pid); }
+        try { _path = info is not null ? ProcessVisuals.Instance.PathOf(info) : DemoData.Active || reused ? null : ProcessDetailsProvider.ImagePath(pid); }
         catch (Exception) { _path = null; }
 
         HeaderExe.Text = _name;
@@ -437,7 +447,8 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
     {
         if (_disposed || _exited) return;
         var info = Find(_pid);
-        if (info is null)
+        // Another program's figures must not appear under this one's name.
+        if (info is null || Reused(info))
         {
             if (!DemoData.Active) MarkExited();
             return;
@@ -513,8 +524,7 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
             Content = new TextBlock { Text = $"{p.Name}  ·  {p.Pid}", FontSize = 12 },
         };
         ToolTipService.SetToolTip(link, $"Show {p.Name} (PID {p.Pid})");
-        int pid = p.Pid;
-        link.Click += (_, _) => Navigate(pid);
+        link.Click += (_, _) => Navigate(p);
         return link;
     }
 
@@ -573,6 +583,9 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
 
     private void FilterModules()
     {
+        // Emptying the box for the next process raises TextChanged later, with no list yet: it
+        // replaced "Loading modules…" with "No module matches".
+        if (_modules.Count == 0) return;
         string q = ModuleSearch.Text.Trim();
         var shown = q.Length == 0
             ? _modules
