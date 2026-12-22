@@ -269,6 +269,8 @@
     .spec .sum dd{min-height:44px;align-items:flex-start}
     .spec .sum .copy{position:absolute;right:0;top:14px}
   }
+  /* half a hash must fit on one line, or the panel cuts its end off on a small phone */
+  @media(max-width:400px){.spec .hash code{font-size:min(.8rem,3.5vw)}}
   @media(max-width:380px){.dl-main .dl-btn{font-size:.95rem} .dl-main .dl-btn small{font-size:.84rem}}
 
   /* check and install, the second half of the same section */
