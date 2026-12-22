@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Session;
@@ -18,7 +19,10 @@ public sealed record ProcessNetTotals(int Pid, long BytesSent, long BytesReceive
 [SupportedOSPlatform("windows")]
 public sealed class NetworkUsageEtw : IDisposable
 {
-    private const string SessionName = "PowerX-KernelNetwork";
+    // Named per process: with one fixed name, a second PowerX window stopped the first one's
+    // session, whose per-process list then froze for good.
+    internal const string SessionPrefix = "PowerX-KernelNetwork";
+    private static readonly string SessionName = $"{SessionPrefix}-{Environment.ProcessId}";
     private static readonly Guid KernelNetwork = new("7dd42a49-5329-4832-8dfd-43d979153a88");
 
     // TCP v4 send/recv, TCP v6 send/recv, UDP v4 send/recv, UDP v6 send/recv
@@ -36,8 +40,7 @@ public sealed class NetworkUsageEtw : IDisposable
         if (Running) return true;
         try
         {
-            // Clear a session a previous crash may have left behind.
-            try { TraceEventSession.GetActiveSession(SessionName)?.Dispose(); } catch { }
+            StopLeftovers();
 
             _session = new TraceEventSession(SessionName, TraceEventSessionOptions.Create)
             {
@@ -46,9 +49,10 @@ public sealed class NetworkUsageEtw : IDisposable
             };
             _session.EnableProvider(KernelNetwork, TraceEventLevel.Informational);
 
-            _session.Source.AllEvents += OnEvent;
+            var source = _session.Source;
+            source.AllEvents += OnEvent;
 
-            _pump = new Thread(() => { try { _session.Source.Process(); } catch (Exception) { } })
+            _pump = new Thread(() => { try { source.Process(); } catch (Exception) { } })
             {
                 IsBackground = true,
                 Name = "PowerX-ETW",
@@ -62,6 +66,35 @@ public sealed class NetworkUsageEtw : IDisposable
             Cleanup();
             return false;
         }
+    }
+
+    /// <summary>Stop the sessions that crashed PowerX processes left behind (a kernel session
+    /// outlives the process that made it, and Windows allows only so many).</summary>
+    private static void StopLeftovers()
+    {
+        try
+        {
+            foreach (string name in TraceEventSession.GetActiveSessionNames().ToList())
+                if (IsLeftover(name, Environment.ProcessId, IsRunning))
+                    try { TraceEventSession.GetActiveSession(name)?.Stop(noThrow: true); } catch (Exception) { }
+        }
+        catch (Exception) { /* cannot list sessions: nothing to clear */ }
+
+        static bool IsRunning(int pid)
+        {
+            try { using var p = System.Diagnostics.Process.GetProcessById(pid); return p.ProcessName.StartsWith("PowerX", StringComparison.OrdinalIgnoreCase); }
+            catch (Exception) { return false; }
+        }
+    }
+
+    /// <summary>Whether a session with this name belongs to a PowerX process that is gone: the
+    /// fixed name of older versions, our own ID from an earlier process, or an ID no PowerX has now.</summary>
+    internal static bool IsLeftover(string session, int ownPid, Func<int, bool> isRunningPowerX)
+    {
+        if (session.Equals(SessionPrefix, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!session.StartsWith(SessionPrefix + "-", StringComparison.OrdinalIgnoreCase)) return false;
+        return int.TryParse(session.AsSpan(SessionPrefix.Length + 1), out int pid)
+            && (pid == ownPid || !isRunningPowerX(pid));
     }
 
     private void OnEvent(TraceEvent data)
@@ -78,10 +111,11 @@ public sealed class NetworkUsageEtw : IDisposable
             // through the generic parser). The owning PID and the byte count are, in every build
             // observed, the first two UInt32 fields of the raw payload (PID, then size) — this is
             // the same layout WPA's own network-usage view reads. Read them directly.
-            var raw = data.EventData();
-            if (raw.Length < 8) return;
-            int pid = BitConverter.ToInt32(raw, 0);
-            long size = BitConverter.ToUInt32(raw, 4);
+            // In place, not through EventData(), which copies the payload into a new array: this
+            // runs for every packet group sent or received, tens of thousands a second on a fast link.
+            if (data.EventDataLength < 8) return;
+            int pid = Marshal.ReadInt32(data.DataStart, 0);
+            long size = (uint)Marshal.ReadInt32(data.DataStart, 4);
             if (pid <= 0 || size <= 0) return;
 
             var slot = _totals.GetOrAdd(pid, static _ => new long[2]);
