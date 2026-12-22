@@ -16,8 +16,12 @@
                     <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                Text="Temporary files, caches and leftovers, grouped by kind and labelled by how safe they are to remove. Large items PowerX does not delete itself open the right Windows tool." />
                 </StackPanel>
-                <Button x:Name="RescanButton" Grid.Column="1" VerticalAlignment="Bottom" Content="Rescan" Click="Rescan_Click"
-                        ToolTipService.ToolTip="Measure every location again" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+                    <Button x:Name="StopScanButton" Content="Stop" Click="StopScan_Click" Visibility="Collapsed"
+                            ToolTipService.ToolTip="Stop measuring. The locations measured so far stay listed." />
+                    <Button x:Name="RescanButton" Content="Rescan" Click="Rescan_Click"
+                            ToolTipService.ToolTip="Measure every location again (F5)" />
+                </StackPanel>
             </Grid>
 
             <!-- The system drive: used and free, and the part of the used space the selection would free. -->

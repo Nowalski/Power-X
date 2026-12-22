@@ -72,6 +72,7 @@ public sealed partial class CleanupPage : Page
     private readonly bool _elevated;
     private bool _scanning;
     private bool _scanStopped;
+    private string? _scanError;
     private int _scanned;
     private CancellationTokenSource? _scanCts;
     private DispatcherQueueTimer? _winsxsTimer;
@@ -126,11 +127,11 @@ public sealed partial class CleanupPage : Page
         if (_scanning || CleanupSession.Running) return;
         _scanning = true;
         _scanStopped = false;
+        _scanError = null;
         _scanned = 0;
         using var cts = new CancellationTokenSource();
         _scanCts = cts;
-        RescanButton.Content = "Stop";
-        ToolTipService.SetToolTip(RescanButton, "Stop measuring. The locations measured so far stay listed.");
+        ShowStop(true);
         CleanButton.IsEnabled = false;
         RecommendedButton.IsEnabled = false;
         TotalText.Text = "Scanning…";
@@ -180,8 +181,7 @@ public sealed partial class CleanupPage : Page
         catch (Exception ex)
         {
             App.Log("Cleanup.Scan", ex);
-            TotalText.Text = "The scan failed";
-            SelectedText.Text = ex.Message;
+            _scanError = ex.Message;
         }
         finally
         {
@@ -189,13 +189,26 @@ public sealed partial class CleanupPage : Page
             if (ReferenceEquals(_scanCts, cts)) _scanCts = null;
             _scanning = false;
             ScanPanel.Visibility = Visibility.Collapsed;
-            RescanButton.Content = "Rescan";
-            ToolTipService.SetToolTip(RescanButton, "Measure every location again");
-            RescanButton.IsEnabled = !CleanupSession.Running;
+            ShowStop(false);
             foreach (var r in _rows) FillRow(r);
             UpdateTotals();
         }
     }
+
+    /// <summary>Stop is a button of its own: while it was Rescan relabelled, F5 (which presses
+    /// Rescan) stopped the scan.</summary>
+    private void ShowStop(bool scanning)
+    {
+        Button from = scanning ? RescanButton : StopScanButton, to = scanning ? StopScanButton : RescanButton;
+        var focus = from.FocusState;
+        StopScanButton.Visibility = scanning ? Visibility.Visible : Visibility.Collapsed;
+        StopScanButton.IsEnabled = scanning;
+        RescanButton.IsEnabled = !scanning && !CleanupSession.Running;
+        // The keyboard stays on the pair rather than falling back to the start of the window.
+        if (focus != FocusState.Unfocused) to.Focus(focus);
+    }
+
+    private void StopScan_Click(object sender, RoutedEventArgs e) => _scanCts?.Cancel();
 
     private void ShowScanProgress(int total)
     {
@@ -643,6 +656,15 @@ public sealed partial class CleanupPage : Page
             SelectedText.Text = "The list is measured again when the cleanup finishes.";
             return;
         }
+        // Said here, because this also runs after the failure and read "Nothing to clean up".
+        if (_scanError is { } error)
+        {
+            TotalText.Text = "The scan failed";
+            SelectedText.Text = $"{error} Press Rescan to try again.";
+            RecommendedButton.IsEnabled = false;
+            if (!CleanupSession.Running) CleanButton.IsEnabled = sel > 0;
+            return;
+        }
         int unmeasured = _rows.Count(r => !r.Target.Measured);
         TotalText.Text = all == 0
             ? (_scanStopped ? "Scan stopped" : "Nothing to clean up right now")
@@ -694,12 +716,7 @@ public sealed partial class CleanupPage : Page
         c.Width = new GridLength(1000.0 * Math.Max(0, z) / total, GridUnitType.Star);
     }
 
-    private void Rescan_Click(object sender, RoutedEventArgs e)
-    {
-        // While measuring, the same button stops the scan.
-        if (_scanning) { _scanCts?.Cancel(); return; }
-        _ = ScanAsync();
-    }
+    private void Rescan_Click(object sender, RoutedEventArgs e) => _ = ScanAsync();
 
     private void StorageLink_Click(object sender, RoutedEventArgs e) => App.Window?.Navigate("storage");
 
