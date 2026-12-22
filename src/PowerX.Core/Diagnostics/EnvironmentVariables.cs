@@ -62,6 +62,11 @@ public static partial class EnvironmentVariables
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
     }
 
+    /// <summary>The variable of this name in this scope, or null. Names ignore case, so "path"
+    /// added as new would replace Path.</summary>
+    public static EnvVar? Find(IEnumerable<EnvVar> all, string name, bool machine) =>
+        all.FirstOrDefault(v => v.Machine == machine && v.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
+
     public static ActionResult Delete(string name, bool machine) => Set(name, null, machine);
 
     /// <summary>

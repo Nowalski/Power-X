@@ -58,6 +58,11 @@ public static partial class PowerPlans
         p.Id == PowerXUltimatePerformance || p.Id == UltimatePerformanceTemplate ||
         p.Name.Contains("Ultimate", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The plans that are none of the four PowerX names: a PC maker's or the user's
+    /// own. Without them, leaving such a plan for Balanced was a one-way trip.</summary>
+    public static IReadOnlyList<PowerPlan> Others(IEnumerable<PowerPlan> plans) =>
+        plans.Where(p => p.Id != Balanced && p.Id != HighPerformance && p.Id != PowerSaver && !IsUltimate(p)).ToList();
+
     /// <summary>Create the "Ultimate Performance" plan if it is not present, then return its id.</summary>
     public static (ActionResult Result, Guid? Id) EnsureUltimatePerformance()
     {

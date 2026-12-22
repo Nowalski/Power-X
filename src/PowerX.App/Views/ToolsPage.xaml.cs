@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using PowerX.App.Services;
@@ -95,9 +96,10 @@ public sealed partial class ToolsPage : Page
             : $"{info.ChargePercent}% on battery"
               + (info.EstimatedRuntime is { } rt ? $", about {Fmt.Duration(rt)} left" : "");
 
-        BatteryHeadline.Text = info.WearPercent > 0
-            ? $"Battery health: {info.Health}, {info.WearPercent}% of original capacity lost"
-            : $"Battery: {charge}";
+        // A new battery (nothing lost) is still "good"; the charge is said once, below.
+        BatteryHeadline.Text = info.Health == "unknown" ? "Battery health: unknown"
+            : info.WearPercent > 0 ? $"Battery health: {info.Health}, {info.WearPercent}% of original capacity lost"
+            : "Battery health: good, no capacity lost";
 
         var parts = new List<string> { charge };
         if (info.DesignCapacityMwh > 0)
@@ -571,6 +573,13 @@ public sealed partial class ToolsPage : Page
         if (result == ContentDialogResult.Primary)
         {
             string text = EnvironmentVariables.FromEditorText(value.Text);
+            // "Add variable" with a name already in use replaced its value without a word (adding
+            // "path" lost the whole Path), and there is no undo.
+            if (existing is null && EnvironmentVariables.Find(EnvironmentVariables.All(), name.Text, machine) is { } taken
+                && !await Confirm($"Replace {taken.Name}?",
+                    "A variable with this name already exists. Saving replaces its whole value, and there is no undo. "
+                    + "To add to it, cancel and press Edit on its row.", "Replace"))
+                return;
             var r = await Task.Run(() => EnvironmentVariables.Set(name.Text, text, machine));
             if (!r.Success) await Info("Could not save", r.Message);
         }
@@ -698,7 +707,9 @@ public sealed partial class ToolsPage : Page
 
     private async Task RefreshPowerAsync()
     {
-        var active = await Task.Run(() => PowerPlans.List().FirstOrDefault(p => p.Active));
+        var plans = await Task.Run(PowerPlans.List);
+        var active = plans.FirstOrDefault(p => p.Active);
+        ShowOtherPlans(PowerPlans.Others(plans));
         PowerCurrent.Text = active is null
             ? "Windows did not say which power plan is active."
             : $"Current plan: {active.Name}";
@@ -710,6 +721,26 @@ public sealed partial class ToolsPage : Page
         UltimatePlan.IsChecked = active is not null
             && (active.Id == PowerPlans.PowerXUltimatePerformance || active.Id == PowerPlans.UltimatePerformanceTemplate
                 || active.Name.Contains("Ultimate", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A button for each plan beyond the four: the PC maker's or the user's own.</summary>
+    private void ShowOtherPlans(IReadOnlyList<PowerPlan> others)
+    {
+        var shown = PlanRow.Children.OfType<ToggleButton>().Where(b => b.Tag is Guid).ToList();
+        // Rebuilt only when the set changes, so the button just pressed keeps the keyboard focus.
+        if (!shown.Select(b => (Guid)b.Tag).SequenceEqual(others.Select(p => p.Id)))
+        {
+            foreach (var b in shown) PlanRow.Children.Remove(b);
+            foreach (var plan in others)
+            {
+                var id = plan.Id;
+                var button = new ToggleButton { Content = plan.Name, Tag = id };
+                button.Click += async (_, _) => await ChangePlan(() => (null, id));
+                PlanRow.Children.Add(button);
+            }
+        }
+        foreach (var b in PlanRow.Children.OfType<ToggleButton>())
+            if (b.Tag is Guid id) b.IsChecked = others.Any(p => p.Id == id && p.Active);
     }
 
     private async void Balanced_Click(object s, RoutedEventArgs e) => await ChangePlan(() => (null, PowerPlans.Balanced));
