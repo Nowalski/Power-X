@@ -352,24 +352,36 @@ public static partial class CleanupScanner
         try
         {
             using var s = new ManagementObjectSearcher(@"root\cimv2", "SELECT UsedSpace, MaxSpace FROM Win32_ShadowStorage");
-            long used = 0, max = 0;
-            int volumes = 0;
+            var volumes = new List<(ulong Used, ulong Max)>();
             foreach (ManagementObject o in s.Get())
-            {
                 using (o)
-                {
-                    used += Convert.ToInt64(o["UsedSpace"] ?? 0L, System.Globalization.CultureInfo.InvariantCulture);
-                    max += Convert.ToInt64(o["MaxSpace"] ?? 0L, System.Globalization.CultureInfo.InvariantCulture);
-                    volumes++;
-                }
-            }
-            target.SizeBytes = used;
+                    volumes.Add((Convert.ToUInt64(o["UsedSpace"] ?? 0UL, System.Globalization.CultureInfo.InvariantCulture),
+                                 Convert.ToUInt64(o["MaxSpace"] ?? 0UL, System.Globalization.CultureInfo.InvariantCulture)));
+            (target.SizeBytes, target.Detail) = ShadowStorageSummary(volumes);
             target.FileCount = 0;
-            if (volumes > 0)
-                target.Detail = $"Restore points use {FormatBytes(used)} of up to {FormatBytes(max)} reserved"
-                    + (volumes > 1 ? $" on {volumes} drives" : "");
         }
         catch (Exception) { /* not elevated, or the service is off */ }
+    }
+
+    /// <summary>
+    /// The space restore points use on every drive together, and the sentence for it. Storage set
+    /// to "no limit" (vssadmin's UNBOUNDED) reports the largest 64-bit number as its maximum: read
+    /// as a signed number that threw, and the row said the restore points took no space at all.
+    /// </summary>
+    internal static (long Used, string? Detail) ShadowStorageSummary(IReadOnlyList<(ulong Used, ulong Max)> volumes)
+    {
+        if (volumes.Count == 0) return (0, null);
+        long used = 0, max = 0;
+        bool unlimited = false;
+        foreach (var v in volumes)
+        {
+            used += (long)Math.Min(v.Used, long.MaxValue / 1024);
+            if (v.Max > long.MaxValue / 1024) unlimited = true;
+            else max += (long)v.Max;
+        }
+        return (used, $"Restore points use {FormatBytes(used)}"
+            + (unlimited ? " with no size limit set" : $" of up to {FormatBytes(max)} reserved")
+            + (volumes.Count > 1 ? $" on {volumes.Count} drives" : ""));
     }
 
     internal static string FormatBytes(long b)

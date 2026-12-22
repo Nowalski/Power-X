@@ -118,7 +118,8 @@ public static class CleanupInsights
 
     public static CleanupSafety SafetyOf(string id) => id switch
     {
-        "recycle-bin" or "user-temp" or "windows-temp" or "wu-cache" or "delivery-opt" or "gpu-installers" => CleanupSafety.Safe,
+        "recycle-bin" or "user-temp" or "windows-temp" or "wu-cache" or "delivery-opt" or "gpu-installers"
+            or "wu-reset-backups" => CleanupSafety.Safe,
         "crash-dumps" or "kernel-dumps" or "setup-logs" => CleanupSafety.KeepUntilDiagnosed,
         "npm-cache" or "yarn-cache" or "pip-cache" or "nuget-cache" or "gradle-cache" or "cargo-cache"
             or "spotify-cache" or "steam-cache" => CleanupSafety.Redownloads,

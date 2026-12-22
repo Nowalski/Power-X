@@ -209,7 +209,10 @@ public static partial class CleanupScanner
                     W("Logs", "CBS"),
                     W("Logs", "DISM"),
                     W("Panther"),
-                    W("SoftwareDistribution", "DataStore", "Logs"),
+                    // Not SoftwareDistribution\DataStore\Logs: those are the transaction logs of the
+                    // Windows Update database, not text logs. Deleted while the service is stopped
+                    // after a crash or power cut, the database cannot be repaired from them and the
+                    // update history goes with it.
                 ],
             },
             new CleanupTarget
@@ -225,8 +228,11 @@ public static partial class CleanupScanner
             new CleanupTarget
             {
                 Id = "inet-cache", Name = "Legacy internet cache", RecommendedDefault = true,
-                Description = "The old WinINet / Internet Explorer cache still used by some apps and installers. Rebuilds on its own.",
-                Paths = User(@"Microsoft\Windows\INetCache"), PresetSkipReason = userSkip,
+                Description = "The old WinINet / Internet Explorer cache still used by some apps and installers. Rebuilds on its own. Attachments opened from Outlook are kept in a folder next to it and are not touched.",
+                // Only the web cache itself. INetCache also holds Content.Outlook, where Outlook
+                // puts an attachment opened from a mail: whoever edits it there and presses Save
+                // has their only copy in that folder. Content.Word and Content.MSO are Office's.
+                Paths = User(@"Microsoft\Windows\INetCache\IE", @"Microsoft\Windows\INetCache\Low\IE"), PresetSkipReason = userSkip,
             },
             new CleanupTarget
             {
@@ -509,7 +515,10 @@ public static partial class CleanupScanner
             yield return new CleanupTarget
             {
                 Id = "gpu-installers", Name = "Graphics driver installer leftovers", Paths = gpu, NeedsAdmin = true, RecommendedDefault = true,
-                Description = "Setup files the NVIDIA and AMD driver installers unpacked to C:\\NVIDIA\\DisplayDriver and C:\\AMD. The driver is already installed; download a fresh installer if you ever need it again.",
+                // An installer that has just unpacked and is waiting for the user to click Next
+                // holds few of its files open; without an age they were deleted under it.
+                MinAge = TempMinAge,
+                Description = "Setup files the NVIDIA and AMD driver installers unpacked to C:\\NVIDIA\\DisplayDriver and C:\\AMD. Files unpacked in the last 24 hours are left alone, in case an installer is still open; download a fresh installer if you ever need one again.",
             };
     }
 
@@ -777,8 +786,38 @@ public static partial class CleanupScanner
             yield return new CleanupTarget
             {
                 Id = "upgrade-leftovers", Name = "Windows upgrade leftovers", Paths = upgrade, NeedsAdmin = true,
-                Description = "Staging folders a feature update, the Media Creation Tool or a reset left at the root of C: ($Windows.~BT, $Windows.~WS, $GetCurrent, $SysReset). Do not clean while an update is downloading or waiting for a restart; it would start over.",
+                Description = "Staging folders a feature update, the Media Creation Tool or a reset left at the root of C: ($Windows.~BT, $Windows.~WS, $GetCurrent, $SysReset). Do not clean while an update is downloading or waiting for a restart; it would start over. If you upgraded recently, cleaning also ends the option to go back to the previous Windows.",
             };
+
+        // "Reset Windows Update components" on the Repair page moves the update caches aside
+        // under a new name on every run and nothing ever removed them, so each reset left up to
+        // several GB behind for good.
+        var aside = new[] { env.Windows, Path.Combine(env.Windows, "System32") }
+            .SelectMany(dir => SubfolderNames(dir).Where(IsUpdateCacheAside)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).Select(n => Path.Combine(dir, n)))
+            .Where(HasEntries).ToArray();
+        if (aside.Length > 0)
+            yield return new CleanupTarget
+            {
+                Id = "wu-reset-backups", Name = "Old Windows Update caches", Paths = aside, NeedsAdmin = true,
+                Description = "Copies of the Windows Update folders that a Windows Update reset set aside (SoftwareDistribution.old and catroot2.old). Windows has built new ones and does not use these. Clean them once updates install normally again.",
+            };
+    }
+
+    /// <summary>A Windows Update cache folder that a reset renamed: "SoftwareDistribution.old" or
+    /// "catroot2.old" (what most guides use), or PowerX's own name with the date and time
+    /// (<see cref="CommandRunner.AsideName"/>). Never the live folders.</summary>
+    internal static bool IsUpdateCacheAside(string name) => UpdateCacheAside().IsMatch(name);
+
+    [GeneratedRegex(@"\A(?:SoftwareDistribution|catroot2)\.old(?:-[0-9]{8}-[0-9]{6}(?:-[0-9]{1,3})?)?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UpdateCacheAside();
+
+    /// <summary>The folder has something in it: the cleanup leaves an emptied root in place, and an
+    /// empty one is not worth a row.</summary>
+    private static bool HasEntries(string dir)
+    {
+        try { return Directory.EnumerateFileSystemEntries(dir).Any(); }
+        catch (Exception) { return false; }
     }
 
     // ---------------------------------------------------------------- report only

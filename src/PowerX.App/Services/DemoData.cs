@@ -560,6 +560,7 @@ internal static class DemoData
             T("user-temp", "Temporary files (your account)", "The per-user %TEMP% folder. Files changed in the last 24 hours and anything an app still has open are left alone.", 3_870_000_000, 18_204, rec: true, detail: "212 files newer than 24 hours left alone", recent: 212),
             T("windows-temp", "Temporary files (Windows)", "C:\\Windows\\Temp, shared scratch space. Files changed in the last 24 hours are left alone.", 612_000_000, 1_930, rec: true, admin: true),
             T("wu-cache", "Windows Update download cache", "Already-installed update packages under SoftwareDistribution\\Download. Safe to clear; Windows re-downloads if needed.", 1_420_000_000, 96, rec: true, admin: true),
+            T("wu-reset-backups", "Old Windows Update caches", "Copies of the Windows Update folders that a Windows Update reset set aside. Windows does not use these. Clean them once updates install normally again.", 2_640_000_000, 1_312, admin: true),
             T("delivery-opt", "Delivery Optimization cache", "Update pieces Windows keeps to share with other PCs. Nothing is lost.", 880_000_000, 41, rec: true, admin: true),
             T("thumb-cache", "Thumbnail cache", "Explorer's thumbnail database. Rebuilds automatically (first browse of a folder is slower).", 214_000_000, 9),
             T("dx-shader", "DirectX / GPU shader cache", "Compiled shaders from DirectX and the graphics driver. They rebuild automatically; the first launch of a game afterwards is slower.", 1_060_000_000, 3_320),
