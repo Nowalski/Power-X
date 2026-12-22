@@ -50,7 +50,8 @@ public static partial class FileSignature
         SignatureInfo info;
         try { info = Verify(path); }
         catch (Exception) { info = new SignatureInfo(SignatureStatus.VerificationUnavailable); }
-        Cache[path] = (written, info);
+        // "Could not be checked" is about this moment (the file was locked), not about the file.
+        if (info.Status != SignatureStatus.VerificationUnavailable) Cache[path] = (written, info);
         return info;
     }
 
@@ -67,6 +68,13 @@ public static partial class FileSignature
     internal static bool IsNoSignature(int hr) =>
         hr is TRUST_E_NOSIGNATURE or TRUST_E_SUBJECT_FORM_UNKNOWN or TRUST_E_PROVIDER_UNKNOWN;
 
+    internal const int CRYPT_E_FILE_ERROR = unchecked((int)0x80092003);
+
+    /// <summary>The file could not be read (locked by another program, access denied, empty), which
+    /// says nothing about its signature: CRYPT_E_FILE_ERROR or a plain Win32 error (0x8007....).</summary>
+    internal static bool IsUnreadable(int hr) =>
+        hr == CRYPT_E_FILE_ERROR || (hr & unchecked((int)0xFFFF0000)) == unchecked((int)0x80070000);
+
     /// <summary>The status for a WinVerifyTrust result and the leaf certificate's name.</summary>
     internal static SignatureInfo Classify(int hr, string? signer)
     {
@@ -76,6 +84,7 @@ public static partial class FileSignature
             return new SignatureInfo(microsoft ? SignatureStatus.MicrosoftSigned : SignatureStatus.Signed, signer);
         }
         if (IsNoSignature(hr)) return new SignatureInfo(SignatureStatus.Unsigned);
+        if (IsUnreadable(hr)) return new SignatureInfo(SignatureStatus.VerificationUnavailable);
         return new SignatureInfo(SignatureStatus.Invalid, signer);
     }
 

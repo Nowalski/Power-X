@@ -82,6 +82,7 @@ public static partial class ShellLauncher
         SecurityIdentifier? me;
         using (var identity = WindowsIdentity.GetCurrent()) me = identity.User;   // holds a token handle
 
+        bool noSplit = RunsWithoutSplitTokens();
         string? lastError = null;
         foreach (var name in ParentCandidates)
         {
@@ -99,7 +100,7 @@ public static partial class ShellLauncher
 
                     using var parent = OpenProcess(PROCESS_CREATE_PROCESS | PROCESS_QUERY_LIMITED_INFORMATION, false, parentId);
                     if (parent.IsInvalid) continue;
-                    if (!IsUnelevatedProcessOf(parent, me)) continue;
+                    if (!IsUsableParent(parent, me, noSplit)) continue;
 
                     int err = CreateWithParent(parent, file, commandLine, out pid);
                     if (err == 0) return null;
@@ -138,14 +139,36 @@ public static partial class ShellLauncher
         return $"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encoded}";
     }
 
-    private static bool IsUnelevatedProcessOf(SafeProcessHandle process, SecurityIdentifier? user)
+    /// <summary>
+    /// PowerX is elevated although Windows never split this user's rights in two: UAC is switched
+    /// off, or this is the built-in Administrator. Everything this user starts is elevated then,
+    /// the desktop included, so there is no process with fewer rights to borrow. Without this
+    /// check every web link and report failed to open on such a PC.
+    /// </summary>
+    private static bool RunsWithoutSplitTokens()
+    {
+        using var self = Process.GetCurrentProcess();
+        if (!OpenProcessToken(self.SafeHandle, TOKEN_QUERY, out var token)) return false;
+        using (token)
+            return GetTokenInformation(token, TokenElevation, out int elevated, sizeof(int), out _)
+                && GetTokenInformation(token, TokenElevationType, out int type, sizeof(int), out _)
+                && NoSplitToken(elevated != 0, type);
+    }
+
+    /// <summary>TokenElevationTypeDefault (1) has no lesser twin; Full (2) is an elevated half.</summary>
+    internal static bool NoSplitToken(bool elevated, int elevationType) => elevated && elevationType == TokenElevationTypeDefault;
+
+    /// <summary>A process of this user that programs may be started from: an unelevated one, or
+    /// any of theirs where nothing of theirs is unelevated (see <see cref="RunsWithoutSplitTokens"/>).
+    /// Another user's is never used.</summary>
+    private static bool IsUsableParent(SafeProcessHandle process, SecurityIdentifier? user, bool allowElevated)
     {
         if (!OpenProcessToken(process, TOKEN_QUERY, out var token)) return false;
         using (token)
         {
-            if (!GetTokenInformation(token, TokenElevation, out int elevated, sizeof(int), out _) || elevated != 0)
+            if (!GetTokenInformation(token, TokenElevation, out int elevated, sizeof(int), out _) || (elevated != 0 && !allowElevated))
                 return false;
-            if (user is null) return true;
+            if (user is null) return elevated == 0;
             try
             {
                 using var identity = new WindowsIdentity(token.DangerousGetHandle());
@@ -212,6 +235,8 @@ public static partial class ShellLauncher
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
     private const uint TOKEN_QUERY = 0x0008;
     private const int TokenElevation = 20;
+    private const int TokenElevationType = 18;
+    private const int TokenElevationTypeDefault = 1;
     private const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
     // A console program started with a borrowed parent cannot attach to the caller's console
     // (it fails with STATUS_DLL_INIT_FAILED), so it always gets its own. GUI programs ignore it.

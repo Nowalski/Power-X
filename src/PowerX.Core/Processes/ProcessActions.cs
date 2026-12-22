@@ -194,6 +194,14 @@ public static class ProcessActions
     internal static uint? TakeRememberedPriority(int pid, long? started) =>
         PriorityBeforeEco.TryRemove((pid, started ?? 0), out var saved) && saved != 0 ? saved : null;
 
+    /// <summary>
+    /// The priority class to give a process when its efficiency mode is turned off: the one it had
+    /// before, Normal when that was never seen. Null (leave it alone) when it is no longer at Idle:
+    /// the user, or the program, picked another priority meanwhile, and that choice was overwritten.
+    /// </summary>
+    internal static uint? PriorityAfterEfficiencyMode(uint current, uint? remembered) =>
+        current != 0 && current != PriorityClass[ProcessPriority.Idle] ? null : remembered ?? PriorityClass[ProcessPriority.Normal];
+
     /// <summary>Toggle EcoQoS (Task Manager's "Efficiency mode").</summary>
     public static ActionResult SetEfficiencyMode(int pid, bool enabled) =>
         WithHandle(pid, ProcessNative.PROCESS_SET_INFORMATION | ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION,
@@ -225,9 +233,9 @@ public static class ProcessActions
         }
         else
         {
-            // restore what the user had; fall back to Normal only if we never recorded it
-            uint restore = TakeRememberedPriority(pid, started) ?? PriorityClass[ProcessPriority.Normal];
-            ProcessNative.SetPriorityClass(h, restore);
+            uint? remembered = TakeRememberedPriority(pid, started);
+            if (PriorityAfterEfficiencyMode(ProcessNative.GetPriorityClass(h), remembered) is { } restore)
+                ProcessNative.SetPriorityClass(h, restore);
         }
         return ActionResult.Ok;
     }
