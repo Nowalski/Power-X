@@ -67,7 +67,7 @@
                 </VisualStateManager.VisualStateGroups>
 
                 <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
-                    <StackPanel Spacing="8">
+                    <StackPanel Spacing="10">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <TextBlock Text="Specification" Style="{StaticResource SectionHeaderStyle}" />
                             <ctl:InfoButton Title="Reading these"
@@ -99,15 +99,22 @@
                 </Border>
 
                 <Border x:Name="CoresCard" Grid.Row="0" Grid.Column="1" Style="{StaticResource CardStyle}" VerticalAlignment="Top">
-                    <StackPanel Spacing="8">
+                    <StackPanel Spacing="10">
                         <TextBlock Text="Logical processors" Style="{StaticResource SectionHeaderStyle}" />
                         <Border Style="{StaticResource CardDividerStyle}" />
+                        <!-- Columns: one 20-pixel row per logical processor made a very long page
+                             on a 32 or 64 thread machine. -->
                         <ItemsControl x:Name="Cores">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ctl:WrapPanel MinItemWidth="200" HorizontalSpacing="20" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="local:CoreVm">
                                     <Grid ColumnSpacing="10" Padding="0,3">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="46" />
+                                            <ColumnDefinition Width="54" />
                                             <ColumnDefinition Width="*" MinWidth="60" />
                                             <ColumnDefinition Width="46" />
                                         </Grid.ColumnDefinitions>

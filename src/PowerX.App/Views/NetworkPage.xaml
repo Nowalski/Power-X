@@ -47,7 +47,7 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="10">
                     <TextBlock Text="Diagnostics" Style="{StaticResource SectionHeaderStyle}" />
                     <Border Style="{StaticResource CardDividerStyle}" />
                     <Grid ColumnSpacing="8">
@@ -74,7 +74,7 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="10">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -92,7 +92,7 @@
             <StackPanel x:Name="Interfaces" Spacing="10" />
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="10">
                     <TextBlock Text="Listening ports" Style="{StaticResource SectionHeaderStyle}" />
                     <Border Style="{StaticResource CardDividerStyle}" />
                     <TextBlock x:Name="ListenSummary" Style="{StaticResource MutedStyle}" Text="Scanning…" />
@@ -136,7 +136,7 @@
             </Border>
 
             <Border x:Name="ProcNetCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="10">
                     <TextBlock Text="Per-process network use" Style="{StaticResource SectionHeaderStyle}" />
                     <Border Style="{StaticResource CardDividerStyle}" />
                     <TextBlock x:Name="ProcNetSummary" Style="{StaticResource MutedStyle}" Text="Measuring…" />
@@ -175,7 +175,7 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
+                <StackPanel Spacing="10">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
