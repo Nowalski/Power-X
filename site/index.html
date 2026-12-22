@@ -573,7 +573,7 @@ powerx <i>config export</i> my-setup.json</pre>
             <a class="btn dl-btn" id="dlPortable" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.34/PowerX-0.1.34-portable-win-x64.zip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg><span id="dlPortableLabel">Download zip</span><small id="dlZipSize" hidden></small></a>
           </div>
           <dl class="spec">
-            <div><dt>Data</dt><dd>Settings and history go to <code>%LOCALAPPDATA%\PowerX</code>, system reports and downloaded updates to <code>%ProgramData%\PowerX</code>.</dd></div>
+            <div><dt>Data</dt><dd>Settings and history go to <code>%LOCALAPPDATA%\PowerX</code>, repair reports and downloaded updates to <code>%ProgramData%\PowerX</code>.</dd></div>
             <div><dt>File</dt><dd><code id="dlPortableName">PowerX-0.1.34-portable-win-x64.zip</code></dd></div>
             <div class="sum"><dt>SHA-256</dt><dd><span id="dlZipHash">See <a class="dl-sums" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.34/SHA256SUMS.txt">SHA256SUMS.txt</a></span><button type="button" class="copy" data-copy="dlZipHash" aria-label="Copy the SHA-256 of the portable zip" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 5.5V5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5v8.5A1.5 1.5 0 0 0 5.5 15"/></svg><span>Copy</span></button></dd></div>
           </dl>
@@ -672,6 +672,11 @@ powerx <i>config export</i> my-setup.json</pre>
       tabs.push({ b: b, p: p });
     });
   });
+  /* on narrow windows the menu is a sideways strip: tell screen readers which way it runs */
+  var narrow = window.matchMedia("(max-width:900px)"),
+      orient = function () { rail.setAttribute("aria-orientation", narrow.matches ? "horizontal" : "vertical"); };
+  narrow.addEventListener("change", orient);
+  orient();
   /* Home is already the picture at the top, so start with the page people open most. */
   pick(Math.max(0, tabs.findIndex(function (t) { return t.p.id === "page-processes"; })));
 
