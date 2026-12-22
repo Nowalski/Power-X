@@ -77,6 +77,7 @@ public sealed class ProcessRow : INotifyPropertyChanged
     private ulong _totalRam;
     private int _threadsRaw = -1;
     private int _memberCount = -1;
+    private bool _expanded;
     private string? _monogramFor;
 
     public ProcessRowKind Kind { get => _kind; private set => Set(ref _kind, value); }
@@ -190,6 +191,7 @@ public sealed class ProcessRow : INotifyPropertyChanged
         NameWeight = FontWeights.SemiBold;
         NameMargin = new Thickness(4, 0, 0, 0);
         ChevronVisibility = Visibility.Visible;
+        _expanded = expanded;
         ChevronGlyph = expanded ? "" : "";
         SetCells(g.CpuPercent, g.WorkingSetBytes, g.IoBytesPerSec, g.ThreadCount, totalRam);
         SetIcon(icon, display);
@@ -256,7 +258,7 @@ public sealed class ProcessRow : INotifyPropertyChanged
     /// its content's text, which was this class's name.</summary>
     public override string ToString() => IsSection
         ? SectionTitle
-        : $"{DisplayName}, {(IsGroup ? $"{_memberCount} processes" : $"PID {PidText}")}, CPU {(_cpuRaw < 0.05 ? "idle" : CpuText)}, memory {WorkingSet}, disk {Io}";
+        : $"{DisplayName}, {(IsGroup ? $"{_memberCount} processes, {(_expanded ? "expanded" : "collapsed")}" : $"PID {PidText}")}, CPU {(_cpuRaw < 0.05 ? "idle" : CpuText)}, memory {WorkingSet}, disk {Io}";
 
     public ulong WorkingSetBytes => _memRaw == ulong.MaxValue ? 0 : _memRaw;
 

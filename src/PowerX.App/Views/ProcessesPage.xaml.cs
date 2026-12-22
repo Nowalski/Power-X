@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -92,6 +93,10 @@ public sealed partial class ProcessesPage : Page
         _rowMenu.OverlayInputPassThroughElement = List;
         _totalRam = TelemetryHub.Instance.LastMemory?.Value?.TotalPhysical ?? 0;
         GroupButton.IsChecked = _grouped;
+        ExpandAllItem.IsEnabled = CollapseAllItem.IsEnabled = _grouped;
+        // Until the first snapshot arrives the list says so instead of being blank.
+        EmptyText.Text = "Reading processes…";
+        EmptyText.Visibility = Visibility.Visible;
         CpuSpark.Accent = Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5);
         MemSpark.Accent = Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0);
         DiskSpark.Accent = Color.FromArgb(0xFF, 0xE0, 0x9B, 0x3A);
@@ -136,7 +141,7 @@ public sealed partial class ProcessesPage : Page
     /// on (see <see cref="ProcessActions.EndTask(int, long?)"/>).</param>
     /// <param name="Members">For a group, every process in it (PID and start time); null for one process.</param>
     private sealed record ProcTarget(int Pid, string Name, string Display, long? StartedAt = null,
-        IReadOnlyList<(int Pid, long? StartedAt)>? Members = null)
+        IReadOnlyList<(int Pid, long? StartedAt)>? Members = null, string? Path = null)
     {
         public bool IsGroup => Members is { Count: > 1 };
     }
@@ -145,10 +150,17 @@ public sealed partial class ProcessesPage : Page
     {
         if (!_lineByKey.TryGetValue(key, out var line) || line.Kind == ProcessRowKind.Section) return null;
         if (line.Group is { Members.Count: > 1 } g)
-            return new ProcTarget(g.Main.Pid, g.Name, line.Display, ProcessActions.StartTimeOf(g.Main.Pid),
-                g.Members.Select(m => (m.Pid, ProcessActions.StartTimeOf(m.Pid))).ToList());
-        return line.Pid > 0 ? new ProcTarget(line.Pid, line.Name, line.Display, ProcessActions.StartTimeOf(line.Pid)) : null;
+            return new ProcTarget(g.Main.Pid, g.Name, line.Display, StartedAt(g.Main),
+                g.Members.Select(m => (m.Pid, StartedAt(m))).ToList(), line.Path);
+        return line.Process is { Pid: > 0 } p
+            ? new ProcTarget(p.Pid, line.Name, line.Display, StartedAt(p), Path: line.Path)
+            : line.Group is { } one ? new ProcTarget(one.Main.Pid, line.Name, line.Display, StartedAt(one.Main), Path: line.Path) : null;
     }
+
+    /// <summary>The start time as the snapshot on screen saw it. Asking Windows now would give
+    /// the start time of whatever has the PID by now: with the list frozen, a process that had
+    /// exited and whose ID was taken over was ended in the old one's place.</summary>
+    private static long? StartedAt(ProcessInfo p) => p.StartTime?.ToFileTime() ?? ProcessActions.StartTimeOf(p.Pid);
 
     private MenuFlyout _rowMenu = null!;
 
@@ -226,7 +238,30 @@ public sealed partial class ProcessesPage : Page
             Render(snap, resort: false);
     }
 
-    private bool HoldOrder => _pointerOverList || DateTime.UtcNow < _holdUntil;
+    /// <summary>The keyboard holds the order as the pointer does: the arrow keys step from the
+    /// focused line, and a screen reader reads it, so it must not turn into another process.</summary>
+    private bool HoldOrder => _pointerOverList || DateTime.UtcNow < _holdUntil || KeyboardInList();
+
+    private bool KeyboardInList()
+    {
+        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not Control { FocusState: FocusState.Keyboard } focused)
+            return false;
+        for (DependencyObject? d = focused; d is not null; d = VisualTreeHelper.GetParent(d))
+            if (ReferenceEquals(d, List)) return true;
+        return false;
+    }
+
+    // The line that last took focus. The list's focus stays on a slot, so after a line above it
+    // has gone (a process exited) the focus is moved to where the line is now.
+    private string _focusKey = "";
+
+    private void FollowFocus()
+    {
+        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not ListViewItem { FocusState: FocusState.Keyboard } item
+            || List.ItemFromContainer(item) is not ProcessRow row || row.Key == _focusKey) return;
+        if (_ranks.TryGetValue(_focusKey, out int i) && List.ContainerFromIndex(i) is ListViewItem now)
+            now.Focus(FocusState.Keyboard);
+    }
 
     private void OnTick(object? sender, EventArgs e)
     {
@@ -248,7 +283,7 @@ public sealed partial class ProcessesPage : Page
     private void UpdateSummary(ProcessSnapshot snap)
     {
         string state = FreezeButton.IsChecked == true ? " · frozen"
-            : HoldOrder ? " · order held while you point at the list" : "";
+            : HoldOrder ? " · order held while you use the list" : "";
         Summary.Text = $"{snap.TotalProcesses:N0} processes · {snap.TotalThreads:N0} threads{state}";
     }
 
@@ -392,7 +427,8 @@ public sealed partial class ProcessesPage : Page
 
         // A process that has exited is forgotten, so its PID being reused later selects nothing.
         // One that is only hidden by the filter stays selected for when the filter is cleared.
-        if (_selectedKey.Length > 0 && !aliveKeys.Contains(_selectedKey)) _selectedKey = "";
+        // Nor does a new process that took the ID between two refreshes inherit the selection.
+        if (_selectedKey.Length > 0 && (!aliveKeys.Contains(_selectedKey) || PidTakenOver(_selectedKey))) _selectedKey = "";
 
         // A filter that matches nothing must not leave a blank list.
         bool none = shown.Count == 0 && filter.Length > 0;
@@ -428,6 +464,7 @@ public sealed partial class ProcessesPage : Page
             }
             row.SelectionOpacity = line.Key == _selectedKey ? 1 : 0;
         }
+        FollowFocus();
         // A row object can change kind in place (a process slot becomes a section title), which
         // raises no ContainerContentChanging, so the realized containers are brought up to date
         // here. Only those: asking ContainerFromIndex for every row cost a WinRT call per process.
@@ -567,9 +604,17 @@ public sealed partial class ProcessesPage : Page
 
     // ---------------------------------------------------------------- selection and keys
 
+    private long? _selectedStart;
+
+    private bool PidTakenOver(string key) =>
+        !DemoData.Active && _selectedStart is { } then && key.StartsWith("p:", StringComparison.Ordinal)
+        && int.TryParse(key.AsSpan(2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int pid)
+        && _shownSnap?.Processes.FirstOrDefault(p => p.Pid == pid)?.StartTime?.ToFileTime() is { } now && now != then;
+
     private void SelectKey(string key)
     {
         _selectedKey = key;
+        _selectedStart = _lineByKey.TryGetValue(key, out var line) ? line.Process?.StartTime?.ToFileTime() : null;
         for (int i = 0; i < _rows.Count; i++)
             _rows[i].SelectionOpacity = key.Length > 0 && _rows[i].Key == key ? 1 : 0;
         UpdateCommandBar();
@@ -592,8 +637,11 @@ public sealed partial class ProcessesPage : Page
     private void List_GotFocus(object sender, RoutedEventArgs e)
     {
         if (e.OriginalSource is ListViewItem { FocusState: FocusState.Keyboard } item &&
-            List.ItemFromContainer(item) is ProcessRow { IsSection: false } row)
-            SelectKey(row.Key);
+            List.ItemFromContainer(item) is ProcessRow row)
+        {
+            _focusKey = row.Key;
+            if (!row.IsSection) SelectKey(row.Key);
+        }
     }
 
     /// <summary>Task Manager's keys: Right and Left open and close a group (Left on a process in
@@ -601,6 +649,8 @@ public sealed partial class ProcessesPage : Page
     private async void List_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (!_lineByKey.TryGetValue(_selectedKey, out var line)) return;
+        // A held Enter or Delete repeats: it queued one dialog per repeat.
+        if (e.KeyStatus.WasKeyDown && e.Key is VirtualKey.Enter or VirtualKey.Delete) return;
         switch (e.Key)
         {
             case VirtualKey.Right when line.Kind == ProcessRowKind.Group && !_expanded.Contains(line.Key):
@@ -608,7 +658,7 @@ public sealed partial class ProcessesPage : Page
             case VirtualKey.Left when line.Kind == ProcessRowKind.Group && _expanded.Contains(line.Key):
                 SetExpanded(line.Key, false); e.Handled = true; break;
             case VirtualKey.Left when line.ParentKey is { } parent:
-                SelectKey(parent); e.Handled = true; break;
+                SelectKey(parent); _focusKey = parent; FollowFocus(); e.Handled = true; break;
             case VirtualKey.Enter:
                 e.Handled = true;
                 if (TargetFor(line.Key) is { } t) await ShowDetails(t);
@@ -682,6 +732,7 @@ public sealed partial class ProcessesPage : Page
     private void Group_Click(object sender, RoutedEventArgs e)
     {
         _grouped = GroupButton.IsChecked == true;
+        ExpandAllItem.IsEnabled = CollapseAllItem.IsEnabled = _grouped;
         AppSettings.Current.ProcessGrouping = _grouped;
         AppSettings.Current.Save();
         _ranks.Clear();
@@ -1032,6 +1083,13 @@ public sealed partial class ProcessesPage : Page
             _labels[key].Text = key != _sortKey ? label : key == "name" ? $"{label} {arrow}" : $"{arrow} {label}";
             _labels[key].FontWeight = key == _sortKey ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
         }
+        // A button holding two TextBlocks has no name of its own for a screen reader.
+        foreach (var (key, button) in HeaderButtons())
+        {
+            string column = cols.First(c => c.key == key).label;
+            AutomationProperties.SetName(button, key != _sortKey ? $"Sort by {column}"
+                : $"{column}, sorted {(_sortDesc ? "descending" : "ascending")}");
+        }
     }
 
     // ---------------------------------------------------------------- context menu
@@ -1066,7 +1124,8 @@ public sealed partial class ProcessesPage : Page
             foreach (var (pid, started) in members)
             {
                 var r = ProcessActions.EndTask(pid, started);
-                if (!r.Success) { failures++; failed ??= r; }
+                // A helper that quit when its parent was ended is gone, which is what was asked.
+                if (!ProcessActions.Ended(r)) { failures++; failed ??= r; }
             }
             if (failed is { } f)
                 Report(new ActionResult(false, $"{failures} of {members.Count} processes could not be ended. {f.Message}"), "End task");
@@ -1129,14 +1188,19 @@ public sealed partial class ProcessesPage : Page
     private void OpenLocation_Click(object sender, RoutedEventArgs e)
     {
         if (_menuTarget is not { } r) return;
-        Report(ProcessActions.OpenFileLocation(ProcessDetailsProvider.ImagePath(r.Pid)), "Open file location");
+        Report(ProcessActions.OpenFileLocation(PathFor(r)), "Open file location");
     }
 
     private void CopyPath_Click(object sender, RoutedEventArgs e)
     {
         if (_menuTarget is not { } r) return;
-        Copy(ProcessDetailsProvider.ImagePath(r.Pid) ?? r.Name);
+        Copy(PathFor(r) ?? r.Name);
     }
+
+    /// <summary>The path the line was drawn with. The demo's PIDs are made up, so none is read
+    /// from whatever real process has that number.</summary>
+    private static string? PathFor(ProcTarget r) =>
+        r.Path ?? (DemoData.Active ? null : ProcessDetailsProvider.ImagePath(r.Pid));
 
     private void CopyPid_Click(object sender, RoutedEventArgs e)
     { if (_menuTarget is { } r) Copy(r.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture)); }

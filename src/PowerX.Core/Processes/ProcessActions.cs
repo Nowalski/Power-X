@@ -130,7 +130,7 @@ public static class ProcessActions
 
     /// <summary>The process is gone: ended now, or it had already exited by the time PowerX got to
     /// it (a helper that quit with its parent), which is not a failure to end it.</summary>
-    internal static bool Ended(ActionResult r) => r.Success || r.Message is AlreadyEnded or Replaced;
+    public static bool Ended(ActionResult r) => r.Success || r.Message is AlreadyEnded or Replaced;
 
     /// <summary>Each process's start time in the snapshot, as the FILETIME
     /// <see cref="EndTask(int, long?)"/> compares; processes with none are left out.</summary>

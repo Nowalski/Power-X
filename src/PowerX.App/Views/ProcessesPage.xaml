@@ -232,10 +232,10 @@
                 <FontIcon Glyph="&#xE712;" FontSize="14" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
-                        <MenuFlyoutItem Text="Expand all groups" Click="ExpandAll_Click">
+                        <MenuFlyoutItem x:Name="ExpandAllItem" Text="Expand all groups" Click="ExpandAll_Click">
                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70D;" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
-                        <MenuFlyoutItem Text="Collapse all groups" Click="CollapseAll_Click">
+                        <MenuFlyoutItem x:Name="CollapseAllItem" Text="Collapse all groups" Click="CollapseAll_Click">
                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70E;" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutSeparator />
