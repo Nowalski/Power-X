@@ -37,7 +37,7 @@ public sealed partial class MainWindow : Window
         var v = typeof(MainWindow).Assembly.GetName().Version;
         FooterVersion.Text = $"PowerX {v?.ToString(3)}";
         FooterElevation.Text = PowerX.Core.Diagnostics.PrivilegeCheck.IsElevated() || Services.DemoData.Active
-            ? "administrator" : "⚠ not elevated";
+            ? "Administrator" : "⚠ Not elevated";
 
         // Code-side resource lookups resolve for this root's theme (see AppResources).
         if (Content is FrameworkElement root) AppResources.Attach(root);
@@ -72,6 +72,9 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += AppWindow_Closing;
         ContentFrame.AddHandler(UIElement.KeyDownEvent,
             new Microsoft.UI.Xaml.Input.KeyEventHandler(ContentFrame_KeyDown), handledEventsToo: true);
+        // The mouse's back and forward buttons, over any control (some mark the press as handled).
+        Content.AddHandler(UIElement.PointerPressedEvent,
+            new Microsoft.UI.Xaml.Input.PointerEventHandler(Root_PointerPressed), handledEventsToo: true);
 
         // QA helpers: POWERX_WINDOW_SIZE=1900x1100 opens the window at that size;
         // POWERX_START_PAGE=network lands on that page instead of Home.
@@ -118,6 +121,49 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The navigation tag of the page on screen; remembered on close for "Last page used".</summary>
     private string _currentTag = "home";
+
+    // ---- back and forward ----
+
+    private readonly PowerX.Core.Appearance.PageTrail _trail = new("home");
+
+    private void ShowVisited(string tag)
+    {
+        _currentTag = tag;
+        _trail.Visit(tag);
+        UpdateTrailButtons();
+    }
+
+    private void UpdateTrailButtons()
+    {
+        if (BackButton is null || ForwardButton is null) return;   // the XAML is still loading
+        BackButton.IsEnabled = _trail.CanGoBack;
+        ForwardButton.IsEnabled = _trail.CanGoForward;
+    }
+
+    private void Step(bool back)
+    {
+        if (PaletteOverlay.Visibility == Visibility.Visible || DialogOpen()) return;
+        if ((back ? _trail.Back() : _trail.Forward()) is { } tag) Navigate(tag);
+        UpdateTrailButtons();
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e) => Step(back: true);
+    private void Forward_Click(object sender, RoutedEventArgs e) => Step(back: false);
+
+    /// <summary>Alt+Left and Alt+Right.</summary>
+    private void Step_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        Step(back: sender.Key == Windows.System.VirtualKey.Left);
+    }
+
+    private void Root_PointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        var p = e.GetCurrentPoint(null).Properties;
+        if (!p.IsXButton1Pressed && !p.IsXButton2Pressed) return;
+        e.Handled = true;
+        Step(back: p.IsXButton1Pressed);
+    }
 
     private static string StartPageFromSettings()
     {
@@ -390,13 +436,13 @@ public sealed partial class MainWindow : Window
 
         if (args.IsSettingsSelected)
         {
-            _currentTag = "settings";
+            ShowVisited("settings");
             ContentFrame.Navigate(typeof(SettingsPage), null, new EntranceNavigationTransitionInfo());
             return;
         }
 
         if ((args.SelectedItemContainer as NavigationViewItem)?.Tag is not string tag) return;
-        _currentTag = tag;
+        ShowVisited(tag);
         var page = tag switch
         {
             "home" => typeof(HomePage),

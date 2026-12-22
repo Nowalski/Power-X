@@ -10,6 +10,8 @@
             <KeyboardAccelerator Key="P" Modifiers="Control,Shift" Invoked="Palette_Invoked" />
             <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="Find_Invoked" />
             <KeyboardAccelerator Key="F5" Invoked="Refresh_Invoked" />
+            <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="Step_Invoked" />
+            <KeyboardAccelerator Key="Right" Modifiers="Menu" Invoked="Step_Invoked" />
             <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="Jump_Invoked" />
             <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="Jump_Invoked" />
             <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="Jump_Invoked" />
@@ -37,15 +39,30 @@
                              IsSettingsVisible="True"
                              SelectionChanged="Nav_SelectionChanged">
             <muxc:NavigationView.PaneHeader>
-                <StackPanel Orientation="Horizontal" Spacing="9" Margin="2,4,0,4">
-                    <Image Source="ms-appx:///Assets/logo-128.png" Width="24" Height="24" VerticalAlignment="Center" />
-                    <TextBlock Text="PowerX" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <!-- The logo and name are in the title bar just above; this row holds the page history. -->
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <StackPanel.Resources>
+                        <!-- No box around a button that is off. -->
+                        <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                        <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+                    </StackPanel.Resources>
+                    <Button x:Name="BackButton" Click="Back_Click" IsEnabled="False" Width="36" Height="32" Padding="0"
+                            Background="Transparent" BorderThickness="0"
+                            ToolTipService.ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back">
+                        <FontIcon Glyph="&#xE72B;" FontSize="14" />
+                    </Button>
+                    <Button x:Name="ForwardButton" Click="Forward_Click" IsEnabled="False" Width="36" Height="32" Padding="0"
+                            Background="Transparent" BorderThickness="0"
+                            ToolTipService.ToolTip="Forward (Alt+Right)" AutomationProperties.Name="Forward">
+                        <FontIcon Glyph="&#xE72A;" FontSize="14" />
+                    </Button>
                 </StackPanel>
             </muxc:NavigationView.PaneHeader>
 
             <muxc:NavigationView.AutoSuggestBox>
                 <AutoSuggestBox x:Name="PaletteEntry" AutomationProperties.Name="Search pages and commands" PlaceholderText="Search   Ctrl+K" QueryIcon="Find"
-                                GotFocus="PaletteEntry_GotFocus" />
+                                GotFocus="PaletteEntry_GotFocus" TextChanged="PaletteEntry_TextChanged"
+                                QuerySubmitted="PaletteEntry_QuerySubmitted" />
             </muxc:NavigationView.AutoSuggestBox>
             <muxc:NavigationView.MenuItems>
                 <muxc:NavigationViewItem Content="Home" Tag="home" IsSelected="True">
@@ -144,9 +161,9 @@
             </muxc:NavigationView.MenuItems>
 
             <muxc:NavigationView.PaneFooter>
-                <StackPanel x:Name="PaneFooterText" Padding="12,4,12,10" Spacing="1">
-                    <TextBlock x:Name="FooterVersion" FontSize="11" Opacity="0.6" />
-                    <TextBlock x:Name="FooterElevation" FontSize="11" Opacity="0.6" />
+                <StackPanel x:Name="PaneFooterText" Padding="15,6,12,10" Spacing="1">
+                    <TextBlock x:Name="FooterVersion" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="FooterElevation" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
             </muxc:NavigationView.PaneFooter>
 
@@ -180,7 +197,7 @@
         </muxc:NavigationView>
 
         <!-- command palette overlay -->
-        <Grid x:Name="PaletteOverlay" Grid.RowSpan="2" Visibility="Collapsed"
+        <Grid x:Name="PaletteOverlay" Grid.RowSpan="2" Visibility="Collapsed" TabFocusNavigation="Cycle"
               Background="#66000000" Tapped="PaletteOverlay_Tapped" KeyDown="PaletteOverlay_KeyDown">
             <Border Width="560" MaxHeight="440" VerticalAlignment="Top" Margin="0,90,0,0"
                     HorizontalAlignment="Center" CornerRadius="8" BorderThickness="1"
@@ -191,23 +208,33 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBox x:Name="PaletteBox" AutomationProperties.Name="Command palette search" Grid.Row="0" Margin="10" PlaceholderText="Type a command or page…"
                              TextChanged="PaletteBox_TextChanged" KeyDown="PaletteBox_KeyDown" />
                     <ListView x:Name="PaletteList" Grid.Row="1" Margin="4,0,4,8" SelectionMode="Single"
                               IsItemClickEnabled="True" ItemClick="PaletteList_ItemClick" MaxHeight="360">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="MinHeight" Value="34" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate>
-                                <Grid Padding="6,2" ColumnSpacing="8">
+                                <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="18" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding Title}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Shown}" FontSize="11"
+                                    <FontIcon Glyph="{Binding Glyph}" FontSize="14" VerticalAlignment="Center"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Shown}" FontSize="11"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                    <Button Grid.Column="2" Tag="{Binding Key}" Click="PalettePin_Click" Padding="6,4"
+                                    <Button Grid.Column="3" Tag="{Binding Key}" Click="PalettePin_Click" Padding="6,4"
                                             Background="Transparent" BorderThickness="0" IsTabStop="False"
                                             ToolTipService.ToolTip="{Binding PinTip}"
                                             AutomationProperties.Name="{Binding PinTip}">
@@ -219,6 +246,11 @@
                     </ListView>
                     <TextBlock x:Name="PaletteEmpty" Grid.Row="1" Margin="16,4,16,16" Visibility="Collapsed"
                                Style="{StaticResource MutedStyle}" Text="Nothing matches. Try a page name, a setting or a word like 'disk'." />
+                    <Border Grid.Row="2" Padding="16,7,16,8" BorderThickness="0,1,0,0"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                        <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                   Text="&#x2191; &#x2193; to choose   ·   Enter to run   ·   Esc to close   ·   the star pins a command here and on Home" />
+                    </Border>
                 </Grid>
             </Border>
         </Grid>

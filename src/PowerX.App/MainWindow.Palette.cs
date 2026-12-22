@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using PowerX.App.Services;
+using PowerX.Core.Appearance;
 using PowerX.Core.Diagnostics;
 using PowerX.Core.Transactions;
 using PowerX.Core.Tweaks;
@@ -15,6 +16,8 @@ namespace PowerX.App;
 /// stored by key.</summary>
 public sealed record PaletteCommand(string Key, string Title, string Category, Func<Task> Run, string Keywords = "")
 {
+    /// <summary>The page's icon from the sidebar, or one for the kind of command.</summary>
+    public string Glyph { get; init; } = "";
     public bool Pinned => AppSettings.Current.PinnedCommands.Contains(Key);
     public string PinGlyph => Pinned ? "" : "";   // filled / outline star
     public string PinTip => Pinned ? "Unpin" : "Pin to the top of this list and to Home";
@@ -104,16 +107,20 @@ public sealed partial class MainWindow
     private List<PaletteCommand> BuildCommands()
     {
         var list = new List<PaletteCommand>();
+        var icons = Nav.MenuItems.OfType<NavigationViewItem>()
+            .Where(i => i.Tag is string && i.Icon is FontIcon)
+            .ToDictionary(i => (string)i.Tag, i => ((FontIcon)i.Icon).Glyph);
+        const string gear = "\uE713", bolt = "\uE945";
 
         foreach (var (title, tag, keywords) in Pages)
-            list.Add(new("nav:" + tag, $"Go to {title}", "Page", () => { Navigate(tag); return Task.CompletedTask; }, keywords));
+            list.Add(new("nav:" + tag, $"Go to {title}", "Page", () => { Navigate(tag); return Task.CompletedTask; }, keywords) { Glyph = icons.GetValueOrDefault(tag, gear) });
 
         void Act(string key, string title, Func<PowerX.Core.Processes.ActionResult> run, string keywords = "") =>
             list.Add(new("act:" + key, title, "Action", async () =>
             {
                 var r = await Task.Run(run);
                 if (!r.Success) await Toast($"{title} failed", r.Message);
-            }, keywords));
+            }, keywords) { Glyph = bolt });
 
         Act("explorer", "Restart Explorer", QuickActionsCore.RestartExplorer, "taskbar frozen");
         Act("dns", "Flush DNS cache", QuickActionsCore.FlushDns, "network");
@@ -122,9 +129,16 @@ public sealed partial class MainWindow
             if (!await Confirm("Empty Recycle Bin?", "Everything in the Recycle Bin is deleted permanently.", "Empty")) return;
             var r = await Task.Run(QuickActionsCore.EmptyRecycleBin);
             if (!r.Success) await Toast("Empty Recycle Bin failed", r.Message);
-        }, "trash delete"));
+        }, "trash delete") { Glyph = bolt });
         void Settings(string key, string title, string uri, string keywords = "") =>
-            list.Add(new("set:" + key, title, "Windows settings", () => { QuickActionsCore.OpenSettings(uri); return Task.CompletedTask; }, keywords));
+            list.Add(new("set:" + key, title, "Windows settings", async () =>
+            {
+                // Through ShellLauncher itself: QuickActions.OpenSettings takes ms-settings: links
+                // only, so "Open Windows Security" was refused, and as its answer was not looked at
+                // the command did nothing at all.
+                var r = await Task.Run(() => PowerX.Core.Processes.ShellLauncher.Open(uri));
+                if (!r.Success) await Toast($"{title} failed", r.Message);
+            }, keywords) { Glyph = gear });
         Settings("wu", "Open Windows Update", "ms-settings:windowsupdate", "patch");
         Settings("startup", "Open Startup apps settings", "ms-settings:startupapps", "boot");
         Settings("apps", "Open Installed apps", "ms-settings:appsfeatures", "uninstall programs");
@@ -137,8 +151,8 @@ public sealed partial class MainWindow
         {
             if (!Services.Clip.SetText(Views.HomePage.SystemInfoText()))
                 await Toast("Copy system info failed", "Another app is holding the clipboard. Try again.");
-        }, "specs clipboard"));
-        list.Add(new("act:updates", "Check for PowerX updates", "Action", () => CheckForUpdatesAsync(silent: false), "version"));
+        }, "specs clipboard") { Glyph = bolt });
+        list.Add(new("act:updates", "Check for PowerX updates", "Action", () => CheckForUpdatesAsync(silent: false), "version") { Glyph = bolt });
 
         // toggle recommended tweaks straight from the palette (states detected off the UI thread)
         foreach (var (def, applied) in _recommendedTweaks ?? Enumerable.Empty<(TweakDefinition Def, bool On)>())
@@ -170,7 +184,7 @@ public sealed partial class MainWindow
                 // Home's pinned buttons too: run from there, the button went on saying "Apply"
                 // for a tweak it had just applied.
                 PinsChanged?.Invoke(this, EventArgs.Empty);
-            }));
+            }) { Glyph = icons.GetValueOrDefault("tweaks", gear) });
         }
 
         return list;
@@ -300,37 +314,79 @@ public sealed partial class MainWindow
         if (DialogOpen()) return;
         // Pressed with the palette open (its box has the focus), the page changed behind the
         // overlay, which stayed up over it.
-        PaletteOverlay.Visibility = Visibility.Collapsed;
+        ClosePalette();
         Navigate(tag);
     }
 
+    /// <summary>Clicking the sidebar's search box opens the palette. Tabbing onto it does not: the
+    /// palette opened on every pass, so the keyboard could not get past the box to the pages below
+    /// it. There, typing or Enter opens it.</summary>
     private void PaletteEntry_GotFocus(object sender, RoutedEventArgs e)
     {
-        if (PaletteOverlay.Visibility == Visibility.Collapsed) TogglePalette();
+        if ((e.OriginalSource as Control)?.FocusState == FocusState.Keyboard) return;
+        OpenPalette();
     }
+
+    private void PaletteEntry_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (sender.Text.Length == 0) return;   // also our own clearing below
+        string typed = sender.Text;
+        sender.Text = "";
+        OpenPalette(typed);
+    }
+
+    private void PaletteEntry_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) => OpenPalette();
 
     private void TogglePalette()
     {
-        bool show = PaletteOverlay.Visibility == Visibility.Collapsed;
-        PaletteOverlay.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (show)
-        {
-            _commands = null;   // rebuild: tweak labels follow changes made elsewhere since the last open
-            PaletteBox.Text = "";
-            FilterPalette("");
-            PaletteBox.Focus(FocusState.Programmatic);
-            _ = RefreshTweakCommandsAsync();
-        }
+        if (PaletteOverlay.Visibility == Visibility.Visible) ClosePalette();
+        else OpenPalette();
     }
 
-    private void PaletteOverlay_Tapped(object sender, TappedRoutedEventArgs e) => PaletteOverlay.Visibility = Visibility.Collapsed;
+    private Control? _focusBeforePalette;
+
+    private void OpenPalette(string text = "")
+    {
+        if (PaletteOverlay.Visibility == Visibility.Visible) return;
+        _focusBeforePalette = Content.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as Control : null;
+        // Opened from the sidebar's search box: going back there would open it again.
+        if (_focusBeforePalette is { } f && IsInside(f, PaletteEntry)) _focusBeforePalette = null;
+        PaletteOverlay.Visibility = Visibility.Visible;
+        _commands = null;   // rebuild: tweak labels follow changes made elsewhere since the last open
+        PaletteBox.Text = text;
+        PaletteBox.Select(text.Length, 0);
+        FilterPalette(text);
+        PaletteBox.Focus(FocusState.Programmatic);
+        _ = RefreshTweakCommandsAsync();
+    }
+
+    /// <summary>Hide the palette and put the keyboard focus back where it was, or on the current
+    /// page's sidebar entry. Left to itself it went to whatever comes first in the window.</summary>
+    private void ClosePalette()
+    {
+        if (PaletteOverlay.Visibility == Visibility.Collapsed) return;
+        // Before hiding, or XAML moves the focus on its own first.
+        if (_focusBeforePalette?.Focus(FocusState.Programmatic) != true)
+            (Nav.SelectedItem as Control)?.Focus(FocusState.Programmatic);
+        _focusBeforePalette = null;
+        PaletteOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private static bool IsInside(DependencyObject? child, DependencyObject ancestor)
+    {
+        for (; child is not null; child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(child))
+            if (ReferenceEquals(child, ancestor)) return true;
+        return false;
+    }
+
+    private void PaletteOverlay_Tapped(object sender, TappedRoutedEventArgs e) => ClosePalette();
 
     /// <summary>Escape closes the palette wherever the focus is inside it. Only the search box
     /// listened, so after clicking a row or its pin, Escape did nothing.</summary>
     private void PaletteOverlay_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Escape) return;
-        PaletteOverlay.Visibility = Visibility.Collapsed;
+        ClosePalette();
         e.Handled = true;
     }
 
@@ -376,7 +432,7 @@ public sealed partial class MainWindow
         switch (e.Key)
         {
             case VirtualKey.Escape:
-                PaletteOverlay.Visibility = Visibility.Collapsed;
+                ClosePalette();
                 e.Handled = true;
                 break;
             case VirtualKey.Enter:
@@ -428,14 +484,18 @@ public sealed partial class MainWindow
 
     private async Task Execute(PaletteCommand c)
     {
-        PaletteOverlay.Visibility = Visibility.Collapsed;
+        ClosePalette();
         var s = AppSettings.Current;
         s.RecentCommands.Remove(c.Key);
         s.RecentCommands.Insert(0, c.Key);
         if (s.RecentCommands.Count > 12) s.RecentCommands.RemoveRange(12, s.RecentCommands.Count - 12);
         s.Save();
         try { await c.Run(); }
-        catch (Exception ex) { App.Log("Palette", ex); }
+        catch (Exception ex)
+        {
+            App.Log("Palette", ex);
+            await Toast($"{c.Title} failed", ex.Message);
+        }
     }
 
     private async Task Toast(string title, string? body) => await Dialogs.ShowAsync(new ContentDialog
@@ -449,40 +509,4 @@ public sealed partial class MainWindow
             Title = title, Content = body, PrimaryButtonText = primary, CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close, XamlRoot = Content.XamlRoot,
         }) == ContentDialogResult.Primary;
-}
-
-/// <summary>
-/// Palette matching: a forgiving score so "rel mon", "wupd" or "temps" find what you mean.
-/// Exact prefix beats word prefix beats substring beats letters-in-order; every word of the
-/// query must match the title or the keywords. 0 means no match.
-/// </summary>
-internal static class PaletteMatch
-{
-    public static int Score(string query, string title, string keywords)
-    {
-        int total = 0;
-        foreach (var word in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            int s = ScoreWord(word, title);
-            if (s == 0) s = ScoreWord(word, keywords) > 0 ? 3 : 0;
-            if (s == 0) return 0;
-            total += s;
-        }
-        return total;
-    }
-
-    private static int ScoreWord(string w, string text)
-    {
-        if (text.Length == 0) return 0;
-        // "Go to " is the same on every page entry; match against what follows it.
-        string t = text.StartsWith("Go to ", StringComparison.Ordinal) ? text[6..] : text;
-        if (t.StartsWith(w, StringComparison.OrdinalIgnoreCase)) return 10;
-        if (t.Contains(" " + w, StringComparison.OrdinalIgnoreCase)) return 8;
-        if (t.Contains(w, StringComparison.OrdinalIgnoreCase)) return 6;
-        // letters in order ("wupd" -> "Windows Update")
-        int i = 0;
-        foreach (char ch in t)
-            if (i < w.Length && char.ToLowerInvariant(ch) == char.ToLowerInvariant(w[i])) i++;
-        return i == w.Length && w.Length >= 3 ? 2 : 0;
-    }
 }

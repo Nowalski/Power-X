@@ -36,8 +36,15 @@ public sealed partial class MainWindow
             if (VisibleOn(saved) is { } work)
             {
                 // The display may have switched to a lower resolution since.
-                AppWindow.MoveAndResize(new RectInt32(saved.X, saved.Y,
-                    Math.Min(saved.Width, work.Width), Math.Min(saved.Height, work.Height)));
+                var bounds = new RectInt32(saved.X, saved.Y,
+                    Math.Min(saved.Width, work.Width), Math.Min(saved.Height, work.Height));
+                AppWindow.MoveAndResize(bounds);
+                // The window starts on the main display. Moving it to one with another scale makes
+                // Windows rescale it on the way (WM_DPICHANGED), after the size asked for, so a
+                // window saved at 150% beside a 100% main display came back half as big again on
+                // every start. Once it is there, ask again.
+                if (AppWindow.Size.Width != bounds.Width || AppWindow.Size.Height != bounds.Height)
+                    AppWindow.MoveAndResize(bounds);
             }
             if (s.WindowMaximized && AppWindow.Presenter is OverlappedPresenter p) p.Maximize();
         }
@@ -114,7 +121,7 @@ public sealed partial class MainWindow
     /// PreferredMinimumWidth/Height are taken to be physical pixels, like every other AppWindow
     /// size (the API reference gives no unit), so the effective-pixel minimum is multiplied by the
     /// display's scale factor, and applied again when the window moves to a display with a
-    /// different one.
+    /// different one. It never exceeds the display's work area (see WindowMinimum).
     /// </summary>
     private void ApplyMinimumSize()
     {
@@ -127,8 +134,8 @@ public sealed partial class MainWindow
                 root.Changed += (_, _) => ApplyMinimumSize();
             }
             double scale = root.RasterizationScale > 0 ? root.RasterizationScale : 1;
-            int w = (int)Math.Round(MinWidthEpx * scale);
-            int h = (int)Math.Round(MinHeightEpx * scale);
+            var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest)?.WorkArea ?? default;
+            var (w, h) = PowerX.Core.Appearance.WindowMinimum.Physical(MinWidthEpx, MinHeightEpx, scale, work.Width, work.Height);
             // A requested QA size smaller than the minimum still wins.
             if (_qaSize is { } qa) { w = Math.Min(w, qa.Width); h = Math.Min(h, qa.Height); }
             if (p.PreferredMinimumWidth != w) p.PreferredMinimumWidth = w;
