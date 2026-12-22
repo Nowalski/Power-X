@@ -46,7 +46,7 @@ public static class HashLookup
 
     public static async Task<string> Sha256FileAsync(string path, CancellationToken ct = default)
     {
-        await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, useAsync: true);
+        await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, useAsync: true);
         byte[] hash = await SHA256.HashDataAsync(fs, ct);
         return Convert.ToHexString(hash).ToLowerInvariant();
     }

@@ -66,10 +66,23 @@ public static partial class SafeFile
     {
         string dir = Path.GetDirectoryName(Path.GetFullPath(target)) ?? throw new ArgumentException("No folder.", nameof(target));
         string tmp = Path.Combine(dir, Path.GetFileName(target) + "." + Guid.NewGuid().ToString("N")[..12] + ".tmp");
-        using var h = CreateFile(tmp, GENERIC_WRITE | SYNCHRONIZE, 0, 0, CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT, 0);
-        if (h.IsInvalid) throw new IOException($"Could not create {tmp} (error {Marshal.GetLastPInvokeError()}).");
-        RandomAccess.Write(h, new UTF8Encoding(false).GetBytes(text), 0);
-        return tmp;
+        using (var h = CreateFile(tmp, GENERIC_WRITE | SYNCHRONIZE, 0, 0, CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT, 0))
+        {
+            if (h.IsInvalid) throw new IOException($"Could not create {tmp} (error {Marshal.GetLastPInvokeError()}).");
+            try
+            {
+                RandomAccess.Write(h, new UTF8Encoding(false).GetBytes(text), 0);
+                return tmp;
+            }
+            catch (Exception)
+            {
+                // A full disk: the caller never learns the random name, so every failed save
+                // left one more empty file here.
+                h.Dispose();
+                try { File.Delete(tmp); } catch (Exception) { }
+                throw;
+            }
+        }
     }
 
     private static bool IsPlainFile(SafeFileHandle h) =>
