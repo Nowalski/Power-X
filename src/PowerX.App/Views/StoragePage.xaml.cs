@@ -85,6 +85,8 @@ public sealed partial class StoragePage : Page
         _settingRoot = false;
 
         Map.ItemInvoked += Map_ItemInvoked;
+        // In a small window a full-height map left room for barely one row of the list under it.
+        ListScroll.SizeChanged += (_, e) => Map.Height = Math.Clamp(e.NewSize.Height * 0.45, 140, 230);
         Design.CollapseOnClose(RecycleBar);
     }
 
