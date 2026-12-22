@@ -137,7 +137,13 @@ public static class MemoryTest
             }
         }
         catch (OperationCanceledException) { cancelled = true; }
-        finally { chunks.Clear(); }
+        finally
+        {
+            chunks.Clear();
+            // Nothing else allocates enough to trigger a collection once the test ends, so
+            // PowerX kept the gigabytes it had just tested until something did.
+            if (tested > 0) GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        }
 
         sw.Stop();
         double avg = sw.Elapsed.TotalSeconds > 0 ? moved / 1024.0 / 1024.0 / sw.Elapsed.TotalSeconds : 0;
