@@ -41,12 +41,17 @@ public static class InstalledPrograms
         Read(Registry.LocalMachine, UninstallSub32, "machine (32-bit)", result);
         Read(Registry.CurrentUser, UninstallSub, "user", result);
 
-        return result
-            .GroupBy(p => (p.Name, p.Version))
-            .Select(g => g.First())
-            .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        return Dedupe(result);
     }
+
+    /// <summary>One row per program: the 64-bit and 32-bit machine keys can both list it. A copy
+    /// installed for this user only is its own install with its own uninstaller, so it is kept
+    /// beside an all-users one of the same version; it used to be dropped from the list.</summary>
+    internal static IReadOnlyList<InstalledProgram> Dedupe(IEnumerable<InstalledProgram> programs) => programs
+        .GroupBy(p => (p.Name, p.Version, p.IsPerUser))
+        .Select(g => g.First())
+        .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
 
     public static ActionResult Uninstall(InstalledProgram program, bool quiet)
     {

@@ -119,8 +119,8 @@ public sealed partial class ProgramsPage : Page
             ["Name", "Publisher", "Version", "InstalledOn", "SizeBytes", "Scope"],
             () => _all.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Select(p => (IReadOnlyList<string>)[
                 p.Program.Name, p.Program.Publisher, p.Program.Version,
-                p.Program.InstalledOn?.ToString("yyyy-MM-dd") ?? "",
-                p.Program.EstimatedSizeBytes > 0 ? p.Program.EstimatedSizeBytes.ToString() : "",
+                p.Program.InstalledOn?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "",
+                p.Program.EstimatedSizeBytes > 0 ? p.Program.EstimatedSizeBytes.ToString(System.Globalization.CultureInfo.InvariantCulture) : "",
                 p.Program.Scope,
             ]));
 
