@@ -9,7 +9,7 @@ dotnet run --project src/PowerX.Cli -- <command>
 Target framework: `net10.0-windows10.0.19041.0` for every project. Analyzers run at `latest-recommended`. Keep the interop surface small and commented. Every registry key and NT constant gets a comment saying what it is.
 
 ## Ground rules
-- The GUI and CLI contain no system logic. They call `PowerX.Core`. A registry write outside `TweakEngine` is a bug.
+- The GUI and CLI contain no system logic. They call `PowerX.Core`. A registry write in either of them is a bug. Tweaks are applied only by `TweakEngine`; the other system changes (startup entries, environment variables, System Restore, Windows Update) each live in their own `PowerX.Core` class.
 - Providers return `ProviderResult<T>` and never throw across the boundary. Render "unavailable", never a fake `0`.
 - No `irm | iex`, no downloaded binaries, no security exclusions, no piracy or activation features, no secrets.
 
