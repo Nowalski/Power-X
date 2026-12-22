@@ -66,11 +66,23 @@ public static class BootPerformance
     {
         if (items.Count == 0) return null;
         string? exe = entry.ExecutablePath is { } p ? System.IO.Path.GetFileName(p) : null;
+        // Update.exe and script hosts are one file name shared by many programs (every Squirrel
+        // app has its own Update.exe), so for those only the whole path says it is this one:
+        // Slack's entry used to carry the boot impact Windows measured for Discord's.
+        bool shared = exe is not null && SharedFileNames.Contains(exe);
         return items.FirstOrDefault(b =>
-            (exe is not null && b.Path is { } bp && string.Equals(System.IO.Path.GetFileName(bp), exe, StringComparison.OrdinalIgnoreCase)) ||
+            (exe is not null && b.Path is { } bp && (shared
+                ? string.Equals(bp, entry.ExecutablePath, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(System.IO.Path.GetFileName(bp), exe, StringComparison.OrdinalIgnoreCase))) ||
             b.Name.Equals(entry.Name, StringComparison.OrdinalIgnoreCase) ||
             (entry.Publisher is not null && b.Name.Equals(entry.Publisher, StringComparison.OrdinalIgnoreCase)));
     }
+
+    private static readonly HashSet<string> SharedFileNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "update.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe",
+        "rundll32.exe", "conhost.exe", "java.exe", "javaw.exe",
+    };
 
     public static (BootTimeline? Timeline, IReadOnlyList<BootItem> Items) Read(int recentBoots = 12)
     {
