@@ -814,7 +814,8 @@ public sealed partial class StoragePage : Page
     private void RenderOld(StorageTree tree, int dir)
     {
         int days = StorageSession.OldDays;
-        var files = tree.OldFiles(dir, days, OldFileMinBytes, 200);
+        const int Shown = 200;
+        var files = tree.OldFiles(dir, days, OldFileMinBytes, Shown);
         if (files.Count == 0)
         {
             List.Children.Add(Muted($"No file of 1 MB or more below this folder has gone unchanged that long. Try a shorter time."));
@@ -823,7 +824,11 @@ public sealed partial class StoragePage : Page
         SetExport(tree, $"powerx-storage-old-{Slug(tree.Folder(dir).Name)}.csv", files, null);
         long max = Math.Max(1, files[0].Size);
         long sum = files.Sum(f => f.Size);
-        List.Children.Add(Muted($"{files.Count} file{Fmt.S(files.Count)} of 1 MB or more, {Fmt.Bytes((ulong)sum)} together, largest first. " +
+        // A full list is only the top of what there is: its count and total are not the folder's.
+        string what = files.Count < Shown
+            ? $"{files.Count} file{Fmt.S(files.Count)} of 1 MB or more, {Fmt.Bytes((ulong)sum)} together, largest first. "
+            : $"The {Shown} largest files of 1 MB or more, {Fmt.Bytes((ulong)sum)} together. There may be more. ";
+        List.Children.Add(Muted(what +
                                 "\u201CChanged\u201D is the last time the file was written; Windows does not reliably record when a file was last opened."));
         foreach (var f in files) List.Children.Add(ItemRow(tree, f, max, relativeTo: dir, barIsShareOfParent: false, showModified: true));
     }
@@ -1299,7 +1304,35 @@ public sealed partial class StoragePage : Page
         StorageSession.RecycleResult = ($"Sent \u201C{name}\u201D to the Recycle Bin",
             $"{what}. The space comes back when the Recycle Bin is emptied; until then you can restore it from there.", false);
         _contentKey = null;
+        int focused = FocusedRow();
         StorageSession.Raise();
+        if (focused >= 0) DispatcherQueue.TryEnqueue(() => FocusRow(focused));
+    }
+
+    /// <summary>The list row holding the keyboard focus, or -1.</summary>
+    private int FocusedRow()
+    {
+        if (XamlRoot is null || Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is not Control { FocusState: FocusState.Keyboard } focused)
+            return -1;
+        for (DependencyObject? d = focused; d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d is UIElement row && List.Children.IndexOf(row) is >= 0 and var i) return i;
+        return -1;
+    }
+
+    /// <summary>The list was rebuilt without the row that had the keyboard: go on from the one
+    /// now in its place (a folder row itself, or a file row's More button).</summary>
+    private void FocusRow(int index)
+    {
+        for (int i = Math.Min(index, List.Children.Count - 1); i >= 0; i--)
+        {
+            Button? target = List.Children[i] switch
+            {
+                Button card => card,
+                Border { Child: Grid grid } => grid.Children.OfType<Button>().FirstOrDefault(),
+                _ => null,
+            };
+            if (target is not null) { target.Focus(FocusState.Keyboard); return; }
+        }
     }
 
     /// <summary>The shell's file operations expect a single-threaded apartment, and moving a big
