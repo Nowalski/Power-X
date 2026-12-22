@@ -305,7 +305,10 @@
   dialog button{display:block;margin:12px auto 0;min-height:44px;padding:8px 24px;border-radius:8px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);font:600 1rem/1 var(--font);cursor:pointer}
   dialog button:hover{background:var(--card-2)}
 </style>
-<script>document.documentElement.classList.add("js");</script>
+<link rel="stylesheet" href="assets/playground.css" />
+<script>document.documentElement.classList.add("js", "pg");</script>
+<script defer src="assets/playground-data.js"></script>
+<script defer src="assets/playground.js" onerror="document.documentElement.classList.remove('pg')"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -314,6 +317,7 @@
   <div class="wrap bar">
     <a class="brand" href="#top"><img src="assets/mark.png" alt="" width="40" height="40" />PowerX</a>
     <nav aria-label="Main">
+      <a class="opt" href="#playground">Try it</a>
       <a class="opt" href="#pages">Pages</a>
       <a class="opt" href="#new">What's new</a>
       <a class="opt" href="#safety">Safety</a>
@@ -339,7 +343,8 @@
         </div>
         <div class="mark"><img src="assets/mark.png" srcset="assets/mark.png 1x, assets/mark-1024.webp 2x" alt="The PowerX logo" width="512" height="512" /></div>
       </div>
-      <figure class="screen"><picture><img src="assets/home-dark.webp" data-page="home" width="1584" height="991" fetchpriority="high" alt="The PowerX Home page: a CPU gauge and history chart, memory and GPU tiles, quick actions, the busiest programs and open recommendations." /></picture></figure>
+      <figure class="screen" id="playground"><picture><img src="assets/home-dark.webp" data-page="home" width="1584" height="991" fetchpriority="high" alt="The PowerX Home page: a CPU gauge and history chart, memory and GPU tiles, quick actions, the busiest programs and open recommendations." /></picture></figure>
+      <p class="pg-try" id="pgTry" hidden>A demo of the app with sample data. It runs in this page: nothing on your PC is read or changed.</p>
     </div>
   </section>
 

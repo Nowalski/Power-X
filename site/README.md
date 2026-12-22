@@ -1,7 +1,8 @@
 # PowerX homepage
 
 The static page published to GitHub Pages at https://nowalski.github.io/Power-X/. No build
-step and no dependencies: `index.html` carries its own CSS, everything else is in `assets/`.
+step and no dependencies: `index.html` carries its own CSS, everything else is in `assets/`,
+the interactive demo included.
 
 ## Assets
 
@@ -23,6 +24,22 @@ from the `data-group` and `data-title` attributes; without JavaScript all pages 
 `404.html` is what GitHub Pages serves for a missing path, at any depth, so it links everything
 with absolute `https://nowalski.github.io/Power-X/` URLs. `robots.txt` and `sitemap.xml` list the
 single page.
+
+## The playground
+
+The window at the top of the page is a demo of the app, rebuilt in HTML with sample data. It reads
+nothing from the visitor's PC, sends nothing and stores nothing.
+
+| File | Holds |
+|---|---|
+| `assets/playground.css` | The window's look. Every colour and the number font are variables in the first two blocks, one per app theme. |
+| `assets/playground-data.js` | The sample data. The tweaks are copied from `docs/TWEAK_CATALOG.md` and the profiles from `OptimizationProfile.cs`, so update them when those change. |
+| `assets/playground.js` | The pages (`P`), what the buttons do (`acts`) and the guided tour (`TOUR`). |
+
+The tour presses the window's real controls and starts by itself when the window comes into view,
+except for visitors who asked for reduced motion. The first click or key in the window stops it.
+When an app page changes, change its function in `P` and check the tour step that points at it.
+Without JavaScript, or if a file fails to load, `home-dark.webp` is shown instead.
 
 ## Download links
 
