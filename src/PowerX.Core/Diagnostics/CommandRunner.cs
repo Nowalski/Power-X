@@ -157,19 +157,8 @@ public static class CommandRunner
                 },
             }) { Estimate = "2 to 10 min" },
         new("Disk", "Schedule a full check of the system drive on next restart",
-            "Queues chkdsk /f /r for the next boot (fixes errors and recovers readable data, and can take a long time). Answers 'Yes' to the schedule prompt for you.",
-            new Step[]
-            {
-                // chkdsk ends with 3 ("could not check the disk") when the drive is in use, which
-                // the Windows drive always is, whether or not it then scheduled the check. So its
-                // code says nothing here; the next step looks at what Windows has scheduled.
-                new("cmd.exe", $"/c ({YesAnswers})| chkdsk {SystemDrive} /f /r /x") { OkCodes = [1, 2, 3] },
-                new("confirm", $"{SystemDrive} is checked at the next restart")
-                {
-                    InProcess = ConfirmCheckScheduled, WarningCodes = [1],
-                    WarningNote = "PowerX could not confirm that the check was scheduled. Read chkdsk's answer above; it can also be run from File Explorer (drive Properties > Tools > Check).",
-                },
-            }, Destructive: true) { Estimate = "Seconds, then at restart" },
+            "Schedules Windows' disk check (the same as chkdsk /f /r) for the next restart. It fixes errors and recovers readable data, and can take a long time.",
+            new Step[] { ScheduleDiskCheckStep() }, Destructive: true) { Estimate = "Seconds, then at restart" },
 
         // ---- Network ----
         new("Network", "Flush DNS cache", "Clears cached DNS lookups. Harmless; fixes many 'site won't load' issues.",
@@ -454,6 +443,62 @@ public static class CommandRunner
         {
             onLine($"Could not start {name}: {ex.Message}");
             return 1;
+        }
+    }
+
+    /// <summary>
+    /// It was <c>echo Y| chkdsk C: /f /r /x</c>. The prompt asks for the letter of the display
+    /// language (J in German, O in French), so on those PCs the "Y" was refused and nothing was
+    /// scheduled. Win32_Volume.Chkdsk asks no question.
+    /// </summary>
+    private static Step ScheduleDiskCheckStep() =>
+        new("chkdsk", SystemDrive) { InProcess = onLine => ScheduleDiskCheck(SystemDrive, onLine) };
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static int ScheduleDiskCheck(string drive, Action<string> onLine)
+    {
+        using var searcher = new System.Management.ManagementObjectSearcher(
+            $"SELECT * FROM Win32_Volume WHERE DriveLetter = '{drive.Replace("'", "")}'");
+        using var found = searcher.Get();
+        foreach (System.Management.ManagementObject volume in found)
+        {
+            using (volume)
+            using (var args = volume.GetMethodParameters("Chkdsk"))
+            {
+                args["FixErrors"] = true;
+                args["RecoverBadSectors"] = true;
+                args["ForceDismount"] = false;
+                args["OkToRunAtBootUp"] = true;
+                using var result = volume.InvokeMethod("Chkdsk", args, null);
+                return ScheduleDiskCheckResult(drive, Convert.ToUInt32(result["ReturnValue"]), onLine);
+            }
+        }
+        onLine($"Windows did not list a volume for {drive}, so no check was scheduled.");
+        return 1;
+    }
+
+    /// <summary>The exit code for what Win32_Volume.Chkdsk returned: 0 checked at once, 1
+    /// scheduled for the next restart (reported as 3010, "restart needed"), anything else failed.</summary>
+    internal static int ScheduleDiskCheckResult(string drive, uint code, Action<string> onLine)
+    {
+        switch (code)
+        {
+            case 0:
+                onLine($"Windows checked {drive} right away.");
+                return 0;
+            case 1:
+                onLine($"{drive} is in use, so the check runs at the next restart.");
+                return 3010;
+            default:
+                string why = code switch
+                {
+                    2 => "the file system is not one it can check",
+                    3 => "the file system is unknown",
+                    4 => "there is no disk in the drive",
+                    _ => "Windows gave no reason",
+                };
+                onLine($"The check of {drive} was not scheduled: {why} (code {code}).");
+                return 1;
         }
     }
 
