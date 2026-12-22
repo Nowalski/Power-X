@@ -183,7 +183,11 @@ internal static class ConfigCommand
             if (Cli.Check(a, "powerx config export [path]") is { } bad) return bad;
             string path = a.Positionals.Count > 0 ? a.Positionals[0] : $"powerx-setup-{DateTime.Now:yyyy-MM-dd}.json";
             var bundle = ConfigBundleService.Export();
-            try { File.WriteAllText(path, ConfigBundleService.ToJson(bundle)); }
+            try
+            {
+                if (a.Positionals.Count > 0) File.WriteAllText(path, ConfigBundleService.ToJson(bundle));
+                else DefaultFile.Write(path, ConfigBundleService.ToJson(bundle));
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
                 Cli.Err.MarkupLineInterpolated($"[red]Could not write {path}:[/] {ex.Message}");
@@ -223,6 +227,9 @@ internal static class ConfigCommand
                 return 0;
             }
             var result = ConfigBundleService.ApplyTweaks(plan, includeRisky);
+            // A count alone does not say what was left undone, or why.
+            foreach (var r in result.Records.Where(r => !r.Success))
+                Cli.Err.MarkupLineInterpolated($"  [red]failed:[/] {r.TweakName}: {r.Message}");
             AnsiConsole.MarkupLine($"[green]{result.Succeeded} applied[/], {result.AlreadyConfigured} already set, {result.Failed} failed.");
             return result.Failed > 0 ? 1 : 0;
         }

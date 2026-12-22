@@ -143,7 +143,7 @@ internal static class ProfileCommand
         {
             if (Console.IsInputRedirected || Console.IsOutputRedirected)
             {
-                AnsiConsole.MarkupLine("[yellow]This command needs confirmation. In scripts, review the plan and pass --yes to apply it.[/]");
+                Cli.Err.MarkupLine("[yellow]This command needs confirmation. In scripts, review the plan and pass --yes to apply it.[/]");
                 return 1;
             }
             if (!AnsiConsole.Confirm($"Apply the {Markup.Escape(p.Name)} profile?", defaultValue: false))

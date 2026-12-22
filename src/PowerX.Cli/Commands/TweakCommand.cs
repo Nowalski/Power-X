@@ -138,7 +138,7 @@ internal static class TweakCommand
             return 0;
         }
 
-        AnsiConsole.MarkupLine($"[red]{verb} {id} failed:[/] {Markup.Escape(rec.Message ?? "")}");
+        Cli.Err.MarkupLine($"[red]{verb} {id} failed:[/] {Markup.Escape(rec.Message ?? "")}");
         return ExitCodes.Failed;
     }
 
