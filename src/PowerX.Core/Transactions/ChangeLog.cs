@@ -47,13 +47,15 @@ public sealed class ChangeLog
         return Diagnostics.SafeFolder.EnsureDirectory(dir);
     }
 
-    public void Append(ChangeRecord record)
+    /// <summary>Appends one record. False when nothing was written because the history's folder
+    /// is not one an elevated write may use; the caller says so instead of losing it silently.</summary>
+    public bool Append(ChangeRecord record)
     {
         lock (_gate)
         {
-            WithCrossProcessLock(() =>
+            return WithCrossProcessLock(() =>
             {
-                if (!FolderIsSafe()) return;
+                if (!FolderIsSafe()) return false;
                 // SafeFile refuses a link at the file name itself; FolderIsSafe covers the folders.
                 // A crash or power cut in the middle of an earlier append can leave the file ending
                 // in half a line. Appending straight after it glued this record onto that fragment,
@@ -63,6 +65,7 @@ public sealed class ChangeLog
                 if (!Diagnostics.SafeFile.AppendAllText(_path, text))
                     throw new IOException("The change history file is a link or has other names; it was not written.");
                 RotateIfLarge();
+                return true;
             });
         }
     }
@@ -164,12 +167,6 @@ public sealed class ChangeLog
         !string.IsNullOrEmpty(r.TweakId) && r.TweakName is not null &&
         r.PreviousState is not null && r.ResultingState is not null;
 
-    private void WithCrossProcessLock(Action action) => WithCrossProcessLock(() =>
-    {
-        action();
-        return true;
-    });
-
     private T WithCrossProcessLock<T>(Func<T> action)
     {
         using var mutex = new Mutex(initiallyOwned: false, _mutexName);
@@ -187,14 +184,20 @@ public sealed class ChangeLog
     /// <summary>
     /// Per tweak, the most recent successful change — kept only when it was an Apply that
     /// actually left the tweak in the Applied state. A later successful Revert, a failed
-    /// operation, or an Apply that ended up Custom/Default therefore does not count.
+    /// operation, or an Apply that ended up Custom/Default therefore does not count. An Apply that
+    /// found the tweak already Applied changed nothing, so it neither makes the tweak PowerX's to
+    /// undo (a profile records one for every setting Windows or a policy had already set) nor
+    /// takes that away after a real Apply.
     /// </summary>
     public IReadOnlyList<ChangeRecord> RevertableChanges()
     {
         var latest = new Dictionary<string, ChangeRecord>();
         foreach (var r in ReadAll())
         {
-            if (r.Success) latest[r.TweakId] = r;
+            bool alreadyOn = r.Action == ChangeAction.Apply
+                             && r.PreviousState == nameof(Tweaks.TweakState.Applied)
+                             && r.ResultingState == nameof(Tweaks.TweakState.Applied);
+            if (r.Success && !alreadyOn) latest[r.TweakId] = r;
         }
         return latest.Values
             .Where(r => r.Success

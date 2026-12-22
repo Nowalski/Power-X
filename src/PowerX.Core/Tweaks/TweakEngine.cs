@@ -151,17 +151,24 @@ public sealed class TweakEngine
         };
         if (!ctx.DryRun)
         {
-            try { _changeLog.Append(record); }
+            string? unsaved = null;
+            try
+            {
+                if (!_changeLog.Append(record))
+                    unsaved = "PowerX's data folder is a link or has been redirected, so it was not written to.";
+            }
             catch (Exception ex)
             {
                 _log.LogError(ex, "Could not record {Action} for {Id}", action, id);
+                unsaved = ex.Message;
+            }
+            if (unsaved is not null)
                 record = record with
                 {
                     Success = false,
                     Message = AppendDetail(record.Message,
-                        $"The live state is {record.ResultingState}, but change history could not be saved: {ex.Message}")
+                        $"The live state is {record.ResultingState}, but change history could not be saved: {unsaved}")
                 };
-            }
         }
         return record;
     }
