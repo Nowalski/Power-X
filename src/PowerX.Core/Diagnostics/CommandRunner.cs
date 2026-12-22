@@ -234,32 +234,6 @@ public static class CommandRunner
     ];
 
     /// <summary>
-    /// "Yes" for chkdsk's question in the languages Windows comes in. It takes the first letter of
-    /// the word in the display language and asks again after any other: a German Windows wants J
-    /// and only ever got Y, so nothing was scheduled. Once one is accepted the rest are not read.
-    /// The order matters where a letter means "no" elsewhere: Finnish K(yllä) before Turkish E(vet),
-    /// because E(i) is no in Finnish.
-    /// </summary>
-    internal const string YesAnswers = "echo Y&echo J&echo O&echo S&echo T&echo A&echo I&echo K&echo D&echo E";
-
-    /// <summary>0 when Windows has a check of the system drive queued for the next start, else 1.</summary>
-    private static int ConfirmCheckScheduled(Action<string> onLine)
-    {
-        using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager");
-        if (!IsCheckScheduled(key?.GetValue("BootExecute") as string[], SystemDrive)) return 1;
-        onLine($"The check of {SystemDrive} is scheduled. It runs the next time Windows starts.");
-        return 0;
-    }
-
-    /// <summary>Whether the Session Manager's BootExecute list holds a check of
-    /// <paramref name="drive"/> ("autocheck autochk /r \??\C:"). The standing entry
-    /// "autocheck autochk *" only checks drives already marked as damaged.</summary>
-    internal static bool IsCheckScheduled(IEnumerable<string>? bootExecute, string drive) =>
-        bootExecute is not null && bootExecute.Any(e =>
-            e.TrimStart().StartsWith("autocheck autochk ", StringComparison.OrdinalIgnoreCase)
-            && e.TrimEnd().TrimEnd('\\').EndsWith(@"\??\" + drive.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>
     /// A report is only this run's report if it was written after this run started.
     ///
     /// Report jobs write to a fixed path that survives between runs, and the tools behind them do

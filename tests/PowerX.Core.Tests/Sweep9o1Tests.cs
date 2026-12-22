@@ -141,26 +141,6 @@ public sealed class Sweep9o1Tests : IDisposable
     public void Ten_errors_are_not_zero_errors(string line, ConsoleLineKind expected) =>
         ConsoleLines.Classify(line).Should().Be(expected);
 
-    [Fact]
-    public void The_scheduled_disk_check_is_confirmed_from_what_Windows_queued()
-    {
-        CommandRunner.IsCheckScheduled(["autocheck autochk /r \\??\\C:", "autocheck autochk *"], "C:").Should().BeTrue();
-        CommandRunner.IsCheckScheduled(["autocheck autochk *"], "C:").Should().BeFalse("that is the standing entry");
-        CommandRunner.IsCheckScheduled(["autocheck autochk /r \\??\\D:", "autocheck autochk *"], "C:").Should().BeFalse();
-        CommandRunner.IsCheckScheduled(["autocheck autochk /k:C *"], "C:").Should().BeFalse("that one excludes the drive");
-        CommandRunner.IsCheckScheduled(null, "C:").Should().BeFalse();
-    }
-
-    [Fact]
-    public void Scheduling_a_disk_check_is_not_failed_by_chkdsk_reporting_a_drive_in_use()
-    {
-        var job = CommandRunner.Jobs.Single(j => j.Title.StartsWith("Schedule a full check", StringComparison.Ordinal));
-        CommandRunner.Classify(job.Steps[0], 3).Should().Be(CommandRunner.StepOutcome.Ok);
-        job.Steps[0].Arguments.Should().Contain("echo Y&echo J&", "German, Dutch and Scandinavian Windows want a J");
-        job.Steps[1].InProcess.Should().NotBeNull();
-        CommandRunner.Classify(job.Steps[1], 1).Should().Be(CommandRunner.StepOutcome.Warning);
-    }
-
     [Theory]
     [InlineData(unchecked((int)0x80092003), SignatureStatus.VerificationUnavailable)]   // CRYPT_E_FILE_ERROR
     [InlineData(unchecked((int)0x80070020), SignatureStatus.VerificationUnavailable)]   // sharing violation
