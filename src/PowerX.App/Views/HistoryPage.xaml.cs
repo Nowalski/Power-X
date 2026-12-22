@@ -8,6 +8,11 @@ namespace PowerX.App.Views;
 
 public sealed partial class HistoryPage : Page
 {
+    /// <summary>Rows are plain panel children, all of them built, and a full history is thousands.</summary>
+    private const int PageSize = 200;
+
+    private int _limit = PageSize;
+
     public HistoryPage()
     {
         InitializeComponent();
@@ -40,9 +45,10 @@ public sealed partial class HistoryPage : Page
             return;
         }
 
+        var newest = records.OrderByDescending(r => r.Timestamp).ToList();
+        var undoable = UndoableRecords(newest);
         bool firstDay = true;
-        foreach (var day in records.OrderByDescending(r => r.Timestamp)
-                     .GroupBy(r => r.Timestamp.LocalDateTime.Date))
+        foreach (var day in newest.Take(_limit).GroupBy(r => r.Timestamp.LocalDateTime.Date))
         {
             // The first day sits right under the page header's rule; later days get room above.
             Timeline.Children.Add(new TextBlock
@@ -56,9 +62,75 @@ public sealed partial class HistoryPage : Page
 
             foreach (var r in day)
             {
-                Timeline.Children.Add(BuildRow(r));
+                Timeline.Children.Add(BuildRow(r, undoable.Contains(r) ? Undo_Click : null));
             }
         }
+
+        if (newest.Count > _limit)
+        {
+            var more = new Button
+            {
+                Content = $"Show older changes ({newest.Count - _limit:N0} more)",
+                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0),
+            };
+            more.Click += (_, _) => { _limit += PageSize; Render(); };
+            Timeline.Children.Add(more);
+        }
+    }
+
+    /// <summary>The row that offers Undo for each tweak PowerX applied and that is still on: the
+    /// latest one that turned it on. By reference, since two records can be equal.</summary>
+    private static HashSet<ChangeRecord> UndoableRecords(IReadOnlyList<ChangeRecord> newestFirst)
+    {
+        var rows = new HashSet<ChangeRecord>(ReferenceEqualityComparer.Instance);
+        if (DemoData.Active) return rows;
+        try
+        {
+            var left = new TweakEngine(TweakCatalog.Default).RestoreTargets().ToHashSet(StringComparer.Ordinal);
+            foreach (var r in newestFirst)
+                if (r is { Success: true, Action: ChangeAction.Apply } && r.PreviousState != r.ResultingState
+                    && left.Remove(r.TweakId))
+                    rows.Add(r);
+        }
+        catch (Exception ex) { App.Log("History.Undoable", ex); }   // the list still shows
+        return rows;
+    }
+
+    private async void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id } button) return;
+        var engine = new TweakEngine(TweakCatalog.Default);
+        if (engine.Find(id) is not { } def) return;
+        // The same one-at-a-time rule as the Tweaks page, taken before the question is asked.
+        if (!TweakSession.TryBegin($"Restoring {def.Name}…"))
+        {
+            await Dialogs.InfoAsync("A tweak change is still running", "Wait for it to finish (see the Tweaks page), then try again.", XamlRoot);
+            return;
+        }
+        button.IsEnabled = false;
+        ChangeRecord? result = null;
+        try
+        {
+            if (!await Dialogs.ConfirmAsync("Undo this change?",
+                    $"{def.Name} goes back to the Windows default.", "Undo", destructive: false, XamlRoot)) return;
+            result = await Task.Run(() => engine.Execute(id, ChangeAction.Revert));
+        }
+        catch (Exception ex)
+        {
+            App.Log("History.Undo", ex);
+            await Dialogs.InfoAsync("Could not undo the change", ex.Message);
+        }
+        finally
+        {
+            TweakSession.End();
+            button.IsEnabled = true;
+        }
+        if (result is null) return;
+        Render();
+        if (!result.Success)
+            await Dialogs.InfoAsync("Change finished with an issue", result.Message ?? "Unknown error.");
+        else if (def.Restart != RestartScope.None)
+            await Dialogs.InfoAsync("Restart required", def.Restart.Sentence());
     }
 
     /// <summary>What will be here and where to start, instead of one line on an empty page.</summary>
@@ -91,7 +163,7 @@ public sealed partial class HistoryPage : Page
         return new Border { Style = (Style)AppResources.Get("CardStyle"), Child = grid };
     }
 
-    private static Border BuildRow(ChangeRecord r)
+    private static Border BuildRow(ChangeRecord r, RoutedEventHandler? undo)
     {
         bool same = r.PreviousState == r.ResultingState;
         var chip = !r.Success ? Design.Chip("Failed", ChipTone.Bad)
@@ -140,6 +212,15 @@ public sealed partial class HistoryPage : Page
         Grid.SetColumn(text, 1);
         grid.Children.Add(time);
         grid.Children.Add(text);
+        if (undo is not null)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var button = new Button { Content = "Undo", Tag = r.TweakId, VerticalAlignment = VerticalAlignment.Center };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Undo {r.TweakName}");
+            button.Click += undo;
+            Grid.SetColumn(button, 2);
+            grid.Children.Add(button);
+        }
         return new Border
         {
             Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Child = grid,
