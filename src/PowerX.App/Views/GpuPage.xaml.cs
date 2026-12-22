@@ -25,7 +25,7 @@ public sealed partial class GpuPage : Page
     public GpuPage()
     {
         InitializeComponent();
-        Spark.Accent = Color.FromArgb(0xFF, 0x3F, 0xB9, 0x50);
+        Spark.Resource = ResourceKind.Gpu;
         Spark.MaxLabel = "100%";
         Spark.HoverValue = v => $"{v:0}%";
         Engines.ItemsSource = _engines;
@@ -162,8 +162,8 @@ public sealed partial class GpuPage : Page
             var loadRow = new Grid { ColumnSpacing = 10 };
             loadRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             loadRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var bar = new Controls.LoadBar { VerticalAlignment = VerticalAlignment.Center };
-            var pct = new TextBlock { Style = (Style)AppResources.Get("MonoStyle"), VerticalAlignment = VerticalAlignment.Center };
+            var bar = new Controls.LoadBar { Resource = ResourceKind.Gpu, VerticalAlignment = VerticalAlignment.Center };
+            var pct = new TextBlock { Style = (Style)AppResources.Get("NumberStyle"), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(pct, 1);
             loadRow.Children.Add(bar);
             loadRow.Children.Add(pct);

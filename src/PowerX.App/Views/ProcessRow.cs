@@ -50,6 +50,10 @@ public sealed class ProcessRow : INotifyPropertyChanged
     private string _workingSet = "";
     private string _io = "";
     private string _threads = "";
+    private string _gpuText = "";
+    private Brush? _gpuHeat;
+    private Brush? _countBrush = AppResources.Brush("TextFillColorSecondaryBrush");
+    private double _cpuOpacity = 1, _ioOpacity = 1, _gpuOpacity = 1;
     private Brush? _cpuHeat;
     private Brush? _memHeat;
     private Brush? _ioHeat;
@@ -76,6 +80,8 @@ public sealed class ProcessRow : INotifyPropertyChanged
     private double _ioRaw = double.NaN;
     private ulong _totalRam;
     private int _threadsRaw = -1;
+    private double _gpuRaw = -1;
+    private bool _hung;
     private int _memberCount = -1;
     private bool _expanded;
     private string? _monogramFor;
@@ -100,6 +106,14 @@ public sealed class ProcessRow : INotifyPropertyChanged
     public string WorkingSet { get => _workingSet; private set => Set(ref _workingSet, value); }
     public string Io { get => _io; private set => Set(ref _io, value); }
     public string Threads { get => _threads; private set => Set(ref _threads, value); }
+    public string GpuText { get => _gpuText; private set => Set(ref _gpuText, value); }
+    public Brush? GpuHeat { get => _gpuHeat; private set => Set(ref _gpuHeat, value); }
+    public Brush? CountBrush { get => _countBrush; private set => Set(ref _countBrush, value); }
+    /// <summary>Lower for a value that says "nothing", so the ones that say something stand out.</summary>
+    public double CpuOpacity { get => _cpuOpacity; private set => Set(ref _cpuOpacity, value); }
+    public double IoOpacity { get => _ioOpacity; private set => Set(ref _ioOpacity, value); }
+    public double GpuOpacity { get => _gpuOpacity; private set => Set(ref _gpuOpacity, value); }
+    private const double Dim = 0.62;
     public Brush? CpuHeat { get => _cpuHeat; private set => Set(ref _cpuHeat, value); }
     public Brush? MemHeat { get => _memHeat; private set => Set(ref _memHeat, value); }
     public Brush? IoHeat { get => _ioHeat; private set => Set(ref _ioHeat, value); }
@@ -142,7 +156,7 @@ public sealed class ProcessRow : INotifyPropertyChanged
 
     /// <summary>Show one process: a line of its own (<paramref name="child"/> false) or a line
     /// inside an expanded group.</summary>
-    public void ShowProcess(ProcessInfo p, string display, ImageSource? icon, ulong totalRam, bool child, bool grouped)
+    public void ShowProcess(ProcessInfo p, string display, ImageSource? icon, ulong totalRam, bool child, bool grouped, double? gpu, bool hung)
     {
         // A slot usually shows the same process as on the last refresh: the texts made from its
         // PID and names are only formatted again when those change, not for every row every tick.
@@ -159,19 +173,20 @@ public sealed class ProcessRow : INotifyPropertyChanged
         Pid = p.Pid;
         Name = p.Name;
         DisplayName = display;
-        CountText = "";
+        ShowCount("", hung);
         NameWeight = FontWeights.Normal;
         // In the grouped view a single process lines up with the groups' names (past the chevron
         // column); a child is indented one step further, as under a Task Manager app.
         // (The name grid's 8 px column spacing still applies before the collapsed chevron.)
         NameMargin = new Thickness(child ? 32 : grouped ? 20 : 4, 0, 0, 0);
         ChevronVisibility = Visibility.Collapsed;
+        SetGpu(gpu);
         SetCells(p.CpuPercent, p.WorkingSetBytes, p.IoBytesPerSec, p.ThreadCount, totalRam);
         SetIcon(icon, display);
     }
 
     /// <summary>Show a group of processes with one name, folded or expanded.</summary>
-    public void ShowGroup(ProcessGroup g, string display, ImageSource? icon, ulong totalRam, bool expanded)
+    public void ShowGroup(ProcessGroup g, string display, ImageSource? icon, ulong totalRam, bool expanded, double? gpu, bool hung)
     {
         // As in ShowProcess: format the key, count and tip only when they would read differently.
         bool sameGroup = _kind == ProcessRowKind.Group && _key.AsSpan(2).SequenceEqual(g.Key);
@@ -181,9 +196,9 @@ public sealed class ProcessRow : INotifyPropertyChanged
         if (!sameTexts)
         {
             _memberCount = g.Members.Count;
-            CountText = $"({g.Members.Count})";
             Tip = $"{display}\n{g.Members.Count} processes of {g.Name}";
         }
+        if (!sameTexts || hung != _hung) ShowCount($"({g.Members.Count})", hung);
         Pid = g.Main.Pid;
         Name = g.Name;
         DisplayName = display;
@@ -193,6 +208,7 @@ public sealed class ProcessRow : INotifyPropertyChanged
         ChevronVisibility = Visibility.Visible;
         _expanded = expanded;
         ChevronGlyph = expanded ? "" : "";
+        SetGpu(gpu);
         SetCells(g.CpuPercent, g.WorkingSetBytes, g.IoBytesPerSec, g.ThreadCount, totalRam);
         SetIcon(icon, display);
     }
@@ -223,6 +239,7 @@ public sealed class ProcessRow : INotifyPropertyChanged
             Cpu = Math.Round(cpu, 1);
             CpuText = cpu < 0.05 ? "—" : $"{cpu:0.0}%";
             CpuHeat = Design.CpuHeat(cpu);
+            CpuOpacity = cpu < 0.05 ? Dim : 1;
             CpuWeight = cpu >= 20 ? FontWeights.SemiBold : FontWeights.Normal;
         }
 
@@ -239,7 +256,8 @@ public sealed class ProcessRow : INotifyPropertyChanged
         {
             _ioRaw = io;
             Io = Fmt.Rate(io);
-            // About 1.5 MB/s starts the wash, 50 MB/s and up is full.
+            IoOpacity = io < 1 ? Dim : 1;
+            // About 2.5 MB/s starts the wash, 50 MB/s and up is full.
             IoHeat = Design.DiskHeat(io / (1024 * 1024) * 2);
         }
 
@@ -254,11 +272,31 @@ public sealed class ProcessRow : INotifyPropertyChanged
         CpuBar = Design.CpuBar(Math.Max(cpu, MemPercent(mem, totalRam) * 2.2));
     }
 
+    /// <param name="gpu">Null when Windows does not report it, which reads as a dash like zero: the
+    /// column's header then says so.</param>
+    private void SetGpu(double? gpu)
+    {
+        double value = gpu ?? 0;
+        if (value == _gpuRaw) return;
+        _gpuRaw = value;
+        GpuText = value < 0.05 ? "—" : $"{value:0.0}%";
+        GpuHeat = Design.GpuHeat(value);
+        GpuOpacity = value < 0.05 ? Dim : 1;
+    }
+
+    /// <summary>The count after a group's name, and "Not responding" when a window of it hangs.</summary>
+    private void ShowCount(string count, bool hung)
+    {
+        _hung = hung;
+        CountText = !hung ? count : count.Length == 0 ? "Not responding" : count + "  Not responding";
+        CountBrush = AppResources.Brush(hung ? "SystemFillColorCriticalBrush" : "TextFillColorSecondaryBrush");
+    }
+
     /// <summary>What a screen reader says for the row: a list item without a name of its own reads
     /// its content's text, which was this class's name.</summary>
     public override string ToString() => IsSection
         ? SectionTitle
-        : $"{DisplayName}, {(IsGroup ? $"{_memberCount} processes, {(_expanded ? "expanded" : "collapsed")}" : $"PID {PidText}")}, CPU {(_cpuRaw < 0.05 ? "idle" : CpuText)}, memory {WorkingSet}, disk {Io}";
+        : $"{DisplayName}, {(IsGroup ? $"{_memberCount} processes, {(_expanded ? "expanded" : "collapsed")}" : $"PID {PidText}")}, CPU {(_cpuRaw < 0.05 ? "idle" : CpuText)}, memory {WorkingSet}, I/O {Io}, GPU {(_gpuRaw < 0.05 ? "idle" : GpuText)}{(_hung ? ", not responding" : "")}";
 
     public ulong WorkingSetBytes => _memRaw == ulong.MaxValue ? 0 : _memRaw;
 

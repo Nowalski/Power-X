@@ -20,13 +20,14 @@
                         <ColumnDefinition Width="*" MinWidth="120" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4">
-                        <ctl:RingGauge x:Name="Gauge" Caption="in use" HorizontalAlignment="Center" />
+                        <ctl:RingGauge x:Name="Gauge" Resource="Memory" Caption="in use" HorizontalAlignment="Center" />
                         <TextBlock x:Name="Sub" Style="{StaticResource MutedStyle}" HorizontalAlignment="Center"
                                    TextWrapping="Wrap" TextAlignment="Center" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
-                        <ctl:AreaChart x:Name="Spark" Height="120" />
+                        <ctl:AreaChart x:Name="Spark" Height="160" />
                         <ctl:ChartToolbar x:Name="Range" />
+                        <ctl:ActivityPanel x:Name="Activity" />
                     </StackPanel>
                 </Grid>
             </Border>
@@ -82,11 +83,11 @@
                         <ctl:SegmentBar x:Name="Composition" AutomationProperties.Name="Memory in use, cached and free" />
                         <StackPanel x:Name="Legend" Orientation="Horizontal" Spacing="14" Visibility="Collapsed">
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#FFA96BF0" VerticalAlignment="Center" />
+                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" x:Name="InUseKey" VerticalAlignment="Center" />
                                 <TextBlock Text="In use" Style="{StaticResource MutedStyle}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="#80A96BF0" VerticalAlignment="Center" />
+                                <Rectangle Width="8" Height="8" RadiusX="2" RadiusY="2" x:Name="CachedKey" Opacity="0.5" VerticalAlignment="Center" />
                                 <TextBlock Text="Cached" Style="{StaticResource MutedStyle}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="5">
@@ -104,7 +105,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontSize="12"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind Value, Mode=OneWay}" Style="{StaticResource MonoStyle}"
+                                        <TextBlock Grid.Column="1" Text="{x:Bind Value, Mode=OneWay}" Style="{StaticResource NumberStyle}"
                                                    HorizontalAlignment="Right" />
                                     </Grid>
                                 </DataTemplate>

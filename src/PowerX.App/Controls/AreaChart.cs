@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using PowerX.App.Services;
 using PowerX.Core.Telemetry;
 using Windows.Foundation;
 using Windows.UI;
@@ -12,8 +13,9 @@ using WShapes = Microsoft.UI.Xaml.Shapes;
 namespace PowerX.App.Controls;
 
 /// <summary>
-/// Modern history chart: smooth (Catmull-Rom) line over a gradient area fill, a soft dot on the
-/// latest sample, faint gridlines and an optional axis-max label. Shapes live in an inner
+/// History chart: a smooth (Catmull-Rom) line over a gradient area fill, faint gridlines, a thin
+/// frame and an optional axis-max label. <see cref="Backdrop"/> drops the frame and grid and fades
+/// the chart in from the left, for a tile with its figure on top. Shapes live in an inner
 /// <see cref="Canvas"/> so their bounds never feed layout. Caller owns the sample cadence.
 /// </summary>
 public sealed class AreaChart : Grid
@@ -21,7 +23,9 @@ public sealed class AreaChart : Grid
     private readonly Canvas _canvas = new();
     private readonly WShapes.Path _grid = new() { StrokeThickness = 1 };
     private readonly WShapes.Path _fill = new() { IsHitTestVisible = false };
-    private readonly WShapes.Path _line = new() { StrokeThickness = 1.8, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false };
+    private readonly WShapes.Path _line = new() { StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false };
+    private readonly Border _frame = new() { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), IsHitTestVisible = false };
+    // Only for a history of one sample, which has no line to draw yet.
     private readonly Ellipse _dot = new() { Width = 7, Height = 7, IsHitTestVisible = false };
     // The axis label is a child of the Grid (not the Canvas), so it is placed with Margin/alignment.
     private readonly TextBlock _maxLabel = new()
@@ -57,18 +61,18 @@ public sealed class AreaChart : Grid
     public AreaChart()
     {
         MinHeight = 28;
-        Background = new SolidColorBrush(Color.FromArgb(0x12, 0x80, 0x80, 0x80));
-        CornerRadius = new CornerRadius(6);
-        _grid.Stroke = new SolidColorBrush(Color.FromArgb(0x30, 0x88, 0x88, 0x88));
+        Background = new SolidColorBrush(Colors.Transparent);   // not null: the pointer reads it
+        CornerRadius = new CornerRadius(4);
         // The axis label is text, so it uses the design system's text.secondary per theme rather
         // than a translucent grey that fell well under 4.5:1 on the light card background.
-        ApplyLabelTheme();
-        ActualThemeChanged += (_, _) => ApplyLabelTheme();
-        Loaded += (_, _) => ApplyLabelTheme();
+        ApplyTheme();
+        // -= first: Loaded can be raised twice without an Unloaded between.
+        Loaded += (_, _) => { AppResources.Changed -= ApplyTheme; AppResources.Changed += ApplyTheme; ApplyTheme(); };
+        Unloaded += (_, _) => AppResources.Changed -= ApplyTheme;
 
         _lineGeo.Figures.Add(_lineFig);
         _fillGeo.Figures.Add(_fillFig);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < GridRows + GridColumns; i++)
             _gridGeo.Figures.Add(new PathFigure { Segments = { new LineSegment() } });
         _line.Data = _lineGeo;
         _fill.Data = _fillGeo;
@@ -85,10 +89,11 @@ public sealed class AreaChart : Grid
         _canvas.Children.Add(_hoverBox);
         Children.Add(_canvas);
         Children.Add(_maxLabel);
-        ApplyAccent();
+        Children.Add(_frame);
         PointerMoved += (_, e) => { _hoverX = e.GetCurrentPoint(this).Position.X; ShowHover(); };
         PointerPressed += (_, e) => { _hoverX = e.GetCurrentPoint(this).Position.X; ShowHover(); };
         PointerExited += (_, _) => HideHover();
+        Tapped += (_, e) => OnTapped(e.GetPosition(this).X);
         PointerCanceled += (_, _) => HideHover();
         PointerCaptureLost += (_, _) => HideHover();
         Unloaded += (_, _) => HideHover();
@@ -123,7 +128,35 @@ public sealed class AreaChart : Grid
     public Color Accent
     {
         get => _accent;
-        set { _accent = value; ApplyAccent(); Redraw(); }
+        set { _resource = null; _accent = value; ApplyAccent(); }
+    }
+
+    private ResourceKind? _resource;
+
+    /// <summary>Draw in this resource's colour, and follow it when the theme changes.</summary>
+    public ResourceKind Resource
+    {
+        set { _resource = value; _accent = Design.ResourceColor(value); ApplyAccent(); }
+    }
+
+    private bool _backdrop;
+
+    /// <summary>No frame and no grid, fading in from the left: a chart behind a tile's figure.</summary>
+    public bool Backdrop
+    {
+        get => _backdrop;
+        set
+        {
+            _backdrop = value;
+            _frame.Visibility = _grid.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            ApplyAccent();
+        }
+    }
+
+    /// <summary>A dashed line, to tell two charts in one colour apart (download and upload).</summary>
+    public bool Dashed
+    {
+        set => _line.StrokeDashArray = value ? new DoubleCollection { 3, 2 } : null;
     }
 
     /// <summary>Set to let the pointer read a sample off the chart: formats its value.</summary>
@@ -132,6 +165,17 @@ public sealed class AreaChart : Grid
     /// <summary>Seconds between the newest sample and the one so many places before it, for "how
     /// long ago" under the pointer.</summary>
     public Func<int, double>? HoverAge { get; set; }
+
+    /// <summary>A sample was clicked: how many seconds before the newest one it was taken. Needs
+    /// <see cref="HoverAge"/>.</summary>
+    public event Action<double>? SampleInvoked;
+
+    private void OnTapped(double x)
+    {
+        int n = _data.Length;
+        int i = ChartMath.SampleAt(x, ActualWidth, n, Slots);
+        if (i >= 0 && HoverAge is { } ago) SampleInvoked?.Invoke(ago(n - 1 - i));
+    }
 
     private readonly Rectangle _hoverLine = new() { Width = 1, IsHitTestVisible = false };
     private readonly Ellipse _hoverDot = new() { Width = 7, Height = 7, IsHitTestVisible = false };
@@ -191,9 +235,13 @@ public sealed class AreaChart : Grid
         Redraw();
     }
 
-    private void ApplyLabelTheme()
+    private void ApplyTheme()
     {
-        bool light = ActualTheme == ElementTheme.Light;
+        bool light = AppResources.IsLight;
+        _frame.BorderBrush = new SolidColorBrush(light ? Color.FromArgb(0x1A, 0, 0, 0) : Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF));
+        _grid.Stroke = new SolidColorBrush(light ? Color.FromArgb(0x12, 0, 0, 0) : Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
+        if (_resource is { } kind) _accent = Design.ResourceColor(kind);
+        ApplyAccent();
         var muted = light ? Color.FromArgb(0xFF, 0x5C, 0x5C, 0x5C) : Color.FromArgb(0xFF, 0xA0, 0xA0, 0xA0);
         _maxLabel.Foreground = new SolidColorBrush(muted);
         _hoverLine.Fill = new SolidColorBrush(Color.FromArgb(0x99, muted.R, muted.G, muted.B));
@@ -206,22 +254,40 @@ public sealed class AreaChart : Grid
 
     private void ApplyAccent()
     {
-        _line.Stroke = new SolidColorBrush(_accent);
+        byte top = AppResources.IsLight ? (byte)0x2E : (byte)0x38;
         _dot.Fill = new SolidColorBrush(_accent);
-        _dot.Stroke = new SolidColorBrush(Color.FromArgb(0x88, 0xFF, 0xFF, 0xFF));
-        _dot.StrokeThickness = 1;
         _hoverDot.Fill = new SolidColorBrush(_accent);
-        _fill.Fill = new LinearGradientBrush
+        if (_backdrop)
         {
-            StartPoint = new Point(0, 0),
-            EndPoint = new Point(0, 1),
-            GradientStops =
-            {
-                new GradientStop { Color = Color.FromArgb(0x7A, _accent.R, _accent.G, _accent.B), Offset = 0 },
-                new GradientStop { Color = Color.FromArgb(0x08, _accent.R, _accent.G, _accent.B), Offset = 1 },
-            },
-        };
+            _fadeLine = Fade(0xFF, new Point(0, 0), new Point(FadeWidth, 0));
+            _fadeFill = Fade(top, new Point(0, 0), new Point(FadeWidth, 0));
+            _line.Stroke = _fadeLine;
+            _fill.Fill = _fadeFill;
+            return;
+        }
+        _fadeLine = _fadeFill = null;
+        _line.Stroke = new SolidColorBrush(_accent);
+        _fill.Fill = Fade(top, new Point(0, 1), new Point(0, 0), BrushMappingMode.RelativeToBoundingBox);
     }
+
+    private LinearGradientBrush? _fadeLine, _fadeFill;
+
+    private double FadeWidth => Math.Max(1, ActualWidth * 0.4);
+
+    /// <summary>The accent from clear at <paramref name="from"/> to <paramref name="alpha"/> at <paramref name="to"/>.</summary>
+    private LinearGradientBrush Fade(byte alpha, Point from, Point to, BrushMappingMode mode = BrushMappingMode.Absolute) => new()
+    {
+        MappingMode = mode,
+        StartPoint = from,
+        EndPoint = to,
+        GradientStops =
+        {
+            new GradientStop { Color = Color.FromArgb(0, _accent.R, _accent.G, _accent.B), Offset = 0 },
+            new GradientStop { Color = Color.FromArgb(alpha, _accent.R, _accent.G, _accent.B), Offset = 1 },
+        },
+    };
+
+    private const int GridRows = 3, GridColumns = 4;
 
     private Point[] _pts = [];
     private readonly RectangleGeometry _clip = new();
@@ -276,14 +342,19 @@ public sealed class AreaChart : Grid
         double plotH = Math.Max(1, h - top - PlotPad);
 
         // gridlines at 25/50/75% of the plotted range
-        double[] fracs = [0.25, 0.5, 0.75];
-        for (int k = 0; k < 3; k++)
+        for (int k = 0; k < GridRows; k++)
         {
-            double y = h - PlotPad - fracs[k] * plotH;
-            var fig = _gridGeo.Figures[k];
-            fig.StartPoint = new Point(0, y);
-            ((LineSegment)fig.Segments[0]).Point = new Point(w, y);
+            double y = h - PlotPad - 0.25 * (k + 1) * plotH;
+            SetGridLine(k, new Point(0, y), new Point(w, y));
         }
+        // and at every fifth of the time shown
+        for (int k = 0; k < GridColumns; k++)
+        {
+            double x = w * (k + 1) / (GridColumns + 1);
+            SetGridLine(GridRows + k, new Point(x, 0), new Point(x, h));
+        }
+        if (_fadeLine is not null && _fadeFill is not null)
+            _fadeLine.EndPoint = _fadeFill.EndPoint = new Point(FadeWidth, 0);
 
         _plotH = plotH;
         if (_data.Length < 2)
@@ -347,9 +418,15 @@ public sealed class AreaChart : Grid
             if (!SamePoint(p2, _segP3[i])) { _lineBez[i].Point3 = p2; _fillBez[i].Point3 = p2; _segP3[i] = p2; }
         }
 
-        _dot.Visibility = Visibility.Visible;
-        PlaceDot(w, h, _pts[^1]);
+        _dot.Visibility = Visibility.Collapsed;
         ShowHover();
+    }
+
+    private void SetGridLine(int index, Point from, Point to)
+    {
+        var fig = _gridGeo.Figures[index];
+        fig.StartPoint = from;
+        ((LineSegment)fig.Segments[0]).Point = to;
     }
 
     private double _plotH = 1;

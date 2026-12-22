@@ -1088,14 +1088,14 @@ public sealed partial class StoragePage : Page
         panel.Children.Add(new TextBlock
         {
             Text = Fmt.Bytes((ulong)Math.Max(0, bytes)),
-            Style = (Style)AppResources.Get("MonoStyle"),
+            Style = (Style)AppResources.Get("NumberStyle"),
             TextAlignment = TextAlignment.Right,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         });
         if (percent is not null)
             panel.Children.Add(new TextBlock
             {
-                Text = percent, Style = (Style)AppResources.Get("MonoStyle"), FontSize = 11, TextAlignment = TextAlignment.Right,
+                Text = percent, Style = (Style)AppResources.Get("NumberStyle"), FontSize = 11, TextAlignment = TextAlignment.Right,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 Foreground = AppResources.Brush("TextFillColorSecondaryBrush"),
             });

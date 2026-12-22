@@ -336,7 +336,7 @@
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <Slider x:Name="MemSize" AutomationProperties.Name="Memory test size in GB" Grid.Column="3" Minimum="1" Maximum="8" Value="4" StepFrequency="1" VerticalAlignment="Center" />
                     <TextBlock x:Name="MemSizeText" Grid.Column="4" Text="4 GB" VerticalAlignment="Center"
-                               Style="{StaticResource MonoStyle}" MinWidth="44" />
+                               Style="{StaticResource NumberStyle}" MinWidth="44" />
                     <ComboBox x:Name="MemPasses" AutomationProperties.Name="Memory test passes" Grid.Column="5" SelectedIndex="1" VerticalAlignment="Center" MinWidth="112">
                         <ComboBoxItem Content="1 pass" />
                         <ComboBoxItem Content="2 passes" />

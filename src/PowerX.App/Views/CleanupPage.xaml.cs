@@ -30,7 +30,7 @@ public sealed partial class CleanupPage : Page
 {
     private static readonly Windows.UI.Color[] Palette =
     [
-        Windows.UI.Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5), Windows.UI.Color.FromArgb(0xFF, 0x33, 0xB0, 0xA6),
+        Windows.UI.Color.FromArgb(0xFF, 0x2A, 0x9D, 0xB3), Windows.UI.Color.FromArgb(0xFF, 0x33, 0xB0, 0xA6),
         Windows.UI.Color.FromArgb(0xFF, 0xD9, 0xC0, 0x40), Windows.UI.Color.FromArgb(0xFF, 0xE0, 0x8A, 0x3A),
         Windows.UI.Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0), Windows.UI.Color.FromArgb(0xFF, 0x6C, 0xC0, 0x5A),
         Windows.UI.Color.FromArgb(0xFF, 0xE0, 0x5F, 0x8A), Windows.UI.Color.FromArgb(0xFF, 0x5A, 0xC8, 0xE0),
@@ -333,7 +333,7 @@ public sealed partial class CleanupPage : Page
         // Size, right-aligned in tabular figures; a pulsing placeholder bar until it is measured.
         var size = new TextBlock
         {
-            Text = "", Style = (Style)AppResources.Get("MonoStyle"), VerticalAlignment = VerticalAlignment.Center,
+            Text = "", Style = (Style)AppResources.Get("NumberStyle"), VerticalAlignment = VerticalAlignment.Center,
             MinWidth = 72, TextAlignment = TextAlignment.Right, Visibility = Visibility.Collapsed,
         };
         if (t.ReportOnly) size.Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush");
@@ -597,7 +597,7 @@ public sealed partial class CleanupPage : Page
                         Text = f.LastWriteUtc.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture), FontSize = 12,
                         Foreground = (Brush)AppResources.Get("TextFillColorSecondaryBrush"),
                     };
-                    var size = new TextBlock { Text = Fmt.Bytes((ulong)f.SizeBytes), Style = (Style)AppResources.Get("MonoStyle"), MinWidth = 64, TextAlignment = TextAlignment.Right };
+                    var size = new TextBlock { Text = Fmt.Bytes((ulong)f.SizeBytes), Style = (Style)AppResources.Get("NumberStyle"), MinWidth = 64, TextAlignment = TextAlignment.Right };
                     Grid.SetColumn(when, 1); Grid.SetColumn(size, 2);
                     row.Children.Add(name); row.Children.Add(when); row.Children.Add(size);
                     host.Children.Add(row);
@@ -914,7 +914,7 @@ public sealed partial class CleanupPage : Page
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var left = new TextBlock { Text = name, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis };
         if (note is not null) ToolTipService.SetToolTip(left, note);
-        var right = new TextBlock { Text = size, Style = (Style)AppResources.Get("MonoStyle"), TextAlignment = TextAlignment.Right, MinWidth = 72 };
+        var right = new TextBlock { Text = size, Style = (Style)AppResources.Get("NumberStyle"), TextAlignment = TextAlignment.Right, MinWidth = 72 };
         Grid.SetColumn(right, 1);
         g.Children.Add(left);
         g.Children.Add(right);
@@ -974,7 +974,7 @@ public sealed partial class CleanupPage : Page
         var freed = new TextBlock
         {
             Text = $"{Fmt.Bytes((ulong)run.FreedBytes)} of {Fmt.Bytes((ulong)run.EstimatedBytes)}",
-            Style = (Style)AppResources.Get("MonoStyle"), TextAlignment = TextAlignment.Right, MinWidth = 120,
+            Style = (Style)AppResources.Get("NumberStyle"), TextAlignment = TextAlignment.Right, MinWidth = 120,
             VerticalAlignment = VerticalAlignment.Center,
         };
         Grid.SetColumn(whatText, 1); Grid.SetColumn(freed, 2);

@@ -10,7 +10,7 @@ namespace PowerX.App.Controls;
 
 /// <summary>
 /// A thin rounded load meter. The fill is a full-width rectangle scaled on the X axis (GPU
-/// render transform) so value changes animate smoothly. Colour shifts blue → amber → red.
+/// render transform) so value changes animate smoothly. The colour is the resource's own, amber from 75 and red from 90.
 /// </summary>
 public sealed class LoadBar : Grid
 {
@@ -43,10 +43,13 @@ public sealed class LoadBar : Grid
     /// <summary>Animate value changes (off for high-frequency per-core bars).</summary>
     public bool Animated { get; set; } = true;
 
+    /// <summary>What the bar measures, which picks its colour.</summary>
+    public ResourceKind Resource { get; set; }
+
     private void Render()
     {
         double target = Math.Clamp(Value, 0, 100) / 100.0;
-        var brush = PowerX.App.Design.LoadBrush(Value);
+        var brush = PowerX.App.Design.LoadBrush(Resource, Value);
         if (!ReferenceEquals(_fill.Fill, brush)) _fill.Fill = brush;
 
         if (!Animated || !IsLoaded || !PowerX.App.Design.AnimationsEnabled)

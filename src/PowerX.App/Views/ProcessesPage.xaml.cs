@@ -11,7 +11,6 @@ using PowerX.App.Services;
 using PowerX.Core.Processes;
 using PowerX.Core.Telemetry;
 using Windows.System;
-using Windows.UI;
 
 namespace PowerX.App.Views;
 
@@ -57,9 +56,7 @@ public sealed partial class ProcessesPage : Page
     private DateTime _holdUntil;
     private static readonly TimeSpan HoldAfterLeave = TimeSpan.FromSeconds(1.2);
 
-    // A minute of disk history for the Disk tile (the hub keeps none: it is the sum of the
-    // per-process I/O rates the list already has).
-    private readonly MetricRing _diskRing = new(60);
+    // The tiles show the last minute.
     private const int SparkSamples = 60;
 
     /// <summary>One line of the list as worked out for this refresh, before it is written into a slot.</summary>
@@ -74,6 +71,8 @@ public sealed partial class ProcessesPage : Page
         public ulong Mem { get; init; }
         public double Io { get; init; }
         public int Threads { get; init; }
+        public double? Gpu { get; init; }
+        public bool Hung { get; init; }
         public ProcessInfo? Process { get; init; }
         public ProcessGroup? Group { get; init; }
         public string? Path { get; init; }
@@ -97,12 +96,8 @@ public sealed partial class ProcessesPage : Page
         // Until the first snapshot arrives the list says so instead of being blank.
         EmptyText.Text = "Reading processes…";
         EmptyText.Visibility = Visibility.Visible;
-        CpuSpark.Slots = MemSpark.Slots = DiskSpark.Slots = NetSpark.Slots = GpuSpark.Slots = SparkSamples;
-        CpuSpark.Accent = Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5);
-        MemSpark.Accent = Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0);
-        DiskSpark.Accent = Color.FromArgb(0xFF, 0xE0, 0x9B, 0x3A);
-        GpuSpark.Accent = Color.FromArgb(0xFF, 0x3F, 0xB9, 0x50);
-        NetSpark.Accent = Color.FromArgb(0xFF, 0x33, 0xB0, 0xA6);
+        foreach (var tile in TileStrip) tile.Chart.Slots = SparkSamples;
+        Map.ItemInvoked += Map_ItemInvoked;
         _loaded = true;
         InitHeaders();
         UpdateHeaderGlyphs();
@@ -113,6 +108,34 @@ public sealed partial class ProcessesPage : Page
     {
         ProcessVisuals.Instance.Changed += Visuals_Changed;
         _subscription = TelemetryHub.Instance.Subscribe(OnTick);
+        if (_goTo is { } pid) { _goTo = null; Reveal(pid); }
+    }
+
+    private static int? _goTo;
+
+    /// <summary>Opens this page with one process selected (the Network page's "Go to process").</summary>
+    internal static void GoTo(int pid)
+    {
+        _goTo = pid;
+        App.Window?.Navigate("processes");
+    }
+
+    private void Reveal(int pid)
+    {
+        if (MapShown) { MapButton.IsChecked = false; Map_Click(this, new RoutedEventArgs()); }
+        if (_filter.Length > 0) Filter.Text = _filter = "";
+        if ((FreezeButton.IsChecked == true ? _shownSnap : TelemetryHub.Instance.LastProcesses) is not { } snap) return;
+        Render(snap, resort: true);
+        string key = PidKey(pid);
+        if (!_lineByKey.ContainsKey(key) && _lines.Find(l => l.Group?.Members.Any(m => m.Pid == pid) == true) is { } group)
+            SetExpanded(group.Key, true);
+        if (!_ranks.TryGetValue(key, out int at)) return;   // it has exited
+        SelectKey(key);
+        // The list has no rows on screen yet on a first visit.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (at < _rows.Count) List.ScrollIntoView(_rows[at], ScrollIntoViewAlignment.Leading);
+        });
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -125,7 +148,9 @@ public sealed partial class ProcessesPage : Page
     /// screen, in the order already shown.</summary>
     private void Visuals_Changed(object? sender, EventArgs e)
     {
-        if (_shownSnap is { } snap && !_menuOpen) Render(snap, resort: false);
+        if (_shownSnap is not { } snap || _menuOpen) return;
+        if (MapShown) RenderMap(snap, force: false);
+        else Render(snap, resort: false);
     }
 
     // ---------------------------------------------------------------- refresh
@@ -191,6 +216,8 @@ public sealed partial class ProcessesPage : Page
         // A group's menu has no per-process items: priority or suspend on "Chrome (14)" would
         // only reach one of them.
         bool single = !target.IsGroup;
+        _ecoOn = single && !DemoData.Active && ProcessActions.EfficiencyMode(target.Pid) == true;
+        EcoItem.Text = _ecoOn ? "Turn off efficiency mode" : "Efficiency mode";
         foreach (var item in _rowMenu.Items)
             if (item.Tag is "single") item.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
 
@@ -210,6 +237,7 @@ public sealed partial class ProcessesPage : Page
     }
 
     private bool _reopening;
+    private bool _ecoOn;   // efficiency mode of the process the menu is open on: the item turns it off
 
     /// <summary>The line an event came from: the first DataContext that is a ProcessRow on the way
     /// up from the element hit, and the ListViewItem holding it.</summary>
@@ -278,7 +306,8 @@ public sealed partial class ProcessesPage : Page
         if (_totalRam == 0) _totalRam = TelemetryHub.Instance.LastMemory?.Value?.TotalPhysical ?? 0;
 
         // An explicit refresh (sender null: a sort, the filter, the group switch) re-sorts now.
-        Render(snap, resort: sender is null);
+        if (MapShown) RenderMap(snap, force: sender is null);
+        else Render(snap, resort: sender is null);
     }
 
     private void UpdateSummary(ProcessSnapshot snap)
@@ -290,42 +319,58 @@ public sealed partial class ProcessesPage : Page
 
     // ---------------------------------------------------------------- tiles and header totals
 
+    private Controls.MetricTile[] TileStrip => [CpuTile, MemTile, DiskTile, GpuTile, NetTile];
+
+    private void Tiles_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool compact = e.NewSize.Width < 900;
+        if (compact == (e.PreviousSize.Width < 900) && e.PreviousSize.Width > 0) return;
+        foreach (var tile in TileStrip) tile.Compact = compact;
+    }
+
     private void UpdateTiles(ProcessSnapshot snap)
     {
         var hub = TelemetryHub.Instance;
-        double disk = 0;
-        foreach (var p in snap.Processes) disk += p.IoBytesPerSec;
-        _diskRing.Add(disk);
-
         double cpu = hub.LastCpu?.Value?.TotalUsagePercent ?? double.NaN;
         double mem = hub.LastMemory?.Value?.UsedPercent ?? double.NaN;
         double gpu = hub.LastGpu?.Value?.UtilizationPercent ?? double.NaN;
+        double disk = hub.LastDisk?.Value is { } d ? d.ReadBytesPerSec + d.WriteBytesPerSec : double.NaN;
         double net = hub.LastNetwork?.Value is { } n ? n.TotalReceiveBytesPerSec + n.TotalSendBytesPerSec : double.NaN;
 
-        CpuValue.Text = double.IsNaN(cpu) ? "—" : $"{cpu:0}%";
-        MemValue.Text = double.IsNaN(mem) ? "—" : $"{mem:0}%";
-        GpuValue.Text = double.IsNaN(gpu) ? "—" : $"{gpu:0}%";
-        DiskValue.Text = Fmt.Rate(disk);
-        NetValue.Text = double.IsNaN(net) ? "—" : Fmt.Rate(net);
+        CpuTile.Text = Percent(cpu);
+        MemTile.Text = Percent(mem);
+        GpuTile.Text = Percent(gpu);
+        DiskTile.Text = double.IsNaN(disk) ? "—" : Fmt.Rate(disk);
+        NetTile.Text = double.IsNaN(net) ? "—" : Fmt.Rate(net);
 
-        CpuSpark.SetData(hub.CpuHistory.ToArray(SparkSamples), 100);
-        MemSpark.SetData(hub.MemHistory.ToArray(SparkSamples), 100);
-        GpuSpark.SetData(hub.GpuHistory.ToArray(SparkSamples), 100);
-        var diskData = _diskRing.ToArray();
-        DiskSpark.SetData(diskData, Math.Max(1024 * 1024, diskData.DefaultIfEmpty(0).Max() * 1.15));
-        var down = hub.NetDownHistory.ToArray(SparkSamples);
-        var up = hub.NetUpHistory.ToArray(SparkSamples);
-        var netData = new double[Math.Min(down.Length, up.Length)];
-        for (int i = 0; i < netData.Length; i++) netData[i] = down[down.Length - netData.Length + i] + up[up.Length - netData.Length + i];
-        NetSpark.SetData(netData, Math.Max(64 * 1024, netData.DefaultIfEmpty(0).Max() * 1.15));
+        CpuTile.Chart.SetData(hub.CpuHistory.ToArray(SparkSamples), 100);
+        MemTile.Chart.SetData(hub.MemHistory.ToArray(SparkSamples), 100);
+        GpuTile.Chart.SetData(hub.GpuHistory.ToArray(SparkSamples), 100);
+        SetRates(DiskTile, hub.DiskReadHistory, hub.DiskWriteHistory, 1024 * 1024);
+        SetRates(NetTile, hub.NetDownHistory, hub.NetUpHistory, 64 * 1024);
 
-        // The column header totals, as in Task Manager: what the whole machine is using.
-        _totals["cpu"].Text = CpuValue.Text;
-        _totals["mem"].Text = MemValue.Text;
-        _totals["io"].Text = DiskValue.Text;
+        // The column header totals, as in Task Manager: what the whole machine is using. I/O is the
+        // sum of its column, which is more than the disks: it counts network and devices too.
+        double io = 0;
+        foreach (var p in snap.Processes) io += p.IoBytesPerSec;
+        _totals["cpu"].Text = CpuTile.Text;
+        _totals["mem"].Text = MemTile.Text;
+        _totals["gpu"].Text = GpuTile.Text;
+        _totals["io"].Text = Fmt.Rate(io);
         _totals["thr"].Text = snap.TotalThreads.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
         _totals["cpu"].Foreground = TotalBrush(cpu);
         _totals["mem"].Foreground = TotalBrush(mem);
+
+        static string Percent(double v) => double.IsNaN(v) ? "—" : $"{v:0}%";
+    }
+
+    /// <summary>The two directions of a rate added up, on a scale no smaller than <paramref name="floor"/>.</summary>
+    private static void SetRates(Controls.MetricTile tile, MetricRing one, MetricRing other, double floor)
+    {
+        double[] a = one.ToArray(SparkSamples), b = other.ToArray(SparkSamples);
+        var sum = new double[Math.Min(a.Length, b.Length)];
+        for (int i = 0; i < sum.Length; i++) sum[i] = a[a.Length - sum.Length + i] + b[b.Length - sum.Length + i];
+        tile.Chart.SetData(sum, Math.Max(floor, sum.DefaultIfEmpty(0).Max() * 1.15));
     }
 
     private readonly Dictionary<string, TextBlock> _totals = [];
@@ -370,10 +415,23 @@ public sealed partial class ProcessesPage : Page
 
     private IEnumerable<(string Key, Button Button)> HeaderButtons() =>
     [
-        ("name", HName), ("pid", HPid), ("cpu", HCpu), ("mem", HMem), ("io", HIo), ("thr", HThr),
+        ("name", HName), ("pid", HPid), ("cpu", HCpu), ("mem", HMem), ("io", HIo), ("gpu", HGpu), ("thr", HThr),
     ];
 
     // ---------------------------------------------------------------- building the lines
+
+    // Read once with each new snapshot, so a frozen list keeps the values it was frozen with.
+    private GpuProcessUsage? _shownGpu;
+    private double? _shownCpu;
+    private IReadOnlySet<int> _hung = new HashSet<int>();
+
+    private void Take(ProcessSnapshot snap)
+    {
+        if (ReferenceEquals(snap, _shownSnap)) return;
+        _shownSnap = snap;
+        _shownGpu = TelemetryHub.Instance.LastGpu?.Value?.ByProcess;
+        _shownCpu = TelemetryHub.Instance.LastCpu?.Value?.TotalUsagePercent;
+    }
 
     /// <summary>
     /// Filter and sort <paramref name="snap"/> into lines and write them into the slots. When the
@@ -383,7 +441,7 @@ public sealed partial class ProcessesPage : Page
     /// </summary>
     private void Render(ProcessSnapshot snap, bool resort)
     {
-        _shownSnap = snap;
+        Take(snap);
         UpdateSummary(snap);
         var visuals = ProcessVisuals.Instance;
         visuals.Prune(snap.Processes);
@@ -412,6 +470,8 @@ public sealed partial class ProcessesPage : Page
             shown.Add(p);
         }
 
+        var windows = DemoData.Active ? DemoData.Windows(shown) : WindowOwners.Scan();
+        _hung = windows.Hung;
         _lines.Clear();
         var order = SortOrder(hold);
         if (!_grouped)
@@ -422,7 +482,7 @@ public sealed partial class ProcessesPage : Page
         }
         else
         {
-            BuildGrouped(shown, paths, order, digits, aliveKeys);
+            BuildGrouped(shown, paths, order, digits, aliveKeys, windows.Apps);
         }
 
         // A process that has exited is forgotten, so its PID being reused later selects nothing.
@@ -455,11 +515,12 @@ public sealed partial class ProcessesPage : Page
                     row.ShowSection(line.SectionIndex, line.SectionTitle);
                     break;
                 case ProcessRowKind.Group:
-                    row.ShowGroup(line.Group!, line.Display, visuals.IconOf(line.Path), _totalRam, _expanded.Contains(line.Key));
+                    row.ShowGroup(line.Group!, line.Display, visuals.IconOf(line.Path), _totalRam, _expanded.Contains(line.Key),
+                        line.Gpu, line.Hung);
                     break;
                 default:
                     row.ShowProcess(line.Process!, line.Display, visuals.IconOf(line.Path), _totalRam,
-                        child: line.Kind == ProcessRowKind.Child, grouped: _grouped);
+                        child: line.Kind == ProcessRowKind.Child, grouped: _grouped, line.Gpu, line.Hung);
                     break;
             }
             row.SelectionOpacity = line.Key == _selectedKey ? 1 : 0;
@@ -477,12 +538,9 @@ public sealed partial class ProcessesPage : Page
     }
 
     private void BuildGrouped(List<ProcessInfo> shown, Dictionary<int, string?> paths,
-        Comparison<Line> order, bool digits, HashSet<string> aliveKeys)
+        Comparison<Line> order, bool digits, HashSet<string> aliveKeys, IReadOnlySet<int> windowed)
     {
         var visuals = ProcessVisuals.Instance;
-        IReadOnlySet<int> windowed = DemoData.Active
-            ? shown.Where(p => ProcessVisuals.DemoAppNames.Contains(p.Name)).Select(p => p.Pid).ToHashSet()
-            : WindowOwners.Pids();
         var groups = ProcessGrouping.Build(shown, windowed, pid => paths.GetValueOrDefault(pid));
 
         _groupKeys.Clear();
@@ -518,6 +576,7 @@ public sealed partial class ProcessesPage : Page
                     Kind = ProcessRowKind.Group, Key = key, Display = display, Name = g.Name, Pid = main.Pid,
                     Cpu = g.CpuPercent, Mem = g.WorkingSetBytes, Io = g.IoBytesPerSec, Threads = g.ThreadCount,
                     Group = g, Path = path,
+                    Gpu = _shownGpu?.Of(g.Members.Select(m => m.Pid)), Hung = g.Members.Any(m => _hung.Contains(m.Pid)),
                 });
             }
             tops.Sort(order);
@@ -558,6 +617,8 @@ public sealed partial class ProcessesPage : Page
         Mem = p.WorkingSetBytes,
         Io = p.IoBytesPerSec,
         Threads = p.ThreadCount,
+        Gpu = _shownGpu?.Of(p.Pid),
+        Hung = _hung.Contains(p.Pid),
         Process = p,
         Path = path,
         ParentKey = parentKey,
@@ -580,10 +641,17 @@ public sealed partial class ProcessesPage : Page
             "pid" => (a, b) => Then(dir * a.Pid.CompareTo(b.Pid), a, b),
             "mem" => (a, b) => Then(dir * a.Mem.CompareTo(b.Mem), a, b),
             "io" => (a, b) => Then(dir * a.Io.CompareTo(b.Io), a, b),
+            // As CPU: on the value shown, then by memory.
+            "gpu" => (a, b) =>
+            {
+                int c = dir * Shown(a.Gpu ?? 0).CompareTo(Shown(b.Gpu ?? 0));
+                if (c == 0) c = b.Mem.CompareTo(a.Mem);
+                return Then(c, a, b);
+            },
             "thr" => (a, b) => Then(dir * a.Threads.CompareTo(b.Threads), a, b),
             _ => (a, b) =>
             {
-                int c = dir * ShownCpu(a.Cpu).CompareTo(ShownCpu(b.Cpu));
+                int c = dir * Shown(a.Cpu).CompareTo(Shown(b.Cpu));
                 if (c == 0) c = b.Mem.CompareTo(a.Mem);   // then by memory, largest first
                 return Then(c, a, b);
             },
@@ -599,7 +667,7 @@ public sealed partial class ProcessesPage : Page
         };
 
         static int Then(int c, Line a, Line b) => c != 0 ? c : string.CompareOrdinal(a.Key, b.Key);
-        static double ShownCpu(double cpu) => cpu < 0.05 ? 0 : Math.Round(cpu, 1);
+        static double Shown(double percent) => percent < 0.05 ? 0 : Math.Round(percent, 1);
     }
 
     // ---------------------------------------------------------------- selection and keys
@@ -622,7 +690,7 @@ public sealed partial class ProcessesPage : Page
 
     private void UpdateCommandBar()
     {
-        bool any = _selectedKey.Length > 0 && _lineByKey.TryGetValue(_selectedKey, out var l) && l.Kind != ProcessRowKind.Section;
+        bool any = !MapShown && _selectedKey.Length > 0 && _lineByKey.TryGetValue(_selectedKey, out var l) && l.Kind != ProcessRowKind.Section;
         EndButton.IsEnabled = any;
         DetailsButton.IsEnabled = any;
     }
@@ -754,7 +822,7 @@ public sealed partial class ProcessesPage : Page
     //
     // {Binding} on ColumnDefinition.Width does not propagate in WinUI 3, so widths are applied
     // imperatively to the header grid and to each realized row grid. Column boundaries are
-    // draggable through the grips (Grip0-4), small elements laid over the header buttons on
+    // draggable through the grips (Grip0-5), small elements laid over the header buttons on
     // each boundary: a press there is the grip's and never sorts, and positions are read in the
     // (never-moving) HeaderGrid's frame. Dragging a boundary transfers width between its two
     // adjacent columns (Excel-style), so the line follows the cursor. While dragging only the
@@ -762,7 +830,7 @@ public sealed partial class ProcessesPage : Page
     // refreshing until release (it used to re-lay out every realized row twice per pixel).
     //
     // The saved widths are a preference. When the table is too narrow for all of them plus the
-    // Name column's minimum, FitColumns narrows the five fixed columns (each no further than its
+    // Name column's minimum, FitColumns narrows the six fixed columns (each no further than its
     // own minimum) so the table fits; otherwise the last column was simply cut off ("Thre").
     // What is applied to the header and the rows is _applied, never the raw preference, and the
     // boundary maths below works on _applied too.
@@ -777,7 +845,8 @@ public sealed partial class ProcessesPage : Page
         ("Pid", "Cpu"),
         ("Cpu", "Mem"),
         ("Mem", "Io"),
-        ("Io", "Thr"),
+        ("Io", "Gpu"),
+        ("Gpu", "Thr"),
     ];
 
     private readonly ProcessColumns _cols = new();
@@ -882,11 +951,11 @@ public sealed partial class ProcessesPage : Page
         _staleRealized.Clear();
     }
 
-    private Controls.ResizeGrid[] Grips => _grips ??= [Grip0, Grip1, Grip2, Grip3, Grip4];
+    private Controls.ResizeGrid[] Grips => _grips ??= [Grip0, Grip1, Grip2, Grip3, Grip4, Grip5];
     private Controls.ResizeGrid[]? _grips;
-    private Rectangle[] Dividers => _dividers ??= [Div0, Div1, Div2, Div3, Div4];
+    private Rectangle[] Dividers => _dividers ??= [Div0, Div1, Div2, Div3, Div4, Div5];
     private Rectangle[]? _dividers;
-    private Rectangle[] HotLines => _hotLines ??= [Hot0, Hot1, Hot2, Hot3, Hot4];
+    private Rectangle[] HotLines => _hotLines ??= [Hot0, Hot1, Hot2, Hot3, Hot4, Hot5];
     private Rectangle[]? _hotLines;
 
     /// <summary>Centres each grip on its column boundary.</summary>
@@ -911,7 +980,7 @@ public sealed partial class ProcessesPage : Page
 
     private void ApplyColumns(Grid grid)
     {
-        if (grid.ColumnDefinitions.Count < 6) return;
+        if (grid.ColumnDefinitions.Count <= _applied.Length) return;
         for (int i = 0; i < _applied.Length; i++)
             if (grid.ColumnDefinitions[i + 1].Width.Value != _applied[i])
                 grid.ColumnDefinitions[i + 1].Width = new GridLength(_applied[i]);
@@ -937,7 +1006,7 @@ public sealed partial class ProcessesPage : Page
     {
         double x = TableWidth();
         for (int i = _applied.Length - 1; i >= index; i--) x -= _applied[i];
-        return index is >= 0 and < 5 ? x : 0;
+        return index >= 0 && index < _applied.Length ? x : 0;
     }
 
     private void PositionGuide(double headerLocalX) =>
@@ -1073,7 +1142,7 @@ public sealed partial class ProcessesPage : Page
     {
         (string key, string label)[] cols =
         [
-            ("name", "Name"), ("pid", "PID"), ("cpu", "CPU"), ("mem", "Memory"), ("io", "Disk"), ("thr", "Threads"),
+            ("name", "Name"), ("pid", "PID"), ("cpu", "CPU"), ("mem", "Memory"), ("io", "I/O"), ("gpu", "GPU"), ("thr", "Threads"),
         ];
         foreach (var (key, label) in cols)
         {
@@ -1164,7 +1233,7 @@ public sealed partial class ProcessesPage : Page
     { if (_menuTarget is { } r && !await DemoBlocked()) Report(ProcessActions.Resume(r.Pid, r.StartedAt), "Resume"); }
 
     private async void Eco_Click(object sender, RoutedEventArgs e)
-    { if (_menuTarget is { } r && !await DemoBlocked()) Report(ProcessActions.SetEfficiencyMode(r.Pid, true, r.StartedAt), "Efficiency mode"); }
+    { if (_menuTarget is { } r && !await DemoBlocked()) Report(ProcessActions.SetEfficiencyMode(r.Pid, !_ecoOn, r.StartedAt), "Efficiency mode"); }
 
     private async void Priority_Click(object sender, RoutedEventArgs e)
     {

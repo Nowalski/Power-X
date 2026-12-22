@@ -66,10 +66,10 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         _groupName = name;
         _name = name;
 
-        CpuChart.Accent = Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5);
+        CpuChart.Resource = ResourceKind.Cpu;
         CpuChart.MaxLabel = "100%";
         CpuChart.Slots = 90;
-        MemChart.Accent = Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0);
+        MemChart.Resource = ResourceKind.Memory;
         MemChart.Slots = 90;
 
         if (members is { Count: > 1 }) BuildPicker(pid, members);

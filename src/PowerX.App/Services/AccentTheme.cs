@@ -65,6 +65,16 @@ internal static class AccentTheme
         ("SystemControlHighlightAccent2RevealBackgroundBrush", Shade.Dark2, Shade.Light2),
     ];
 
+    // PowerX's own (App.xaml): the outline of a switched-on toggle. Only to be set in PowerX's
+    // dictionary: in WinUI's the same keys are aliases of brushes that many controls share, one of
+    // them the transparent brush behind sliders, scroll bars and app bar buttons.
+    private static readonly string[] ToggleOutlines =
+    [
+        "ToggleButtonBorderBrushChecked",
+        "ToggleButtonBorderBrushCheckedPointerOver",
+        "ToggleButtonBorderBrushCheckedPressed",
+    ];
+
     private static readonly (string Key, Shade Dark, Shade Light)[] AcrylicBrushes =
     [
         ("SystemControlAccentAcrylicWindowAccentMediumHighBrush", Shade.Base, Shade.Base),
@@ -118,6 +128,11 @@ internal static class AccentTheme
                 bool light = theme == "Light";
                 foreach (var (key, dark, lightShade) in SolidBrushes)
                     if (Lookup(dict, key) is SolidColorBrush b) b.Color = colors[(int)(light ? lightShade : dark)];
+                if (!dict.ContainsKey("AccentFillColorDefaultBrush"))   // not WinUI's dictionary
+                {
+                    foreach (var key in ToggleOutlines)
+                        if (Lookup(dict, key) is SolidColorBrush b) b.Color = colors[(int)(light ? Shade.Dark1 : Shade.Light2)];
+                }
                 foreach (var (key, dark, lightShade) in AcrylicBrushes)
                     if (Lookup(dict, key) is AcrylicBrush a)
                     {

@@ -15,7 +15,8 @@ public sealed partial class CpuPage : Page
     public CpuPage()
     {
         InitializeComponent();
-        Spark.Accent = Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5);
+        Spark.Resource = ResourceKind.Cpu;
+        Activity.Attach(Spark, ResourceKind.Cpu);
         Spark.MaxLabel = "100%";
         Spark.HoverValue = v => $"{v:0}%";
         Cores.ItemsSource = _cores;

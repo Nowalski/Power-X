@@ -19,7 +19,9 @@ public sealed partial class MemoryPage : Page
     public MemoryPage()
     {
         InitializeComponent();
-        Spark.Accent = Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0);
+        Spark.Resource = ResourceKind.Memory;
+        InUseKey.Fill = CachedKey.Fill = Design.ResourceBrush(ResourceKind.Memory);
+        Activity.Attach(Spark, ResourceKind.Memory);
         Spark.MaxLabel = "100%";
         Spark.HoverValue = v => $"{v:0}%";
         foreach (var r in Rows) _breakdown.Add(new NameValueVm { Name = r });
@@ -40,8 +42,8 @@ public sealed partial class MemoryPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e) => _subscription = TelemetryHub.Instance.Subscribe(OnTick);
     protected override void OnNavigatedFrom(NavigationEventArgs e) => _subscription?.Dispose();
 
-    private static readonly Color InUseColor = Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0);
-    private static readonly Color CachedColor = Color.FromArgb(0x80, 0xA9, 0x6B, 0xF0);
+    private static Color InUseColor => Design.ResourceColor(ResourceKind.Memory);
+    private static Color CachedColor => InUseColor with { A = 0x80 };
     private static readonly Color FreeColor = Color.FromArgb(0x40, 0x88, 0x88, 0x88);
 
     /// <summary>RAM as one bar: in use, the cached part of what is available, and the rest.</summary>

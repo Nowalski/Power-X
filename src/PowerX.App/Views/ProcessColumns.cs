@@ -21,13 +21,14 @@ public sealed class ProcessColumns : INotifyPropertyChanged
         ("Cpu", 56, 260, 92),
         ("Mem", 76, 340, 112),
         ("Io", 70, 340, 104),
+        ("Gpu", 56, 200, 70),
         ("Thr", 68, 220, 74),
     ];
 
     /// <summary>The columns after Name, left to right.</summary>
-    public static readonly string[] Keys = ["Pid", "Cpu", "Mem", "Io", "Thr"];
+    public static readonly string[] Keys = ["Pid", "Cpu", "Mem", "Io", "Gpu", "Thr"];
 
-    private GridLength _pid, _cpu, _mem, _io, _thr;
+    private GridLength _pid, _cpu, _mem, _io, _gpu, _thr;
 
     public ProcessColumns()
     {
@@ -36,6 +37,7 @@ public sealed class ProcessColumns : INotifyPropertyChanged
         _cpu = Saved(saved, "Cpu");
         _mem = Saved(saved, "Mem");
         _io = Saved(saved, "Io");
+        _gpu = Saved(saved, "Gpu");
         _thr = Saved(saved, "Thr");
     }
 
@@ -57,13 +59,14 @@ public sealed class ProcessColumns : INotifyPropertyChanged
     public GridLength Cpu { get => _cpu; set => Set(ref _cpu, value, nameof(Cpu)); }
     public GridLength Mem { get => _mem; set => Set(ref _mem, value, nameof(Mem)); }
     public GridLength Io { get => _io; set => Set(ref _io, value, nameof(Io)); }
+    public GridLength Gpu { get => _gpu; set => Set(ref _gpu, value, nameof(Gpu)); }
     public GridLength Thr { get => _thr; set => Set(ref _thr, value, nameof(Thr)); }
 
     /// <summary>Current pixel width of one column.</summary>
     public double Get(string key) => key switch
     {
         "Pid" => _pid.Value, "Cpu" => _cpu.Value, "Mem" => _mem.Value,
-        "Io" => _io.Value, "Thr" => _thr.Value, _ => 0,
+        "Io" => _io.Value, "Gpu" => _gpu.Value, "Thr" => _thr.Value, _ => 0,
     };
 
     public static double Min(string key) => Array.Find(Spec, x => x.Key == key).Min;
@@ -82,6 +85,7 @@ public sealed class ProcessColumns : INotifyPropertyChanged
             case "Cpu": Cpu = gl; break;
             case "Mem": Mem = gl; break;
             case "Io": Io = gl; break;
+            case "Gpu": Gpu = gl; break;
             case "Thr": Thr = gl; break;
         }
     }
@@ -89,7 +93,7 @@ public sealed class ProcessColumns : INotifyPropertyChanged
     public void Persist()
     {
         AppSettings.Current.ProcessColumnWidths =
-            $"Pid={_pid.Value:0};Cpu={_cpu.Value:0};Mem={_mem.Value:0};Io={_io.Value:0};Thr={_thr.Value:0}";
+            $"Pid={_pid.Value:0};Cpu={_cpu.Value:0};Mem={_mem.Value:0};Io={_io.Value:0};Gpu={_gpu.Value:0};Thr={_thr.Value:0}";
         AppSettings.Current.Save();
     }
 
@@ -99,6 +103,7 @@ public sealed class ProcessColumns : INotifyPropertyChanged
         Cpu = new GridLength(92);
         Mem = new GridLength(112);
         Io = new GridLength(104);
+        Gpu = new GridLength(70);
         Thr = new GridLength(74);
         Persist();
     }

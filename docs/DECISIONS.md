@@ -4,6 +4,24 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-054 - Ideas from a look at Argus: one colour per resource, what was busy then, who has this file open
+**Date** 2026-12-22
+**Decision** We studied Argus, another open-source task manager, for features and design. It is AGPL-3.0 and PowerX is MIT, so nothing was copied: no code, text, icons or images. Everything here is written from Microsoft's documentation. The choices worth knowing:
+- **No AI features.** They are a large part of Argus and not what PowerX is for.
+- **One colour per resource** (`Design.ResourceColor`) in every chart, gauge, tile and column. A gauge only turns amber at 75 percent and red at 90; amber at 40 made ordinary work look like a fault.
+- **"What was busy then?"** `ActivityHistory` keeps the top programs of each ten seconds for the last hour, in memory only. Nothing is written to disk.
+- **Disk page** from `IOCTL_DISK_PERFORMANCE`, which works in every display language and needs no counter service. Rates per disk; Windows does not report per-process disk use without a trace, so the Processes column is named I/O and says that it includes network and devices.
+- **GPU per process is the busiest engine**, as in Task Manager, not a sum over engines.
+- **"Not responding"** is Windows' own answer (`IsHungAppWindow`), and the window Windows shows in place of a stuck one is traced back to its program.
+- **The process map uses private memory.** Working sets count shared pages once per process, so as areas they would add up to more than there is.
+- **"What is using this file?"** asks the Restart Manager. Its limits are stated in the app: it does not know about drivers or about a program that only has the folder open. It refuses network paths, because PowerX is elevated and opening one signs in to the server it names. A service is not ended from there, since other services can share its process.
+- **Closing a connection** is offered only where Windows can do it: open IPv4 TCP. The owner is checked again first.
+**Left out**: replacing Task Manager system-wide, a tray monitor, history on disk, automatic rules per program.
+**Not verified on real hardware**: disk rates on RAID, Storage Spaces and USB disks, GPU use per process with more than one graphics card.
+**Status** Done. Tests in `LiveInsightTests`.
+
+---
+
 ## D-053 - Nine-part review: restore only what PowerX changed, unread is not empty, charts show only samples
 **Date** 2026-12-22
 **Decision** Nine parallel reviews after 0.1.34, one per area. The choices worth knowing:

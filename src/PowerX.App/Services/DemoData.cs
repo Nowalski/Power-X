@@ -13,7 +13,7 @@ namespace PowerX.App.Services;
 /// list, the telemetry values and the crash list for a fixed, believable set that contains no
 /// real machine or user detail. It never touches any code path that changes system state.
 /// </summary>
-internal static class DemoData
+internal static partial class DemoData
 {
     public static bool Active { get; } =
         Environment.GetEnvironmentVariable("POWERX_DEMO") is "1" or "true" or "TRUE";
@@ -43,7 +43,7 @@ internal static class DemoData
     public static CpuMetrics Cpu(long tick)
     {
         double total = Wave(tick, 27, 9, 23, 0) + Wave(tick, 0, 4, 6.5, 0.3);
-        total = Math.Clamp(total, 4, 96);
+        total = Math.Clamp(total + (Spike(tick) ? 48 : 0), 4, 96);
         var cores = new double[CpuSpec.LogicalProcessors];
         for (int i = 0; i < cores.Length; i++)
             cores[i] = Math.Clamp(Wave(tick + i * 5, total, 22, 7 + i % 4, i * 0.11), 1, 100);
@@ -129,6 +129,7 @@ internal static class DemoData
             SharedMemoryUsed = perAdapter.Count > 0 ? perAdapter.Aggregate(0UL, (s, a) => s + a.SharedMemoryUsed) : 900_000_000,
             Timestamp = DateTimeOffset.Now,
             Adapters = perAdapter,
+            ByProcess = new GpuProcessUsage(GpuShares(util)),
         };
     }
 
@@ -269,7 +270,9 @@ internal static class DemoData
             bool system = SystemNames.Contains(r.Name);
             // gently animate the CPU figure so the charts look live, but keep the sort order stable
             double jitter = 1 + 0.12 * Math.Sin((tick + i * 3) / 6.0);
-            double cpu = r.Cpu <= 0 ? 0 : Math.Clamp(r.Cpu * jitter, 0.05, 98);
+            // The figures above add up to more than the demo's processor load; scaled, they fit it.
+            double cpu = r.Cpu <= 0 ? 0 : Math.Clamp(r.Cpu * jitter * 0.5, 0.05, 98);
+            if (Spike(tick) && r.Name == "MsMpEng.exe") cpu += 48;
             list.Add(new ProcessInfo
             {
                 Pid = pid,
@@ -282,7 +285,7 @@ internal static class DemoData
                 CpuPercent = cpu,
                 WorkingSetBytes = (ulong)(r.WsMb * 1024 * 1024),
                 PrivateBytes = (ulong)(r.WsMb * 1024 * 1024 * 0.72),
-                IoBytesPerSec = cpu > 1 ? cpu * 240_000 : 0,
+                IoBytesPerSec = cpu > 0.5 ? cpu * 480_000 : 0,
                 HardFaultDelta = 0,
                 StartTime = DateTimeOffset.Now.AddHours(-6).AddMinutes(i),
                 TotalProcessorTime = TimeSpan.FromSeconds(r.Cpu * 90 + 20),
@@ -297,7 +300,7 @@ internal static class DemoData
 
     private static NetworkConnection Est(string proc, int lport, string raddr, int rport) => new()
     {
-        Protocol = "TCP", Pid = 1000, ProcessName = proc,
+        Protocol = "TCP", Pid = Pids.GetValueOrDefault(proc, 1000), ProcessName = proc,
         LocalAddress = "192.0.2.24", LocalPort = lport,
         RemoteAddress = raddr, RemotePort = rport,
         State = "ESTABLISHED", IsListening = false, Exposed = false,
@@ -305,7 +308,7 @@ internal static class DemoData
 
     private static NetworkConnection Listen(string proc, int port, string bound) => new()
     {
-        Protocol = "TCP", Pid = 900, ProcessName = proc,
+        Protocol = "TCP", Pid = Pids.GetValueOrDefault(proc, 900), ProcessName = proc,
         LocalAddress = bound, LocalPort = port,
         RemoteAddress = null, RemotePort = 0,
         State = "LISTEN", IsListening = true,

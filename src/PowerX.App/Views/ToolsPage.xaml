@@ -8,7 +8,7 @@
             <StackPanel Style="{StaticResource PageHeaderStyle}">
                 <TextBlock Text="Tools" Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                           Text="Power plans, Windows Update, battery health, sleep and wake, disks, restore points, environment variables and shortcuts to the Windows consoles you would otherwise dig for. Disk cleanup is on the Cleanup page." />
+                           Text="What is using a file, power plans, Windows Update, battery health, sleep and wake, disks, restore points, environment variables and shortcuts to the Windows consoles you would otherwise dig for. Disk cleanup is on the Cleanup page." />
             </StackPanel>
 
             <InfoBar x:Name="RebootBar" IsOpen="False" IsClosable="False" Severity="Warning"
@@ -21,6 +21,33 @@
                     <Button Content="Check again" Click="RebootRecheck_Click" />
                 </StackPanel>
             </InfoBar>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="12">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="What is using this file?" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
+                        <ctl:InfoButton Title="Files in use"
+                                        Body="When Windows says a file or folder is open in another program and cannot be deleted, renamed or ejected, this finds which program it is. It asks Windows' own Restart Manager, the part that installers use for the same question. Looking changes nothing. For a folder it asks about the files in it, up to 5,000." />
+                    </StackPanel>
+                    <Border Style="{StaticResource CardDividerStyle}" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="UsePath" AutomationProperties.Name="Path of the file or folder" PlaceholderText="Path of a file or folder"
+                                 KeyDown="UsePath_KeyDown" />
+                        <Button Grid.Column="1" Content="Find" Click="UseFind_Click" />
+                        <Button Grid.Column="2" Content="Choose file" Click="UseFile_Click" />
+                        <Button Grid.Column="3" Content="Choose folder" Click="UseFolder_Click" />
+                    </Grid>
+                    <TextBlock x:Name="UseStatus" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                               Text="Find out which program keeps a file or folder from being deleted, moved or renamed." />
+                    <StackPanel x:Name="UseRows" Spacing="8" Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
 
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="12">

@@ -20,7 +20,7 @@ public sealed class RingGauge : Grid
 
     private readonly Microsoft.UI.Xaml.Shapes.Path _track = new() { StrokeThickness = 9, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
     private readonly Microsoft.UI.Xaml.Shapes.Path _arc = new() { StrokeThickness = 9, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
-    private readonly TextBlock _value = new() { FontSize = 26, FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace") };
+    private readonly TextBlock _value = new() { FontSize = 28, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock _caption = new() { FontSize = 11, Opacity = 0.6, HorizontalAlignment = HorizontalAlignment.Center };
 
     private readonly PathGeometry _trackGeo = new();
@@ -29,7 +29,6 @@ public sealed class RingGauge : Grid
     private readonly PathFigure _arcFig = new();
     private readonly ArcSegment _trackSeg = new() { SweepDirection = SweepDirection.Clockwise };
     private readonly ArcSegment _arcSeg = new() { SweepDirection = SweepDirection.Clockwise };
-    private readonly SolidColorBrush _arcBrush = new(Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5));
 
     private double _pct;
 
@@ -38,7 +37,7 @@ public sealed class RingGauge : Grid
         Width = 132;
         Height = 132;
         _track.Stroke = new SolidColorBrush(Color.FromArgb(0x28, 0x88, 0x88, 0x88));
-        _arc.Stroke = _arcBrush;
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_value, Microsoft.UI.Xaml.FontNumeralAlignment.Tabular);
 
         _trackFig.Segments.Add(_trackSeg);
         _arcFig.Segments.Add(_arcSeg);
@@ -56,6 +55,9 @@ public sealed class RingGauge : Grid
         Children.Add(center);
         SizeChanged += (_, _) => Render();
     }
+
+    /// <summary>What the gauge measures, which picks its colour.</summary>
+    public ResourceKind Resource { get; set; }
 
     public string Caption { get => _caption.Text; set => _caption.Text = value; }
 
@@ -123,13 +125,8 @@ public sealed class RingGauge : Grid
         if (_arc.Visibility == Visibility.Visible)
             SetArc(_arcFig, _arcSeg, c, r, StartAngle, sweep);
 
-        _arcBrush.Color = pct switch
-        {
-            >= 90 => Color.FromArgb(0xFF, 0xE0, 0x4F, 0x4F),
-            >= 70 => Color.FromArgb(0xFF, 0xE0, 0x8A, 0x3A),
-            >= 40 => Color.FromArgb(0xFF, 0xD9, 0xC0, 0x40),
-            _ => Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5),
-        };
+        var brush = Design.LoadBrush(Resource, pct);
+        if (!ReferenceEquals(_arc.Stroke, brush)) _arc.Stroke = brush;
     }
 
     private static void SetArc(PathFigure fig, ArcSegment seg, Point center, double radius, double startDeg, double sweepDeg)

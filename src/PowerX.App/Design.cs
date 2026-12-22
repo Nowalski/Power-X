@@ -7,14 +7,65 @@ namespace PowerX.App;
 /// <summary>What a <see cref="Design.Chip"/> says about the thing it labels.</summary>
 internal enum ChipTone { Neutral, Good, Caution, Bad, Info }
 
+/// <summary>A resource with a colour of its own (see <see cref="Design.ResourceColor"/>).</summary>
+public enum ResourceKind { Cpu, Memory, Disk, Gpu, Network }
+
 /// <summary>Shared visual helpers. Heat washes work on both light and dark (translucent over the row).</summary>
 internal static class Design
 {
-    // hue per resource, alpha scales with intensity — see docs/DESIGN_SYSTEM.md §heat maps
-    public static Brush CpuHeat(double pct) => Wash(CpuWashes, 0x4C, 0x8B, 0xF5, pct);   // cool blue
-    public static Brush MemHeat(double pct) => Wash(MemWashes, 0xB0, 0x6A, 0xF0, pct);   // violet
-    public static Brush DiskHeat(double pct) => Wash(DiskWashes, 0xE0, 0x9B, 0x3A, pct);  // amber
-    public static Brush NetHeat(double pct) => Wash(NetWashes, 0x33, 0xB0, 0xA6, pct);   // teal
+    // One hue per resource, and an alpha that rises with the load: see docs/DESIGN_SYSTEM.md, heat
+    // map. CPU is doubled because a single process at half the machine is already a lot.
+    public static Brush CpuHeat(double pct) => Wash(ResourceKind.Cpu, pct * 2);
+    public static Brush MemHeat(double pct) => Wash(ResourceKind.Memory, pct);
+    public static Brush DiskHeat(double pct) => Wash(ResourceKind.Disk, pct);
+    public static Brush GpuHeat(double pct) => Wash(ResourceKind.Gpu, pct * 2);
+
+    /// <summary>
+    /// The colour a resource has everywhere: its chart, its gauge, its column and its tile. Light
+    /// has its own set, because a line that reads well on a dark card was only 2.3 to 2.6:1 on a
+    /// light one. These are at least 4.3:1 on the card in both themes.
+    /// </summary>
+    public static Color ResourceColor(ResourceKind kind) => kind switch
+    {
+        ResourceKind.Cpu => Pick(0x36C9E0, 0x0E7C91),
+        ResourceKind.Memory => Pick(0xB07CF5, 0x8A45D6),
+        ResourceKind.Disk => Pick(0xE8A33D, 0xA86400),
+        ResourceKind.Gpu => Pick(0x4CC463, 0x1F8A3B),
+        _ => Pick(0xF07CA8, 0xC23A72),
+    };
+
+    /// <summary><see cref="ResourceColor"/> as a shared brush that follows the theme. Do not modify it.</summary>
+    public static SolidColorBrush ResourceBrush(ResourceKind kind) => ResourceBrushes[(int)kind];
+
+    private static readonly SolidColorBrush[] ResourceBrushes =
+        [.. Enum.GetValues<ResourceKind>().Select(k => new SolidColorBrush(ResourceColor(k)))];
+
+    private static Color WarnColor => Pick(0xE8A33D, 0xB87400);
+    private static Color HotColor => Pick(0xE04F4F, 0xC42B1C);
+    private static readonly SolidColorBrush Warn = new(WarnColor);
+    private static readonly SolidColorBrush Hot = new(HotColor);
+
+    private static Color Pick(uint dark, uint light)
+    {
+        uint c = Services.AppResources.IsLight ? light : dark;
+        return Color.FromArgb(0xFF, (byte)(c >> 16), (byte)(c >> 8), (byte)c);
+    }
+
+    // The cached brushes are recoloured where they are, so rows and gauges drawn before a theme
+    // switch repaint without the pages having to rebuild them.
+    static Design() => Services.AppResources.Changed += () =>
+    {
+        foreach (var kind in Enum.GetValues<ResourceKind>())
+        {
+            var c = ResourceColor(kind);
+            ResourceBrushes[(int)kind].Color = c;
+            var washes = Washes[(int)kind];
+            for (int a = 0; a < washes.Length; a++)
+                if (washes[a] is { } w) w.Color = Color.FromArgb((byte)a, c.R, c.G, c.B);
+        }
+        Warn.Color = WarnColor;
+        Hot.Color = HotColor;
+    };
 
     private static readonly SolidColorBrush Transparent = new(Colors.Transparent);
 
@@ -78,69 +129,51 @@ internal static class Design
         }
     }
 
-    // Load-level colours (blue, amber at 40, orange at 70, red at 90) shared by the gauges and
-    // bars, so a value change swaps a reference instead of allocating a brush.
-    private static readonly SolidColorBrush[] LoadBrushes =
-    [
-        new(Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5)),
-        new(Color.FromArgb(0xFF, 0xD9, 0xC0, 0x40)),
-        new(Color.FromArgb(0xFF, 0xE0, 0x8A, 0x3A)),
-        new(Color.FromArgb(0xFF, 0xE0, 0x4F, 0x4F)),
-    ];
-
-    public static SolidColorBrush LoadBrush(double pct) => LoadBrushes[pct switch
+    /// <summary>
+    /// A gauge or bar's colour: the resource's own until it is nearly full, then amber from 75 and
+    /// red from 90. It used to turn yellow at 40, so a processor doing ordinary work looked like a
+    /// warning.
+    /// </summary>
+    public static SolidColorBrush LoadBrush(ResourceKind kind, double pct) => pct switch
     {
-        >= 90 => 3,
-        >= 70 => 2,
-        >= 40 => 1,
-        _ => 0,
-    }];
+        >= 90 => Hot,
+        >= 75 => Warn,
+        _ => ResourceBrush(kind),
+    };
 
-    // The brushes are cached and shared, never made per call. The process list asks for three
+    // The brushes are cached and shared, never made per call. The process list asks for several
     // brushes per process on every refresh; a new brush each time is a new object for x:Bind to
     // push into the row (the old value never compares equal) and garbage for the collector, while
     // the colour itself only has a few hundred possible values. Callers must not modify them.
-    private static readonly SolidColorBrush?[] CpuWashes = new SolidColorBrush?[256];
-    private static readonly SolidColorBrush?[] MemWashes = new SolidColorBrush?[256];
-    private static readonly SolidColorBrush?[] DiskWashes = new SolidColorBrush?[256];
-    private static readonly SolidColorBrush?[] NetWashes = new SolidColorBrush?[256];
-    private static readonly Brush?[] Bars = new Brush?[BarSteps + 1];
-    private const int BarSteps = 56;
+    private static readonly SolidColorBrush?[][] Washes =
+        [.. Enum.GetValues<ResourceKind>().Select(_ => new SolidColorBrush?[256])];
 
-    /// <summary>Cell wash behind a number — a visible pill that deepens with usage. pct is 0..100.</summary>
-    private static SolidColorBrush Wash(SolidColorBrush?[] cache, byte r, byte g, byte b, double pct)
+    /// <summary>
+    /// The wash behind a number, deepening with use; pct is 0..100. Nothing below 5, and never so
+    /// strong that the number on it drops under 4.5:1.
+    /// </summary>
+    private static SolidColorBrush Wash(ResourceKind kind, double pct)
     {
-        if (!(pct >= 3)) return Transparent;   // also catches NaN
-        double t = Math.Clamp(pct / 100.0, 0, 1);
-        byte a = (byte)(0x22 + Math.Pow(t, 0.5) * 0xBE);   // ~34 at 3%, ~210 at 100%
-        return cache[a] ??= new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        if (!(pct >= 5)) return Transparent;   // also catches NaN
+        double t = Math.Clamp((pct - 5) / 95.0, 0, 1);
+        byte a = (byte)(14 + 126 * Math.Pow(t, 0.7));
+        if (Washes[(int)kind][a] is { } cached) return cached;
+        var c = ResourceColor(kind);
+        return Washes[(int)kind][a] = new SolidColorBrush(Color.FromArgb(a, c.R, c.G, c.B));
     }
 
     /// <summary>
-    /// Left accent bar for a process row — off below ~4%, then blue → amber → red as the process's
-    /// resource weight climbs, so the hogs are obvious while scrolling. <paramref name="weight"/> is
-    /// roughly a percentage (max of CPU% and a scaled memory share).
+    /// The bar at the left edge of a process row: off below 10, amber to 40, then red, so the heavy
+    /// ones stand out while scrolling. It used to blend from blue to amber, which passes through
+    /// grey, so the heaviest programs had the dullest bar. <paramref name="weight"/> is roughly a
+    /// percentage (the larger of CPU% and a scaled memory share).
     /// </summary>
-    public static Brush CpuBar(double weight)
+    public static Brush CpuBar(double weight) => weight switch
     {
-        if (!(weight >= 4)) return Transparent;
-        // One step per percent between 4 and 60: finer than the eye can tell apart on a 3 px bar,
-        // and it keeps the number of distinct brushes small enough to cache.
-        int step = (int)Math.Round(Math.Clamp((weight - 4) / 56.0, 0, 1) * BarSteps);
-        if (Bars[step] is { } cached) return cached;
-        double t = (double)step / BarSteps;   // 4 → 0, 60 → 1
-        Color c = t < 0.5
-            ? Lerp(Rgb(0x4C, 0x8B, 0xF5), Rgb(0xE0, 0x9B, 0x3A), t * 2)
-            : Lerp(Rgb(0xE0, 0x9B, 0x3A), Rgb(0xE0, 0x4F, 0x4F), (t - 0.5) * 2);
-        return Bars[step] = new SolidColorBrush(c);
-    }
-
-    private static Color Rgb(byte r, byte g, byte b) => Color.FromArgb(0xFF, r, g, b);
-
-    private static Color Lerp(Color a, Color b, double t) => Color.FromArgb(0xFF,
-        (byte)(a.R + (b.R - a.R) * t),
-        (byte)(a.G + (b.G - a.G) * t),
-        (byte)(a.B + (b.B - a.B) * t));
+        >= 40 => Hot,
+        >= 10 => Warn,
+        _ => Transparent,
+    };
 
     /// <summary>
     /// A tweak's risk colour, from the theme's status colours. The fixed green, amber and orange

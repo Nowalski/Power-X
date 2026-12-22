@@ -90,8 +90,8 @@ public sealed partial class MainWindow
     [
         ("Home", "home", "overview dashboard"), ("Health check", "health", "scan problems"),
         ("Processes", "processes", "task manager kill end"), ("CPU", "cpu", "processor cores"),
-        ("Memory", "memory", "ram"), ("GPU", "gpu", "graphics video vram"),
-        ("Temperatures", "temps", "thermal heat"), ("Network", "network", "ping dns connections adapters"),
+        ("Memory", "memory", "ram"), ("Disk", "disk", "drive ssd read write activity"), ("GPU", "gpu", "graphics video vram"),
+        ("Temperatures", "temps", "thermal heat"), ("Network", "network", "ping dns connections adapters ports"),
         ("Reliability", "reliability", "stability uptime restarts shutdowns updates reliability monitor"),
         ("Crash insights", "crashes", "bsod blue screen dump"), ("Event log", "events", "errors warnings"),
         ("Drivers", "drivers", "devices"), ("What changed", "changes", "snapshot diff"),
@@ -99,7 +99,7 @@ public sealed partial class MainWindow
         ("Services", "services", "service"), ("Tweaks", "tweaks", "optimize privacy"),
         ("Debloat", "debloat", "remove apps"), ("Change history", "history", "undo revert log"),
         ("Programs", "programs", "uninstall installed apps"), ("Firewall", "firewall", "rules ports"),
-        ("Security", "security", "defender antivirus"), ("Tools", "tools", "power plan windows update restore point battery"),
+        ("Security", "security", "defender antivirus"), ("Tools", "tools", "power plan windows update restore point battery file in use locked"),
         ("Cleanup", "cleanup", "disk temp cache free space winsxs junk"), ("Storage explorer", "storage", "disk space large files"),
         ("Repair", "repair", "sfc dism chkdsk fix memory test"), ("Settings", "settings", "preferences theme"),
     ];
@@ -152,6 +152,7 @@ public sealed partial class MainWindow
             if (!Services.Clip.SetText(Views.HomePage.SystemInfoText()))
                 await Toast("Copy system info failed", "Another app is holding the clipboard. Try again.");
         }, "specs clipboard") { Glyph = bolt });
+        list.Add(new("act:fileuse", "Find what is using a file", "Action", () => { Navigate("tools"); return Task.CompletedTask; }, "locked in use open cannot delete unlock handle") { Glyph = bolt });
         list.Add(new("act:updates", "Check for PowerX updates", "Action", () => CheckForUpdatesAsync(silent: false), "version") { Glyph = bolt });
 
         // toggle recommended tweaks straight from the palette (states detected off the UI thread)

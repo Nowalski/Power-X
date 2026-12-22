@@ -456,6 +456,7 @@ public sealed partial class MainWindow : Window
             "processes" => typeof(ProcessesPage),
             "cpu" => typeof(CpuPage),
             "memory" => typeof(MemoryPage),
+            "disk" => typeof(DiskPage),
             "gpu" => typeof(GpuPage),
             "temps" => typeof(TemperaturePage),
             "network" => typeof(NetworkPage),

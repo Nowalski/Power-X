@@ -119,7 +119,7 @@ public sealed partial class TweaksPage : Page
     private static (string Tone, string Glyph, Windows.UI.Color Color) ProfileLook(ProfileTone tone) => tone switch
     {
         ProfileTone.Conservative => ("Conservative", "", Windows.UI.Color.FromArgb(0xFF, 0x3A, 0xA0, 0x55)), // shield
-        ProfileTone.Balanced => ("Balanced", "", Windows.UI.Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5)),         // tiles
+        ProfileTone.Balanced => ("Balanced", "", Windows.UI.Color.FromArgb(0xFF, 0x2A, 0x9D, 0xB3)),         // tiles
         ProfileTone.Aggressive => ("Aggressive", "", Windows.UI.Color.FromArgb(0xFF, 0xE0, 0x7B, 0x2A)),     // lightning
         _ => ("Restore", "", Windows.UI.Color.FromArgb(0xFF, 0x8A, 0x8A, 0x8A)),                              // undo
     };

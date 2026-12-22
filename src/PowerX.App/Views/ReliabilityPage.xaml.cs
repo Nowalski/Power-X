@@ -19,9 +19,9 @@ public sealed record ReliabilityRowVm(string When, string Title, string Detail, 
 public sealed partial class ReliabilityPage : Page
 {
     private static readonly SolidColorBrush Bad = new(Color.FromArgb(0xFF, 0xE0, 0x4F, 0x4F));
-    private static readonly SolidColorBrush Warn = new(Color.FromArgb(0xFF, 0xE0, 0x9B, 0x3A));
+    private static readonly SolidColorBrush Warn = new(Color.FromArgb(0xFF, 0xE8, 0xA3, 0x3D));
     private static readonly SolidColorBrush Good = new(Color.FromArgb(0xFF, 0x3A, 0xA0, 0x55));
-    private static readonly SolidColorBrush Neutral = new(Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5));
+    private static readonly SolidColorBrush Neutral = new(Color.FromArgb(0xFF, 0x2A, 0x9D, 0xB3));
     private static readonly SolidColorBrush Quiet = new(Color.FromArgb(0x66, 0x88, 0x88, 0x88));
 
     private ReliabilitySummary? _summary;

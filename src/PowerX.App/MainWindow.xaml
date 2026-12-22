@@ -83,6 +83,9 @@
                 <muxc:NavigationViewItem Content="Memory" Tag="memory">
                     <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xEEA0;" /></muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
+                <muxc:NavigationViewItem Content="Disk" Tag="disk">
+                    <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xEC4A;" /></muxc:NavigationViewItem.Icon>
+                </muxc:NavigationViewItem>
                 <muxc:NavigationViewItem Content="GPU" Tag="gpu">
                     <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xF211;" /></muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
@@ -182,7 +185,7 @@
                         <Button x:Name="UpdateReleasesButton" Content="Open releases" Click="UpdateBar_Open" />
                     </StackPanel>
                 </InfoBar>
-                <Frame x:Name="ContentFrame" Grid.Row="1" Padding="28,20,28,0" CacheSize="24">
+                <Frame x:Name="ContentFrame" Grid.Row="1" Padding="28,12,28,0" CacheSize="24">
                     <Frame.ContentTransitions>
                         <TransitionCollection>
                             <NavigationThemeTransition>

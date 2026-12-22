@@ -10,8 +10,8 @@ using PowerX.Core.Telemetry;
 
 namespace PowerX.App.Views;
 
-public sealed record ConnVm(string Name, string Proto, string Local, string Remote, string State);
-public sealed record ListenVm(string Port, string Proto, string Process, string Bound, string Reach, Brush ReachBrush);
+public sealed record ConnVm(string Name, string Proto, string Local, string Remote, string State, NetworkConnection Source);
+public sealed record ListenVm(string Port, string Proto, string Process, string Bound, string Reach, Brush ReachBrush, NetworkConnection Source);
 public sealed record ProcNetVm(string Name, string Down, string Up, string Total);
 
 public sealed partial class NetworkPage : Page
@@ -29,8 +29,9 @@ public sealed partial class NetworkPage : Page
     public NetworkPage()
     {
         InitializeComponent();
-        DownSpark.Accent = Color.FromArgb(0xFF, 0x33, 0xB0, 0xA6);
-        UpSpark.Accent = Color.FromArgb(0xFF, 0xE0, 0x9B, 0x3A);
+        DownSpark.Resource = ResourceKind.Network;
+        UpSpark.Resource = ResourceKind.Network;
+        UpSpark.Dashed = true;
         PageLayout.LeftCap(this, Root, 1500);
         Range.RangeChanged += (_, _) => DrawCharts();
         DownSpark.HoverValue = UpSpark.HoverValue = Fmt.Rate;
@@ -326,6 +327,15 @@ public sealed partial class NetworkPage : Page
             ? "Nothing is listening for connections."
             : $"{ports.Count} listening  ·  {exposed} reachable from the network";
 
+        if (_connFilter.Length > 0)
+        {
+            int all = ports.Count;
+            ports = ports.Where(p => ConnectionProvider.Matches(p, _connFilter)).ToList();
+            ListenSummary.Text = ports.Count == 0 && all > 0
+                ? $"Nothing that is listening matches \u201C{_connFilter}\u201D."
+                : $"{ports.Count} of {all} listening";
+        }
+
         var caution = (Brush)AppResources.Get("SystemFillColorCautionBrush");
         var muted = (Brush)AppResources.Get("TextFillColorSecondaryBrush");
         ListSync.Sync(_listen, ports.Select(p => new ListenVm(
@@ -334,12 +344,19 @@ public sealed partial class NetworkPage : Page
             p.ProcessName,
             p.LocalAddress switch { "0.0.0.0" => "any (IPv4)", "::" => "any (IPv6)", var a => a },
             p.Exposed ? "network" : "local only",
-            p.Exposed ? caution : muted)).ToList());
+            p.Exposed ? caution : muted,
+            p)).ToList());
     }
+
+    /// <summary>The search goes to the top of the page, so what it finds is on screen under it.</summary>
+    private void ConnFilter_GotFocus(object sender, RoutedEventArgs e) =>
+        ConnFilter.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = Design.AnimationsEnabled });
 
     private void ConnFilter_Changed(object sender, TextChangedEventArgs e)
     {
         _connFilter = ConnFilter.Text.Trim();
+        if (_connections.Count == 0) return;   // still scanning, and the summary says so
+        RenderListening();
         RenderConnections();
     }
 
@@ -386,12 +403,7 @@ public sealed partial class NetworkPage : Page
     {
         IEnumerable<NetworkConnection> src = _connections;
         if (_connFilter.Length > 0)
-            src = src.Where(c =>
-                c.ProcessName.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ||
-                c.RemoteEndpoint.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ||
-                c.LocalEndpoint.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ||
-                c.Protocol.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ||
-                c.State.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ||
+            src = src.Where(c => ConnectionProvider.Matches(c, _connFilter) ||
                 (c.RemoteAddress is { } ip && (ReverseDns.Cached(ip)?.Contains(_connFilter, StringComparison.OrdinalIgnoreCase) ?? false)));
         return src.ToList();
     }
@@ -409,7 +421,7 @@ public sealed partial class NetworkPage : Page
         // No cap: the rows are an ItemsRepeater inside its own ScrollViewer (MaxHeight 380), which
         // virtualizes, so a machine with thousands of connections still realizes one screenful.
         ListSync.Sync(_conns, FilteredConnections()
-            .Select(c => new ConnVm(c.ProcessName, c.Protocol, c.LocalEndpoint, RemoteText(c), c.State))
+            .Select(c => new ConnVm(c.ProcessName, c.Protocol, c.LocalEndpoint, RemoteText(c), c.State, c))
             .ToList());
         bool noMatch = _conns.Count == 0 && _connections.Count > 0;
         if (noMatch) ConnEmpty.Text = $"No connection matches \u201C{_connFilter}\u201D.";

@@ -33,11 +33,11 @@
                         <ColumnDefinition Width="*" MinWidth="120" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4">
-                        <ctl:RingGauge x:Name="Gauge" Caption="load" HorizontalAlignment="Center" />
+                        <ctl:RingGauge x:Name="Gauge" Resource="Gpu" Caption="load" HorizontalAlignment="Center" />
                         <TextBlock x:Name="OverallSub" Style="{StaticResource MutedStyle}" HorizontalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
-                        <ctl:AreaChart x:Name="Spark" Height="118" />
+                        <ctl:AreaChart x:Name="Spark" Height="160" />
                         <ctl:ChartToolbar x:Name="Range" />
                     </StackPanel>
                 </Grid>
@@ -104,9 +104,9 @@
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                    TextTrimming="CharacterEllipsis"
                                                    ToolTipService.ToolTip="{x:Bind Label, Mode=OneWay}" />
-                                        <ctl:LoadBar Grid.Column="1" Value="{x:Bind Usage, Mode=OneWay}" Animated="False" VerticalAlignment="Center" />
+                                        <ctl:LoadBar Resource="Gpu" Grid.Column="1" Value="{x:Bind Usage, Mode=OneWay}" Animated="False" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{x:Bind Text, Mode=OneWay}" VerticalAlignment="Center"
-                                                   HorizontalAlignment="Right" Style="{StaticResource MonoStyle}" />
+                                                   HorizontalAlignment="Right" Style="{StaticResource NumberStyle}" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -130,9 +130,9 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Dedicated" VerticalAlignment="Center" FontSize="12"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <ctl:LoadBar x:Name="VramBar" Grid.Column="1" VerticalAlignment="Center" />
+                            <ctl:LoadBar Resource="Gpu" x:Name="VramBar" Grid.Column="1" VerticalAlignment="Center" />
                             <TextBlock x:Name="VramText" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                       Style="{StaticResource MonoStyle}" />
+                                       Style="{StaticResource NumberStyle}" />
                         </Grid>
                         <TextBlock x:Name="SharedText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
                     </StackPanel>

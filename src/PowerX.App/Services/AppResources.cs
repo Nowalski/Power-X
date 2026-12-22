@@ -50,6 +50,9 @@ internal static class AppResources
 
     public static Brush Brush(string key) => (Brush)Get(key);
 
+    /// <summary>Whether PowerX is showing its light theme.</summary>
+    public static bool IsLight => ShownTheme() == ElementTheme.Light;
+
     /// <summary>Raised after <see cref="Refresh"/>: the theme, the accent or high contrast changed.</summary>
     public static event Action? Changed;
 

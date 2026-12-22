@@ -31,6 +31,7 @@ public sealed class TelemetryHub
     // constructor runs on the UI thread while the main window is being built. Only the loop
     // thread touches it after that.
     private GpuMetricsProvider? _gpu;
+    private DiskMetricsProvider? _disk;   // made and used on the loop only, like _gpu
     private readonly NetworkMetricsProvider _net = new();
 
     private DispatcherQueue? _ui;
@@ -58,11 +59,16 @@ public sealed class TelemetryHub
     public ProcessSnapshot? LastProcesses { get; private set; }
     public ProviderResult<GpuMetrics>? LastGpu { get; private set; }
     public ProviderResult<NetworkMetrics>? LastNetwork { get; private set; }
+    public ProviderResult<DiskMetrics>? LastDisk { get; private set; }
 
     // Warm history — filled every tick, read by charts on navigate so they open full.
     public MetricRing CpuHistory { get; } = new(HistoryCapacity);
     public MetricRing MemHistory { get; } = new(HistoryCapacity);
     public MetricRing GpuHistory { get; } = new(HistoryCapacity);
+    /// <summary>Active time of the busiest disk.</summary>
+    public MetricRing DiskHistory { get; } = new(HistoryCapacity);
+    public MetricRing DiskReadHistory { get; } = new(HistoryCapacity);
+    public MetricRing DiskWriteHistory { get; } = new(HistoryCapacity);
     public MetricRing NetDownHistory { get; } = new(HistoryCapacity);
     public MetricRing NetUpHistory { get; } = new(HistoryCapacity);
 
@@ -75,6 +81,9 @@ public sealed class TelemetryHub
     public BucketedRing CpuHour { get; } = new(HourBuckets, HourBucket);
     public BucketedRing MemHour { get; } = new(HourBuckets, HourBucket);
     public BucketedRing GpuHour { get; } = new(HourBuckets, HourBucket);
+    public BucketedRing DiskHour { get; } = new(HourBuckets, HourBucket);
+    public BucketedRing DiskReadHour { get; } = new(HourBuckets, HourBucket);
+    public BucketedRing DiskWriteHour { get; } = new(HourBuckets, HourBucket);
     public BucketedRing NetDownHour { get; } = new(HourBuckets, HourBucket);
     public BucketedRing NetUpHour { get; } = new(HourBuckets, HourBucket);
 
@@ -82,14 +91,22 @@ public sealed class TelemetryHub
     public SessionStats CpuSession { get; } = new();
     public SessionStats MemSession { get; } = new();
     public SessionStats GpuSession { get; } = new();
+    public SessionStats DiskSession { get; } = new();
     public SessionStats NetDownSession { get; } = new();
     public SessionStats NetUpSession { get; } = new();
+
+    /// <summary>Which programs were busy in the last hour, for "what was that spike?".</summary>
+    public ActivityHistory Activity { get; } = new(HourBuckets, HourBucket);
+
+    // Active time per physical disk, by its number, for the Disk page's cards.
+    private readonly Dictionary<long, MetricRing> _diskHistory = [];
+    public MetricRing? DiskHistoryOf(int number) => _diskHistory.GetValueOrDefault(number);
 
     /// <summary>Start the session statistics over. Runs on the UI thread, like Commit.</summary>
     public void ResetSession()
     {
         var now = DateTimeOffset.Now;
-        CpuSession.Reset(now); MemSession.Reset(now); GpuSession.Reset(now);
+        CpuSession.Reset(now); MemSession.Reset(now); GpuSession.Reset(now); DiskSession.Reset(now);
         NetDownSession.Reset(now); NetUpSession.Reset(now);
         foreach (var s in _gpuAdapterSession.Values) s.Reset(now);
     }
@@ -167,6 +184,11 @@ public sealed class TelemetryHub
             // Per-GPU rings too, or a demo GPU page with one adapter picked opens on a flat line.
             foreach (var au in g.Adapters)
                 Entry(_gpuAdapterHistory, au.Luid, () => new MetricRing(HistoryCapacity)).Add(au.UtilizationPercent, atMs);
+            var d = DemoData.Disk(t);
+            DiskHistory.Add(d.ActivePercent, atMs);
+            DiskReadHistory.Add(d.ReadBytesPerSec, atMs);
+            DiskWriteHistory.Add(d.WriteBytesPerSec, atMs);
+            foreach (var u in d.Disks) Entry(_diskHistory, u.Number, () => new MetricRing(HistoryCapacity)).Add(u.ActivePercent, atMs);
             var n = DemoData.Network(t);
             NetDownHistory.Add(n.TotalReceiveBytesPerSec, atMs);
             NetUpHistory.Add(n.TotalSendBytesPerSec, atMs);
@@ -182,6 +204,11 @@ public sealed class TelemetryHub
             GpuHour.Add(g.UtilizationPercent, at);
             foreach (var au in g.Adapters)
                 Entry(_gpuAdapterHour, au.Luid, () => new BucketedRing(HourBuckets, HourBucket)).Add(au.UtilizationPercent, at);
+            var d = DemoData.Disk(t);
+            DiskHour.Add(d.ActivePercent, at);
+            DiskReadHour.Add(d.ReadBytesPerSec, at);
+            DiskWriteHour.Add(d.WriteBytesPerSec, at);
+            if (t % 10 == 0) Activity.Add(DemoData.Processes(t) with { Timestamp = DateTimeOffset.Now.AddSeconds(t) }, at);
             var n = DemoData.Network(t);
             NetDownHour.Add(n.TotalReceiveBytesPerSec, at);
             NetUpHour.Add(n.TotalSendBytesPerSec, at);
@@ -194,7 +221,7 @@ public sealed class TelemetryHub
         if (_loop is null)
         {
             // Never started, so nothing can be sampling (and the GPU query was never opened).
-            try { _gpu?.Dispose(); } catch { /* exiting */ }
+            try { _gpu?.Dispose(); _disk?.Dispose(); } catch { /* exiting */ }
             return;
         }
         // The loop disposes the GPU query itself, in RunAsync's finally, after its last sample.
@@ -227,6 +254,8 @@ public sealed class TelemetryHub
         {
             try { _gpu = new GpuMetricsProvider(); }
             catch (Exception ex) { PowerX.App.App.Log("TelemetryHub.Gpu", ex); }
+            try { _disk = new DiskMetricsProvider(); }
+            catch (Exception ex) { PowerX.App.App.Log("TelemetryHub.Disk", ex); }
             _cpu.Sample();       // prime the CPU delta
             _proc.Enumerate();   // prime per-process CPU/IO deltas
             _net.Sample();       // prime the byte counters
@@ -282,7 +311,7 @@ public sealed class TelemetryHub
         finally
         {
             // On this thread, after the last SampleOnce has returned: nothing else uses the query.
-            try { _gpu?.Dispose(); } catch { /* exiting */ }
+            try { _gpu?.Dispose(); _disk?.Dispose(); } catch { /* exiting */ }
         }
     }
 
@@ -302,7 +331,8 @@ public sealed class TelemetryHub
             var dproc = DemoData.Processes(_tick);
             var dgpu = ProviderResult<GpuMetrics>.Ok(DemoData.Gpu(_tick, GpuAdapters));
             var dnet = ProviderResult<NetworkMetrics>.Ok(DemoData.Network(_tick));
-            _ui?.TryEnqueue(() => Commit(dcpu, dmem, dproc, dgpu, dnet));
+            var ddisk = ProviderResult<DiskMetrics>.Ok(DemoData.Disk(_tick));
+            _ui?.TryEnqueue(() => Commit(dcpu, dmem, dproc, dgpu, dnet, ddisk));
             return;
         }
 
@@ -317,7 +347,9 @@ public sealed class TelemetryHub
         // updates and left it blank for up to 2 seconds after the app opened.
         var net = _net.Sample();
 
-        _ui?.TryEnqueue(() => Commit(cpu, mem, proc, gpu, net));
+        var disk = _disk?.Sample() ?? ProviderResult<DiskMetrics>.NotAvailable("Windows' disk activity counters are not available");
+
+        _ui?.TryEnqueue(() => Commit(cpu, mem, proc, gpu, net, disk));
     }
 
     /// <summary>Runs on the UI thread. Publishes the snapshot and raises <see cref="Updated"/>.</summary>
@@ -326,14 +358,24 @@ public sealed class TelemetryHub
         ProviderResult<MemoryMetrics> mem,
         ProcessSnapshot proc,
         ProviderResult<GpuMetrics> gpu,
-        ProviderResult<NetworkMetrics> net)
+        ProviderResult<NetworkMetrics> net,
+        ProviderResult<DiskMetrics> disk)
     {
         LastCpu = cpu;
         LastMemory = mem;
         LastProcesses = proc;
         LastGpu = gpu;
         LastNetwork = net;
+        LastDisk = disk;
         long at = NowTicks;
+        Activity.Add(proc, at);
+        if (disk.Value is { } d)
+        {
+            DiskHistory.Add(d.ActivePercent); DiskReadHistory.Add(d.ReadBytesPerSec); DiskWriteHistory.Add(d.WriteBytesPerSec);
+            DiskHour.Add(d.ActivePercent, at); DiskReadHour.Add(d.ReadBytesPerSec, at); DiskWriteHour.Add(d.WriteBytesPerSec, at);
+            DiskSession.Add(d.ActivePercent);
+            foreach (var u in d.Disks) Entry(_diskHistory, u.Number, () => new MetricRing(HistoryCapacity)).Add(u.ActivePercent);
+        }
         if (net.Value is { } n)
         {
             NetDownHistory.Add(n.TotalReceiveBytesPerSec);

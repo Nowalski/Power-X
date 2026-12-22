@@ -4,6 +4,21 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ctl="using:PowerX.App.Controls"
     xmlns:local="using:PowerX.App.Views">
+    <Page.Resources>
+        <Style x:Key="RowMenuButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate><FontIcon Glyph="&#xE712;" FontSize="12" /></DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Page.Resources>
     <ScrollViewer Style="{StaticResource PageScrollStyle}">
         <StackPanel x:Name="Root" Spacing="16" Padding="0,0,0,24">
 
@@ -27,7 +42,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="0">
                             <TextBlock Text="Download" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock x:Name="DownValue" Style="{StaticResource MonoStyle}" FontSize="19" />
+                            <TextBlock x:Name="DownValue" Style="{StaticResource NumberStyle}" FontSize="20" FontWeight="SemiBold" />
                         </StackPanel>
                         <ctl:AreaChart x:Name="DownSpark" Grid.Column="1" Height="72" />
                     </Grid>
@@ -38,7 +53,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="0">
                             <TextBlock Text="Upload" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock x:Name="UpValue" Style="{StaticResource MonoStyle}" FontSize="19" />
+                            <TextBlock x:Name="UpValue" Style="{StaticResource NumberStyle}" FontSize="20" FontWeight="SemiBold" />
                         </StackPanel>
                         <ctl:AreaChart x:Name="UpSpark" Grid.Column="1" Height="72" />
                     </Grid>
@@ -91,50 +106,6 @@
 
             <StackPanel x:Name="Interfaces" Spacing="10" />
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="Listening ports" Style="{StaticResource SectionHeaderStyle}" />
-                    <Border Style="{StaticResource CardDividerStyle}" />
-                    <TextBlock x:Name="ListenSummary" Style="{StaticResource MutedStyle}" Text="Scanning…" />
-                    <Grid Padding="8,4" ColumnSpacing="8" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="0.7*" MinWidth="60" />
-                            <ColumnDefinition Width="0.6*" MinWidth="52" />
-                            <ColumnDefinition Width="1.6*" MinWidth="100" />
-                            <ColumnDefinition Width="1.6*" MinWidth="100" />
-                            <ColumnDefinition Width="0.9*" MinWidth="80" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Port" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="1" Text="Proto" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="2" Text="Process" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="3" Text="Bound to" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Grid.Column="4" Text="Reach" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </Grid>
-                    <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-                        <ItemsRepeater x:Name="ListenList">
-                            <ItemsRepeater.ItemTemplate>
-                                <DataTemplate x:DataType="local:ListenVm">
-                                    <Grid Padding="8,3" ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="0.7*" MinWidth="60" />
-                                            <ColumnDefinition Width="0.6*" MinWidth="52" />
-                                            <ColumnDefinition Width="1.6*" MinWidth="100" />
-                                            <ColumnDefinition Width="1.6*" MinWidth="100" />
-                                            <ColumnDefinition Width="0.9*" MinWidth="80" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind Port}" Style="{StaticResource MonoStyle}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind Proto}" Style="{StaticResource MonoStyle}" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind Process}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Process}" />
-                                        <TextBlock Grid.Column="3" Text="{x:Bind Bound}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Bound}" />
-                                        <TextBlock Grid.Column="4" Text="{x:Bind Reach}" FontSize="11" Foreground="{x:Bind ReachBrush}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsRepeater.ItemTemplate>
-                        </ItemsRepeater>
-                    </ScrollViewer>
-                </StackPanel>
-            </Border>
-
             <Border x:Name="ProcNetCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
                 <StackPanel Spacing="10">
                     <TextBlock Text="Per-process network use" Style="{StaticResource SectionHeaderStyle}" />
@@ -163,14 +134,64 @@
                                         <ColumnDefinition Width="1.2*" MinWidth="90" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{x:Bind Name}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind Down}" Style="{StaticResource MonoStyle}" HorizontalAlignment="Right" />
-                                    <TextBlock Grid.Column="2" Text="{x:Bind Up}" Style="{StaticResource MonoStyle}" HorizontalAlignment="Right" />
-                                    <TextBlock Grid.Column="3" Text="{x:Bind Total}" Style="{StaticResource MonoStyle}" HorizontalAlignment="Right"
+                                    <TextBlock Grid.Column="1" Text="{x:Bind Down}" Style="{StaticResource NumberStyle}" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind Up}" Style="{StaticResource NumberStyle}" HorizontalAlignment="Right" />
+                                    <TextBlock Grid.Column="3" Text="{x:Bind Total}" Style="{StaticResource NumberStyle}" HorizontalAlignment="Right"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <TextBox x:Name="ConnFilter" AutomationProperties.Name="Search ports and connections" PlaceholderText="Search ports and connections: a port, program, address or PID"
+                     TextChanged="ConnFilter_Changed" GotFocus="ConnFilter_GotFocus" />
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Listening ports" Style="{StaticResource SectionHeaderStyle}" />
+                    <Border Style="{StaticResource CardDividerStyle}" />
+                    <TextBlock x:Name="ListenSummary" Style="{StaticResource MutedStyle}" Text="Scanning…" />
+                    <Grid Padding="8,4" ColumnSpacing="8" Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="0.7*" MinWidth="60" />
+                            <ColumnDefinition Width="0.6*" MinWidth="52" />
+                            <ColumnDefinition Width="1.6*" MinWidth="100" />
+                            <ColumnDefinition Width="1.6*" MinWidth="100" />
+                            <ColumnDefinition Width="0.9*" MinWidth="80" />
+                            <ColumnDefinition Width="28" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Port" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="1" Text="Proto" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="2" Text="Process" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="3" Text="Bound to" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="4" Text="Reach" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+                    <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                        <ItemsRepeater x:Name="ListenList">
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="local:ListenVm">
+                                    <Grid Padding="8,1" ColumnSpacing="8" Background="Transparent" Tag="{x:Bind}" ContextRequested="ConnRow_ContextRequested">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="0.7*" MinWidth="60" />
+                                            <ColumnDefinition Width="0.6*" MinWidth="52" />
+                                            <ColumnDefinition Width="1.6*" MinWidth="100" />
+                                            <ColumnDefinition Width="1.6*" MinWidth="100" />
+                                            <ColumnDefinition Width="0.9*" MinWidth="80" />
+                                            <ColumnDefinition Width="28" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock VerticalAlignment="Center" Text="{x:Bind Port}" Style="{StaticResource NumberStyle}" />
+                                        <TextBlock VerticalAlignment="Center" Grid.Column="1" Text="{x:Bind Proto}" Style="{StaticResource MonoStyle}" />
+                                        <TextBlock VerticalAlignment="Center" Grid.Column="2" Text="{x:Bind Process}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Process}" />
+                                        <TextBlock VerticalAlignment="Center" Grid.Column="3" Text="{x:Bind Bound}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Bound}" />
+                                        <TextBlock VerticalAlignment="Center" Grid.Column="4" Text="{x:Bind Reach}" FontSize="11" Foreground="{x:Bind ReachBrush}" />
+                                        <Button Grid.Column="5" Style="{StaticResource RowMenuButton}" Tag="{x:Bind}" Click="ConnMenu_Click" AutomationProperties.Name="More actions" ToolTipService.ToolTip="More actions" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </ScrollViewer>
                 </StackPanel>
             </Border>
 
@@ -181,13 +202,10 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="Active connections" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center" />
-                        <TextBox x:Name="ConnFilter" AutomationProperties.Name="Filter connections" Grid.Column="1" MinWidth="170" PlaceholderText="Filter"
-                                 TextChanged="ConnFilter_Changed" />
-                        <ToggleButton x:Name="ResolveToggle" Grid.Column="2" Content="Resolve names" Checked="Resolve_Toggled" Unchecked="Resolve_Toggled" />
-                        <Button x:Name="CopyConnButton" Grid.Column="3" Content="Copy" Click="CopyConn_Click" />
+                        <ToggleButton x:Name="ResolveToggle" Grid.Column="1" Content="Resolve names" Checked="Resolve_Toggled" Unchecked="Resolve_Toggled" />
+                        <Button x:Name="CopyConnButton" Grid.Column="2" Content="Copy" Click="CopyConn_Click" />
                     </Grid>
                     <Border Style="{StaticResource CardDividerStyle}" />
                     <TextBlock x:Name="ConnSummary" Style="{StaticResource MutedStyle}" Text="Scanning…" />
@@ -198,6 +216,7 @@
                             <ColumnDefinition Width="2*" MinWidth="110" />
                             <ColumnDefinition Width="2*" MinWidth="110" />
                             <ColumnDefinition Width="1*" MinWidth="70" />
+                            <ColumnDefinition Width="28" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="Process" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBlock Grid.Column="1" Text="Proto" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -210,20 +229,22 @@
                         <ItemsRepeater x:Name="Connections">
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="local:ConnVm">
-                                    <Grid Padding="8,3" ColumnSpacing="8">
+                                    <Grid Padding="8,1" ColumnSpacing="8" Background="Transparent" Tag="{x:Bind}" ContextRequested="ConnRow_ContextRequested">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="1.6*" MinWidth="90" />
                                             <ColumnDefinition Width="0.5*" MinWidth="44" />
                                             <ColumnDefinition Width="2*" MinWidth="110" />
                                             <ColumnDefinition Width="2*" MinWidth="110" />
                                             <ColumnDefinition Width="1*" MinWidth="70" />
+                                            <ColumnDefinition Width="28" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind Name}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind Proto}" Style="{StaticResource MonoStyle}" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind Local}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Local}" />
-                                        <TextBlock Grid.Column="3" Text="{x:Bind Remote}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Remote}" />
-                                        <TextBlock Grid.Column="4" Text="{x:Bind State}" FontSize="11"
+                                        <TextBlock VerticalAlignment="Center" Text="{x:Bind Name}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Name}" />
+                                        <TextBlock VerticalAlignment="Center" Grid.Column="1" Text="{x:Bind Proto}" Style="{StaticResource MonoStyle}" />
+                                        <TextBlock VerticalAlignment="Center" Grid.Column="2" Text="{x:Bind Local}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Local}" />
+                                        <TextBlock VerticalAlignment="Center" Grid.Column="3" Text="{x:Bind Remote}" Style="{StaticResource MonoStyle}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Remote}" />
+                                        <TextBlock VerticalAlignment="Center" Grid.Column="4" Text="{x:Bind State}" FontSize="11"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        <Button Grid.Column="5" Style="{StaticResource RowMenuButton}" Tag="{x:Bind}" Click="ConnMenu_Click" AutomationProperties.Name="More actions" ToolTipService.ToolTip="More actions" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>

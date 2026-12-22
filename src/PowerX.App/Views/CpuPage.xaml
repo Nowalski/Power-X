@@ -24,8 +24,9 @@
                         <TextBlock x:Name="OverallSub" Style="{StaticResource MutedStyle}" HorizontalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
-                        <ctl:AreaChart x:Name="Spark" Height="118" VerticalAlignment="Center" />
+                        <ctl:AreaChart x:Name="Spark" Height="200" />
                         <ctl:ChartToolbar x:Name="Range" />
+                        <ctl:ActivityPanel x:Name="Activity" />
                         <TextBlock x:Name="Detail" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
@@ -122,7 +123,7 @@
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <ctl:LoadBar Grid.Column="1" Value="{x:Bind Usage, Mode=OneWay}" Animated="False" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{x:Bind Text, Mode=OneWay}" VerticalAlignment="Center"
-                                                   HorizontalAlignment="Right" Style="{StaticResource MonoStyle}" />
+                                                   HorizontalAlignment="Right" Style="{StaticResource NumberStyle}" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

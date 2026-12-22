@@ -17,10 +17,10 @@ A native Windows control center: monitor, diagnose, optimize, configure, clean, 
 
 - **Home**: a live overview (CPU, GPU, RAM, disk, network, uptime, top processes, recommendations, active profile). Each card drills into its page.
 - **Processes**: a tree with grouping, live columns, resource heat, search, stable selection, and a process inspector.
-- **Performance**: CPU, Memory, GPU, Network, each capability-detected.
+- **Performance**: CPU, Memory, Disk, GPU, Network, each capability-detected.
 - **Startup**: Run and RunOnce keys, startup folders, scheduled tasks and services. Enable and disable first, not delete. `powerx startup` lists the same entries, read-only, with the boot impact Windows measured.
 - **Services**: a modern services view for the common workflows, with dependency awareness and warnings on critical services.
-- **Network activity**: a per-process endpoint list, filterable by process. No automatic remote lookups.
+- **Network activity**: a per-process endpoint list, searchable by port, program, address or PID. No automatic remote lookups.
 - **Debloat**: installed packages by category, with identity, scope, reversibility and a risk class. Nothing high-risk is preselected.
 - **Tweaks**: the declarative catalog, searchable, with the explanation and evidence for each item.
 - **Cleanup**: transparent, size-first, itemised.
@@ -40,7 +40,7 @@ Recommended, Privacy, Potato mode (low-spec), Gaming (evidence-backed only), and
 Piracy, activation bypass, licence circumvention. Detection-evasion tooling. "Disable Defender for FPS" as a recommendation.
 
 ## Status
-Version 0.1.35 is out: `PowerX.Core`, the `powerx` CLI, and the WinUI app with live dashboards, the tweak catalog and profiles, debloat, startup, services, cleanup, repair, reliability history and crash insights.
+Version 0.1.36 is out: `PowerX.Core`, the `powerx` CLI, and the WinUI app with live dashboards, the tweak catalog and profiles, debloat, startup, services, cleanup, repair, reliability history and crash insights.
 
 Added since 0.1.0: a health check that ranks what is worth doing most impactful first; per-adapter GPU metrics on multi-GPU machines; a temperatures page (ACPI thermal zones and per-disk sensors); a network view with listening ports and per-process connections; scheduled tasks, drivers and firewall rules; an event log browser; a Security page; a storage explorer; a system report; an append-only change history; and a config import and export format (`powerx.config/1`, via Settings or `powerx config export|import`) that lists which tweaks are applied and which curated apps were removed, carries no machine or user detail, and shows the full plan before it applies anything.
 

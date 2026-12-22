@@ -7,7 +7,7 @@ using PowerX.Core.Telemetry;
 namespace PowerX.App.Controls;
 
 /// <summary>
-/// The strip under a history chart: the session's minimum, average and peak on the left, and the
+/// The strip under a history chart: how far back it starts, and under that the session's minimum, average and peak on the left, and the
 /// time range the chart shows (recent samples or the last hour) on the right. The range is one
 /// app-wide preference, so every chart switches together and the choice survives a restart.
 /// </summary>
@@ -21,6 +21,8 @@ public sealed class ChartToolbar : Grid
     };
     private readonly ToggleButton _recent = new() { Padding = new Thickness(10, 3, 10, 4), FontSize = 12, MinWidth = 0 };
     private readonly ToggleButton _hour = new() { Content = "1 hour", Padding = new Thickness(10, 3, 10, 4), FontSize = 12, MinWidth = 0 };
+    private readonly TextBlock _from = new() { FontSize = 11 };
+    private readonly TextBlock _now = new() { FontSize = 11, Text = "now", HorizontalAlignment = HorizontalAlignment.Right };
     private readonly HyperlinkButton _reset = new() { Content = "Reset", Padding = new Thickness(6, 2, 6, 3), FontSize = 12 };
 
     /// <summary>Raised when the range changes, here or on another page's toolbar.</summary>
@@ -35,6 +37,16 @@ public sealed class ChartToolbar : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+        RowSpacing = 6;
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var axis = new Grid { Children = { _from, _now }, Margin = new Thickness(1, -3, 1, 0) };
+        _from.Foreground = _now.Foreground = AppResources.Brush("TextFillColorSecondaryBrush");
+        SetColumnSpan(axis, 3);
+        Children.Add(axis);
+
+        SetRow(_stats, 1);
+        SetRow(_reset, 1);
         _stats.Foreground = (Microsoft.UI.Xaml.Media.Brush)AppResources.Get("TextFillColorSecondaryBrush");
         Children.Add(_stats);
 
@@ -46,6 +58,7 @@ public sealed class ChartToolbar : Grid
         var seg = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         seg.Children.Add(_recent);
         seg.Children.Add(_hour);
+        SetRow(seg, 1);
         SetColumn(seg, 2);
         Children.Add(seg);
 
@@ -89,6 +102,7 @@ public sealed class ChartToolbar : Grid
         _recent.Content = RecentLabel();
         _recent.IsChecked = !ShowHour;
         _hour.IsChecked = ShowHour;
+        _from.Text = (ShowHour ? "1 hour" : RecentLabel()) + " ago";
     }
 
     /// <summary>Show the session statistics, each value formatted by <paramref name="fmt"/>.</summary>

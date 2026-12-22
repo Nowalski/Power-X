@@ -6,6 +6,48 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <!-- A switched-on toggle (a chart's range, a filter, Group on Processes) is an outline in
+                     the accent, not a block of it: the solid ones were the loudest thing on their pages.
+                     AccentTheme sets the outline to the accent in use.
+                     In a dictionary of its own after WinUI's: merged dictionaries are searched before this
+                     one's own theme dictionaries, so there WinUI's brushes won. -->
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Default">
+                            <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#0FFFFFFF" />
+                            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#17FFFFFF" />
+                            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#17FFFFFF" />
+                            <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#FFFFFFFF" />
+                            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#FFFFFFFF" />
+                            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#FFFFFFFF" />
+                            <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="#FF60CDFF" />
+                            <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="#FF60CDFF" />
+                            <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="#FF60CDFF" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="Light">
+                            <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#0A000000" />
+                            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#0F000000" />
+                            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#0F000000" />
+                            <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#E4000000" />
+                            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#E4000000" />
+                            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#E4000000" />
+                            <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="#FF005FB8" />
+                            <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="#FF005FB8" />
+                            <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="#FF005FB8" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="HighContrast">
+                            <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="{ThemeResource SystemColorHighlightColor}" />
+                            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+                            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+                            <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                            <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="{ThemeResource SystemColorHighlightColor}" />
+                            <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+                            <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+                        </ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
             </ResourceDictionary.MergedDictionaries>
 
             <Style x:Key="CardStyle" TargetType="Border">
@@ -17,6 +59,8 @@
             </Style>
 
             <Style x:Key="PageTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
+                <Setter Property="FontSize" Value="22" />
+                <Setter Property="LineHeight" Value="28" />
                 <Setter Property="Margin" Value="0,0,0,2" />
             </Style>
 
@@ -32,13 +76,13 @@
                  page's name from its content on every page, at the same distance. -->
             <Style x:Key="PageHeaderStyle" TargetType="StackPanel">
                 <Setter Property="Spacing" Value="2" />
-                <Setter Property="Padding" Value="0,0,0,14" />
+                <Setter Property="Padding" Value="0,0,0,10" />
                 <Setter Property="BorderThickness" Value="0,0,0,1" />
                 <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
             </Style>
             <!-- The same, for a title block laid out as a Grid (a title with a picker beside it). -->
             <Style x:Key="PageHeaderGridStyle" TargetType="Grid">
-                <Setter Property="Padding" Value="0,0,0,14" />
+                <Setter Property="Padding" Value="0,0,0,10" />
                 <Setter Property="BorderThickness" Value="0,0,0,1" />
                 <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
             </Style>
@@ -62,10 +106,18 @@
             </Style>
 
             <Style x:Key="MetricValueStyle" TargetType="TextBlock" BasedOn="{StaticResource DisplayTextBlockStyle}">
-                <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, Menlo, monospace" />
+                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
                 <Setter Property="IsTextSelectionEnabled" Value="False" />
             </Style>
 
+            <!-- A measured value: the interface font with digits of one width, so numbers line up in
+                 a column and do not jitter as they change. -->
+            <Style x:Key="NumberStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            </Style>
+
+            <!-- Text that is read character by character: paths, addresses, hashes, console output. -->
             <Style x:Key="MonoStyle" TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, Menlo, monospace" />
                 <Setter Property="FontSize" Value="12" />
