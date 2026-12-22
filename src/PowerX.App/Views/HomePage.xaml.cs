@@ -24,6 +24,8 @@ public sealed partial class HomePage : Page
     public HomePage()
     {
         InitializeComponent();
+        // Until the history has filled up it is drawn at the right edge, not stretched over the chart.
+        CpuSpark.Slots = MemSpark.Slots = GpuSpark.Slots = TelemetryHub.HistoryCapacity;
         CpuSpark.Accent = Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5);
         MemSpark.Accent = Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0);
         GpuSpark.Accent = Color.FromArgb(0xFF, 0x3F, 0xB9, 0x50);

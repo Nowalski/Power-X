@@ -57,8 +57,17 @@ public sealed class BucketedRing
     private void Flush()
     {
         if (_n == 0) return;
-        _avg.Add(_sum / _n);
+        _avg.Add(_sum / _n, _bucketStart / TimeSpan.TicksPerMillisecond);
         _sum = 0; _n = 0;
+    }
+
+    /// <summary>How long before the newest entry of <see cref="ToArray"/> the one
+    /// <paramref name="back"/> places earlier began, including any time nothing was sampled.</summary>
+    public double SecondsBack(int back)
+    {
+        if (_n == 0) return _avg.SecondsBack(back);
+        if (back <= 0 || _avg.Count == 0) return 0;
+        return (_bucketStart / TimeSpan.TicksPerMillisecond - _avg.LatestAtMs) / 1000.0 + _avg.SecondsBack(back - 1);
     }
 
     /// <summary>Bucket averages, oldest to newest, with the open bucket's running average last so

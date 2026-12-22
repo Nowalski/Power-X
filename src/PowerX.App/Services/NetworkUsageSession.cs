@@ -5,7 +5,7 @@ namespace PowerX.App.Services;
 /// <summary>
 /// The one per-process network ETW session of the app, shared and counted.
 /// <para>
-/// The kernel session has a fixed name, and NetworkPage used to start its own on every visit and
+/// The kernel session has one name per process, and NetworkPage used to start its own on every visit and
 /// dispose it on a pool thread when leaving. Coming back quickly started the new page's session
 /// first and then ran the old page's dispose, which stopped the session by that same name: the
 /// new page's per-process list stayed empty. Closing the window while on the Network page also

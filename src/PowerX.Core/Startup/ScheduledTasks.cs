@@ -99,7 +99,7 @@ public static class ScheduledTasks
             {
                 first ??= ActionResult.Fail(ex is UnauthorizedAccessException
                     || ex is System.Reflection.TargetInvocationException { InnerException: UnauthorizedAccessException }
-                    ? $"Administrator rights required for {path}."
+                    ? (Diagnostics.PrivilegeCheck.IsElevated() ? $"Windows does not let administrators change {path}." : $"Administrator rights required for {path}.")
                     : $"{path}: {ex.Message}");
             }
         }

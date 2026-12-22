@@ -97,6 +97,7 @@ public sealed partial class ProcessesPage : Page
         // Until the first snapshot arrives the list says so instead of being blank.
         EmptyText.Text = "Reading processes…";
         EmptyText.Visibility = Visibility.Visible;
+        CpuSpark.Slots = MemSpark.Slots = DiskSpark.Slots = NetSpark.Slots = GpuSpark.Slots = SparkSamples;
         CpuSpark.Accent = Color.FromArgb(0xFF, 0x4C, 0x8B, 0xF5);
         MemSpark.Accent = Color.FromArgb(0xFF, 0xA9, 0x6B, 0xF0);
         DiskSpark.Accent = Color.FromArgb(0xFF, 0xE0, 0x9B, 0x3A);
@@ -294,7 +295,6 @@ public sealed partial class ProcessesPage : Page
         var hub = TelemetryHub.Instance;
         double disk = 0;
         foreach (var p in snap.Processes) disk += p.IoBytesPerSec;
-        _diskRing.Seed(disk);
         _diskRing.Add(disk);
 
         double cpu = hub.LastCpu?.Value?.TotalUsagePercent ?? double.NaN;

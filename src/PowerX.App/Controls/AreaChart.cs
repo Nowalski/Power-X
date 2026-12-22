@@ -129,8 +129,9 @@ public sealed class AreaChart : Grid
     /// <summary>Set to let the pointer read a sample off the chart: formats its value.</summary>
     public Func<double, string>? HoverValue { get; set; }
 
-    /// <summary>The time between two samples, for "how long ago" under the pointer.</summary>
-    public double SecondsPerSlot { get; set; }
+    /// <summary>Seconds between the newest sample and the one so many places before it, for "how
+    /// long ago" under the pointer.</summary>
+    public Func<int, double>? HoverAge { get; set; }
 
     private readonly Rectangle _hoverLine = new() { Width = 1, IsHitTestVisible = false };
     private readonly Ellipse _hoverDot = new() { Width = 7, Height = 7, IsHitTestVisible = false };
@@ -172,7 +173,7 @@ public sealed class AreaChart : Grid
         Canvas.SetLeft(_hoverDot, x - _hoverDot.Width / 2);
         Canvas.SetTop(_hoverDot, y - _hoverDot.Height / 2);
 
-        string age = SecondsPerSlot > 0 ? "  ·  " + ChartMath.AgeText((n - 1 - i) * SecondsPerSlot) : "";
+        string age = HoverAge is { } ago ? "  ·  " + ChartMath.AgeText(ago(n - 1 - i)) : "";
         _hoverText.Text = HoverValue(_data[i]) + age;
         _hoverLine.Visibility = _hoverDot.Visibility = _hoverBox.Visibility = Visibility.Visible;
         _hoverBox.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

@@ -7,31 +7,37 @@ namespace PowerX.Core.Telemetry;
 public sealed class MetricRing(int capacity)
 {
     private readonly double[] _buf = new double[capacity > 0 ? capacity : throw new ArgumentOutOfRangeException(nameof(capacity))];
+    private readonly long[] _atMs = new long[capacity];
     private int _start;
     private int _count;
 
     public int Capacity => _buf.Length;
     public int Count => _count;
+    internal long LatestAtMs => _count == 0 ? 0 : _atMs[(_start + _count - 1) % _buf.Length];
     public double Latest => _count == 0 ? 0 : _buf[(_start + _count - 1) % _buf.Length];
 
-    public void Add(double value)
+    public void Add(double value) => Add(value, Environment.TickCount64);
+
+    /// <param name="atMs">When the sample was taken, in milliseconds of any clock that only goes forward.</param>
+    public void Add(double value, long atMs)
     {
         int end = (_start + _count) % _buf.Length;
         _buf[end] = value;
+        _atMs[end] = atMs;
         if (_count < _buf.Length) _count++;
         else _start = (_start + 1) % _buf.Length;
     }
 
     /// <summary>
-    /// Fill an empty ring with <paramref name="value"/> so a chart opens already full on the
-    /// first sample instead of drawing in from the left over several seconds. No-op once samples exist.
+    /// How long before the newest sample the one <paramref name="back"/> places earlier was taken.
+    /// Measured, not counted: samples are further apart while PowerX is in the background, and
+    /// there are none while the PC sleeps.
     /// </summary>
-    public void Seed(double value)
+    public double SecondsBack(int back)
     {
-        if (_count > 0) return;
-        Array.Fill(_buf, value);
-        _start = 0;
-        _count = _buf.Length;
+        if (_count == 0) return 0;
+        int newest = _start + _count - 1;
+        return (_atMs[newest % _buf.Length] - _atMs[(newest - Math.Clamp(back, 0, _count - 1)) % _buf.Length]) / 1000.0;
     }
 
     /// <summary>Oldest → newest.</summary>

@@ -36,17 +36,32 @@ public class MetricRingTests
     }
 
     [Fact]
-    public void Seed_fills_an_empty_ring_and_is_a_noop_once_samples_exist()
+    public void The_age_of_a_sample_is_measured_across_gaps()
     {
-        var ring = new MetricRing(4);
-        ring.Seed(7);
-        ring.Count.Should().Be(4);
-        ring.ToArray().Should().Equal(7, 7, 7, 7);
+        var ring = new MetricRing(3);
+        ring.SecondsBack(0).Should().Be(0);
+        ring.Add(1, 0);
+        ring.Add(2, 1_000);
+        ring.Add(3, 2_000);
+        ring.Add(4, 602_000);   // the PC slept for ten minutes
+        ring.SecondsBack(0).Should().Be(0);
+        ring.SecondsBack(1).Should().Be(600);
+        ring.SecondsBack(2).Should().Be(601);
+        ring.SecondsBack(9).Should().Be(601, "nothing older is kept");
+    }
 
-        ring.Add(9);
-        ring.ToArray().Should().Equal(7, 7, 7, 9);
-
-        ring.Seed(1); // ignored — already has samples
-        ring.ToArray().Should().Equal(7, 7, 7, 9);
+    [Fact]
+    public void The_hour_view_measures_the_age_of_its_buckets_too()
+    {
+        long s = TimeSpan.TicksPerSecond;
+        var ring = new BucketedRing(10, TimeSpan.FromSeconds(10));
+        ring.SecondsBack(1).Should().Be(0);
+        ring.Add(1, 0);
+        ring.Add(2, 10 * s);
+        ring.Add(3, 700 * s);
+        ring.ToArray().Should().Equal(1, 2, 3);
+        ring.SecondsBack(0).Should().Be(0);
+        ring.SecondsBack(1).Should().Be(690);
+        ring.SecondsBack(2).Should().Be(700);
     }
 }

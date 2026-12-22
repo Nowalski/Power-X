@@ -84,7 +84,7 @@ public sealed partial class CpuPage : Page
     {
         var (data, slots) = Controls.ChartToolbar.Series(TelemetryHub.Instance.CpuHistory, TelemetryHub.Instance.CpuHour);
         Spark.Slots = slots;
-        Spark.SecondsPerSlot = Controls.ChartToolbar.SecondsPerSlot;
+        Spark.HoverAge = Controls.ChartToolbar.Age(TelemetryHub.Instance.CpuHistory, TelemetryHub.Instance.CpuHour);
         Spark.SetData(data, 100);
     }
 

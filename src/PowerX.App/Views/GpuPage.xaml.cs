@@ -267,7 +267,7 @@ public sealed partial class GpuPage : Page
             : busiest;
         var (data, slots) = Controls.ChartToolbar.Series(history, hour);
         Spark.Slots = slots;
-        Spark.SecondsPerSlot = Controls.ChartToolbar.SecondsPerSlot;
+        Spark.HoverAge = Controls.ChartToolbar.Age(history, hour);
         Spark.SetData(data, 100);
         Range.SetStats(session, v => $"{v:0}%");
 

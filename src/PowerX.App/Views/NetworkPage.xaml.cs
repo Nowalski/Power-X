@@ -57,14 +57,14 @@ public sealed partial class NetworkPage : Page
         while (scale < peak && double.IsFinite(peak)) scale *= 2;
         DownSpark.MaxLabel = UpSpark.MaxLabel = Fmt.Rate(scale);
         DownSpark.Slots = UpSpark.Slots = slots;
-        DownSpark.SecondsPerSlot = UpSpark.SecondsPerSlot = Controls.ChartToolbar.SecondsPerSlot;
+        DownSpark.HoverAge = UpSpark.HoverAge = Controls.ChartToolbar.Age(hub.NetDownHistory, hub.NetDownHour);
         DownSpark.SetData(down, scale);
         UpSpark.SetData(up, scale);
     }
 
     private PowerX.Core.Telemetry.NetworkUsageEtw? _netUsage;
     private Dictionary<int, (long sent, long recv)> _lastNetTotals = new();
-    private DateTimeOffset _lastNetAt;
+    private long _lastNetAt;   // Stopwatch: the wall clock can be set back between two readings
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -114,7 +114,7 @@ public sealed partial class NetworkPage : Page
         // when it started: start the rates from what it has now, or the first tick would show
         // everything since then as one second's traffic.
         _lastNetTotals = etw.Totals().ToDictionary(t => t.Pid, t => (t.BytesSent, t.BytesReceived));
-        _lastNetAt = DateTimeOffset.UtcNow;
+        _lastNetAt = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcNetCard.Visibility = Visibility.Visible;
     }
 
@@ -244,8 +244,8 @@ public sealed partial class NetworkPage : Page
         }
         if (_netUsage is not { Running: true } etw) return;
 
-        var now = DateTimeOffset.UtcNow;
-        double secs = Math.Max(0.5, (now - _lastNetAt).TotalSeconds);
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        double secs = Math.Max(0.5, System.Diagnostics.Stopwatch.GetElapsedTime(_lastNetAt, now).TotalSeconds);
         var totals = etw.Totals();
         var names = PidNames();
 
@@ -268,7 +268,7 @@ public sealed partial class NetworkPage : Page
             r.name, Fmt.Rate(r.down), Fmt.Rate(r.up), Fmt.Bytes((ulong)r.total))).ToList());
         ProcNetSummary.Text = top.Count == 0
             ? "No process has sent or received anything yet."
-            : $"Top {top.Count} by current rate. Totals are since you opened this page.";
+            : $"Top {top.Count} by current rate. Totals count from when PowerX started watching.";
     }
 
     // ---------------------------------------------------------------- connections

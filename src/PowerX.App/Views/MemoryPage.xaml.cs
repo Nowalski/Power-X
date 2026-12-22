@@ -33,7 +33,7 @@ public sealed partial class MemoryPage : Page
     {
         var (data, slots) = Controls.ChartToolbar.Series(TelemetryHub.Instance.MemHistory, TelemetryHub.Instance.MemHour);
         Spark.Slots = slots;
-        Spark.SecondsPerSlot = Controls.ChartToolbar.SecondsPerSlot;
+        Spark.HoverAge = Controls.ChartToolbar.Age(TelemetryHub.Instance.MemHistory, TelemetryHub.Instance.MemHour);
         Spark.SetData(data, 100);
     }
 

@@ -156,18 +156,20 @@ public sealed class TelemetryHub
 
     private void SeedDemoHistory()
     {
+        long nowMs = Environment.TickCount64;
         for (long t = -HistoryCapacity; t < 0; t++)
         {
-            CpuHistory.Add(DemoData.Cpu(t).TotalUsagePercent);
-            MemHistory.Add(DemoData.Memory(t).UsedPercent);
+            long atMs = nowMs + (long)(t * Interval.TotalMilliseconds);
+            CpuHistory.Add(DemoData.Cpu(t).TotalUsagePercent, atMs);
+            MemHistory.Add(DemoData.Memory(t).UsedPercent, atMs);
             var g = DemoData.Gpu(t, GpuAdapters);
-            GpuHistory.Add(g.UtilizationPercent);
+            GpuHistory.Add(g.UtilizationPercent, atMs);
             // Per-GPU rings too, or a demo GPU page with one adapter picked opens on a flat line.
             foreach (var au in g.Adapters)
-                Entry(_gpuAdapterHistory, au.Luid, () => new MetricRing(HistoryCapacity)).Add(au.UtilizationPercent);
+                Entry(_gpuAdapterHistory, au.Luid, () => new MetricRing(HistoryCapacity)).Add(au.UtilizationPercent, atMs);
             var n = DemoData.Network(t);
-            NetDownHistory.Add(n.TotalReceiveBytesPerSec);
-            NetUpHistory.Add(n.TotalSendBytesPerSec);
+            NetDownHistory.Add(n.TotalReceiveBytesPerSec, atMs);
+            NetUpHistory.Add(n.TotalSendBytesPerSec, atMs);
         }
         // An hour of demo history too, so the "Last hour" view is not empty in screenshots.
         long now = NowTicks;
@@ -334,31 +336,30 @@ public sealed class TelemetryHub
         long at = NowTicks;
         if (net.Value is { } n)
         {
-            NetDownHistory.Seed(n.TotalReceiveBytesPerSec); NetDownHistory.Add(n.TotalReceiveBytesPerSec);
-            NetUpHistory.Seed(n.TotalSendBytesPerSec); NetUpHistory.Add(n.TotalSendBytesPerSec);
+            NetDownHistory.Add(n.TotalReceiveBytesPerSec);
+            NetUpHistory.Add(n.TotalSendBytesPerSec);
             NetDownHour.Add(n.TotalReceiveBytesPerSec, at); NetUpHour.Add(n.TotalSendBytesPerSec, at);
             NetDownSession.Add(n.TotalReceiveBytesPerSec); NetUpSession.Add(n.TotalSendBytesPerSec);
         }
 
-        // Seed on the first sample so every chart opens already full instead of crawling in.
         if (cpu.Value is { } c)
         {
-            CpuHistory.Seed(c.TotalUsagePercent); CpuHistory.Add(c.TotalUsagePercent);
+            CpuHistory.Add(c.TotalUsagePercent);
             CpuHour.Add(c.TotalUsagePercent, at); CpuSession.Add(c.TotalUsagePercent);
         }
         if (mem.Value is { } m)
         {
-            MemHistory.Seed(m.UsedPercent); MemHistory.Add(m.UsedPercent);
+            MemHistory.Add(m.UsedPercent);
             MemHour.Add(m.UsedPercent, at); MemSession.Add(m.UsedPercent);
         }
         if (gpu.Value is { } g)
         {
-            GpuHistory.Seed(g.UtilizationPercent); GpuHistory.Add(g.UtilizationPercent);
+            GpuHistory.Add(g.UtilizationPercent);
             GpuHour.Add(g.UtilizationPercent, at); GpuSession.Add(g.UtilizationPercent);
             foreach (var au in g.Adapters)
             {
                 var ring = Entry(_gpuAdapterHistory, au.Luid, () => new MetricRing(HistoryCapacity));
-                ring.Seed(au.UtilizationPercent); ring.Add(au.UtilizationPercent);
+                ring.Add(au.UtilizationPercent);
                 Entry(_gpuAdapterHour, au.Luid, () => new BucketedRing(HourBuckets, HourBucket)).Add(au.UtilizationPercent, at);
                 // A GPU first seen now counts from now, which a new SessionStats does by itself.
                 Entry(_gpuAdapterSession, au.Luid, () => new SessionStats()).Add(au.UtilizationPercent);

@@ -106,9 +106,9 @@ public sealed class ChartToolbar : Grid
     // A narrow window trims the line; the whole of it stays readable on hover.
     private void ShowFullOnHover() => ToolTipService.SetToolTip(_stats, _stats.Text.Length > 0 ? _stats.Text : null);
 
-    /// <summary>The time between two points of the series <see cref="Series"/> returns.</summary>
-    public static double SecondsPerSlot =>
-        ShowHour ? TelemetryHub.HourBucket.TotalSeconds : TelemetryHub.Instance.Interval.TotalSeconds;
+    /// <summary>How long ago each point of the series <see cref="Series"/> returns was taken.</summary>
+    public static Func<int, double> Age(MetricRing recent, BucketedRing hour) =>
+        ShowHour ? hour.SecondsBack : recent.SecondsBack;
 
     /// <summary>The data for a chart: the recent ring or the hour buckets, per the range.</summary>
     public static (double[] Data, int Slots) Series(MetricRing recent, BucketedRing hour) =>
