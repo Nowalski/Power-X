@@ -11,6 +11,9 @@
                 <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" />
             </StackPanel>
 
+            <InfoBar x:Name="AccountNotice" IsOpen="False" Visibility="Collapsed" IsClosable="False"
+                     Severity="Warning" Title="PowerX is running as a different account" />
+
             <StackPanel Spacing="8">
                 <StackPanel Spacing="1">
                     <TextBlock Text="Profiles" Style="{StaticResource SectionHeaderStyle}" />

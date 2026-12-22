@@ -20,6 +20,21 @@ public sealed partial class TweaksPage : Page
         InitializeComponent();
         PageLayout.LeftCap(this, Root, 1320);
         BuildProfileStrip();   // the tweak list follows in OnNavigatedTo
+        _ = ShowAccountNoticeAsync();
+    }
+
+    /// <summary>Over-the-shoulder elevation: per-user tweaks would change someone else's account,
+    /// and every switch would still report success.</summary>
+    private async Task ShowAccountNoticeAsync()
+    {
+        if (DemoData.Active) return;
+        // The name lookup can ask a domain controller, so not on the UI thread.
+        if (await Task.Run(SignedInAccount.Mismatch) is not { } who) return;
+        AccountNotice.Message = $"{who.SignedIn} is signed in, but PowerX was started as {who.RunningAs}. "
+            + $"Tweaks for your own account (Explorer, taskbar, most privacy settings) read and change {who.RunningAs}'s settings, not {who.SignedIn}'s. "
+            + "Settings for the whole PC work as usual.";
+        AccountNotice.Visibility = Visibility.Visible;
+        AccountNotice.IsOpen = true;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -253,9 +268,10 @@ public sealed partial class TweaksPage : Page
 
         if (restore)
         {
-            var applied = _engine.GetAllStatus().Where(s => s.State == TweakState.Applied).ToList();
-            ids = applied.Select(s => s.Definition.Id).ToList();
-            willChange.AddRange(applied.Select(s => s.Definition.Name));
+            // Only what PowerX applied: a setting Windows, a policy or another tool turned on is
+            // not PowerX's to undo.
+            ids = _engine.RestoreTargets();
+            willChange.AddRange(ids.Select(id => _engine.Find(id)!.Name));
         }
         else
         {
@@ -282,7 +298,7 @@ public sealed partial class TweaksPage : Page
         if (willChange.Count == 0)
         {
             await Dialogs.InfoAsync(profile.Name, restore
-                    ? "PowerX hasn't applied any tweaks on this PC, so there is nothing to restore."
+                    ? "No tweak that PowerX applied is still on, so there is nothing to restore."
                     : "Everything in this profile is already configured on this PC. No changes needed.", XamlRoot);
             return;
         }
@@ -332,16 +348,7 @@ public sealed partial class TweaksPage : Page
         if (result.Failed > 0) parts.Add($"{result.Failed} failed");
         var summary = parts.Count > 0 ? string.Join(", ", parts) + "." : "No changes.";
 
-        var restartMsg = "";
-        if (result.Restart.Any)
-        {
-            var scopes = new List<string>();
-            if (result.Restart.Explorer) scopes.Add("Windows Explorer restart");
-            if (result.Restart.SignOut) scopes.Add("sign out");
-            if (result.Restart.Reboot) scopes.Add("reboot");
-            if (result.Restart.Application) scopes.Add("reopening the apps it affects");
-            restartMsg = "\n\nTo take full effect: " + string.Join(", ", scopes) + ".";
-        }
+        var restartMsg = result.Restart.Sentence() is { } needs ? "\n\n" + needs : "";
 
         string failureDetails = result.Failed > 0
             ? "\n\n" + string.Join("\n", result.Records
