@@ -117,9 +117,7 @@ public static class SystemReport
 
         try
         {
-            var m = MemoryHardware.Query();
-            sb.AppendLine($"- Memory: {Bytes(m.TotalPhysicalBytes)} {m.DominantType}, "
-                        + $"{m.SlotsUsed}/{m.SlotsTotal} slots, {m.EffectiveSpeedMtps} MT/s");
+            sb.AppendLine(MemoryLine(MemoryHardware.Query()));
         }
         catch (Exception ex) { sb.AppendLine($"- Memory: unavailable ({ex.Message})"); }
 
@@ -132,6 +130,20 @@ public static class SystemReport
         }
         catch (Exception ex) { sb.AppendLine($"- GPU: unavailable ({ex.Message})"); }
         return sb.ToString();
+    }
+
+    /// <summary>Only what is known: virtual machines and some boards give no type, slot count or
+    /// speed, and the report said "Unknown, 0/0 slots, 0 MT/s".</summary>
+    internal static string MemoryLine(MemoryHardware m)
+    {
+        var parts = new List<string>
+        {
+            (m.TotalPhysicalBytes > 0 ? Bytes(m.TotalPhysicalBytes) : "size unknown")
+                + (m.DominantType == "Unknown" ? "" : " " + m.DominantType),
+        };
+        if (m.SlotsUsed > 0) parts.Add($"{m.SlotsUsed}/{m.SlotsTotal} slots");
+        if (m.EffectiveSpeedMtps > 0) parts.Add($"{m.EffectiveSpeedMtps} MT/s");
+        return "- Memory: " + string.Join(", ", parts);
     }
 
     private static string Storage()
@@ -156,7 +168,8 @@ public static class SystemReport
             .Where(s => s.State == TweakState.Applied)
             .OrderBy(s => s.Definition.Category).ThenBy(s => s.Definition.Id)
             .ToList();
-        if (applied.Count == 0) return "None. Every tweak is at the Windows default.";
+        // Not "everything is at the Windows default": a value of the user's own is not "applied".
+        if (applied.Count == 0) return "None.";
 
         var log = new ChangeLog().ReadAll();
         var lastApply = log.Where(r => r.Success && r.Action == ChangeAction.Apply)
@@ -227,10 +240,18 @@ public static class SystemReport
             if (problem is not null) problems.Add(problem);
         }
 
+        return EventSummary(counts, problems, window);
+    }
+
+    internal static string EventSummary(
+        IReadOnlyDictionary<string, (int n, DateTimeOffset last)> counts, IReadOnlyList<string> problems, TimeSpan window)
+    {
         var sb = new StringBuilder();
         if (counts.Count == 0)
         {
-            sb.AppendLine($"No errors in the Application or System log in the last {window.TotalDays:0} days.");
+            // With a log unread, "no errors" would be good news nobody checked.
+            if (problems.Count == 0)
+                sb.AppendLine($"No errors in the Application or System log in the last {window.TotalDays:0} days.");
         }
         else
         {
