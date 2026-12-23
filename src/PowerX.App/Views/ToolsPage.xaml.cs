@@ -40,7 +40,12 @@ public sealed partial class ToolsPage : Page
         _ = RefreshSleepAsync();
 
         // process spawn + WMI — off the UI thread so navigating to Tools stays snappy
-        try { await RefreshPowerAsync(); } catch (Exception ex) { App.Log("Tools.Power", ex); }
+        try { await RefreshPowerAsync(); }
+        catch (Exception ex)
+        {
+            App.Log("Tools.Power", ex);
+            PowerCurrent.Text = "The power plans could not be read: " + ex.Message;
+        }
         try { await BuildDisksAsync(); }
         catch (Exception ex)
         {
@@ -73,14 +78,26 @@ public sealed partial class ToolsPage : Page
             PrimaryButtonText = "Restart", CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
         };
-        if (await Dialogs.ShowAsync(confirm) != ContentDialogResult.Primary) return;
+        if (await Dialogs.ShowAsync(confirm) != ContentDialogResult.Primary || await DemoRefused()) return;
         try
         {
             // By full path, so Windows never searches PowerX's folder or the current directory first.
             Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/r /t 5 /d p:0:0")
             { UseShellExecute = false, CreateNoWindow = true });
         }
-        catch (Exception ex) { App.Log("Tools.Restart", ex); }
+        catch (Exception ex)
+        {
+            App.Log("Tools.Restart", ex);
+            await Info("Windows did not restart", ex.Message);
+        }
+    }
+
+    /// <summary>In demo mode the page shows sample data, and nothing may change the real PC.</summary>
+    private async Task<bool> DemoRefused()
+    {
+        if (!DemoData.Active) return false;
+        await Info("Demo mode", "PowerX is showing sample data, so nothing is changed on this PC.");
+        return true;
     }
 
     // ---------------------------------------------------------------- battery
@@ -221,14 +238,7 @@ public sealed partial class ToolsPage : Page
     private void RenderSleep(SleepWakeReport report)
     {
         var blockers = report.SleepBlockers.ToList();
-        var summary = new List<string>();
-        if (!report.RequestsRead) summary.Add("Power requests need administrator rights");
-        else summary.Add(blockers.Count == 0
-            ? "Nothing is keeping this PC awake"
-            : $"{blockers.Count} thing{Fmt.S(blockers.Count)} keeping this PC awake");
-        summary.Add($"{report.WakeTimers.Count} wake timer{Fmt.S(report.WakeTimers.Count)}");
-        summary.Add($"{report.RecentWakes.Count} wake{Fmt.S(report.RecentWakes.Count)} in the last {SleepDays} days");
-        SleepStatus.Text = string.Join(" · ", summary) + ".";
+        SleepStatus.Text = report.Summary(SleepDays);
 
         SleepSections.Children.Clear();
 
@@ -245,7 +255,9 @@ public sealed partial class ToolsPage : Page
 
         // Wake timers
         var timers = SleepSection("Wake timers");
-        if (report.WakeTimers.Count == 0)
+        if (!report.TimersRead)
+            timers.Children.Add(MutedLine("Windows did not list the wake timers."));
+        else if (report.WakeTimers.Count == 0)
             timers.Children.Add(MutedLine("No wake timers are set. No scheduled task will wake this PC."));
         foreach (var t in report.WakeTimers)
             timers.Children.Add(SleepRow(
@@ -255,14 +267,18 @@ public sealed partial class ToolsPage : Page
 
         // Devices allowed to wake the PC
         var devices = SleepSection("Devices allowed to wake the PC");
-        if (report.WakeArmedDevices.Count == 0)
+        if (!report.DevicesRead)
+            devices.Children.Add(MutedLine("Windows did not list the devices that may wake this PC."));
+        else if (report.WakeArmedDevices.Count == 0)
             devices.Children.Add(MutedLine("No device may wake this PC."));
         foreach (var d in report.WakeArmedDevices)
             devices.Children.Add(SleepRow(d, null, d));
 
         // Recent wakes
         var wakes = SleepSection($"Recent wakes (last {SleepDays} days)");
-        if (report.RecentWakes.Count == 0)
+        if (!report.WakesRead)
+            wakes.Children.Add(MutedLine("The wake history could not be read."));
+        else if (report.RecentWakes.Count == 0)
             wakes.Children.Add(MutedLine($"This PC has not slept or hibernated in the last {SleepDays} days."));
         foreach (var w in report.RecentWakes)
         {
@@ -334,7 +350,7 @@ public sealed partial class ToolsPage : Page
     private void RefreshWu()
     {
         WindowsUpdateStatus st;
-        try { st = WindowsUpdateControl.Status(); }
+        try { st = DemoData.Active ? DemoData.WindowsUpdate() : WindowsUpdateControl.Status(); }
         catch (Exception)
         {
             // Or the card says "Applying..." for good after a change whose result cannot be read.
@@ -378,6 +394,7 @@ public sealed partial class ToolsPage : Page
     private async void WuPause_Click(object sender, RoutedEventArgs e)
     {
         if (_wuBusy || sender is not FrameworkElement { Tag: string tag } || !int.TryParse(tag, out int days)) return;
+        if (await DemoRefused()) return;
         SetWuBusy(true);
         try
         {
@@ -389,7 +406,7 @@ public sealed partial class ToolsPage : Page
 
     private async void WuDisable_Click(object sender, RoutedEventArgs e)
     {
-        if (_wuBusy) return;
+        if (_wuBusy || await DemoRefused()) return;
         SetWuBusy(true);
         try
         {
@@ -405,7 +422,7 @@ public sealed partial class ToolsPage : Page
 
     private async void WuRestore_Click(object sender, RoutedEventArgs e)
     {
-        if (_wuBusy) return;
+        if (_wuBusy || await DemoRefused()) return;
         SetWuBusy(true);
         try
         {
@@ -424,7 +441,7 @@ public sealed partial class ToolsPage : Page
 
     private void RefreshRestore()
     {
-        bool on = SystemRestore.IsEnabled();
+        bool on = DemoData.Active || SystemRestore.IsEnabled();
         RestoreStatus.Text = on
             ? "System Protection is on for this PC."
             : "System Protection appears to be off. Creating a point will try to turn it on.";
@@ -432,6 +449,7 @@ public sealed partial class ToolsPage : Page
 
     private async void CreateRp_Click(object sender, RoutedEventArgs e)
     {
+        if (await DemoRefused()) return;
         CreateRpButton.IsEnabled = false;
         try
         {
@@ -454,7 +472,7 @@ public sealed partial class ToolsPage : Page
         var button = sender as Button;
         if (button is not null) button.IsEnabled = false;
         IReadOnlyList<RestorePoint> points;
-        try { points = await Task.Run(() => SystemRestore.List()); }
+        try { points = DemoData.Active ? DemoData.RestorePoints() : await Task.Run(() => SystemRestore.List()); }
         catch (Exception ex)
         {
             App.Log("Tools.RestorePoints", ex);
@@ -473,6 +491,9 @@ public sealed partial class ToolsPage : Page
                 Margin = new Thickness(0, 0, 0, 4),
             });
 
+        if (points.Count > 30)
+            panel.Children.Add(MutedLine($"and {points.Count - 30} older. System Restore lists them all."));
+
         var choice = await Dialogs.ShowAsync(new ContentDialog
         {
             Title = "Restore points",
@@ -481,16 +502,32 @@ public sealed partial class ToolsPage : Page
             CloseButtonText = "Close",
             XamlRoot = XamlRoot,
         });
-        if (choice == ContentDialogResult.Primary) SystemRestore.OpenRestoreUi();
+        if (choice == ContentDialogResult.Primary) await OpenRestoreUi();
     }
 
-    private void OpenRp_Click(object sender, RoutedEventArgs e) => SystemRestore.OpenRestoreUi();
+    private async void OpenRp_Click(object sender, RoutedEventArgs e) => await OpenRestoreUi();
+
+    private async Task OpenRestoreUi()
+    {
+        var r = SystemRestore.OpenRestoreUi();
+        if (!r.Success) await Info("Could not open System Restore", r.Message);
+    }
 
     // ---------------------------------------------------------------- environment variables
 
+    private static IReadOnlyList<EnvVar> ReadEnv() =>
+        DemoData.Active ? DemoData.EnvironmentVariables() : EnvironmentVariables.All();
+
+    private static Core.Processes.ActionResult WriteEnv(string name, string? value, bool machine)
+    {
+        if (!DemoData.Active) return EnvironmentVariables.Set(name, value, machine);
+        DemoData.SetEnvironmentVariable(name, value, machine);
+        return Core.Processes.ActionResult.Ok;
+    }
+
     private void LoadEnv()
     {
-        _env = EnvironmentVariables.All().ToList();
+        _env = ReadEnv().ToList();
         EnvSummary.Text = $"{_env.Count(v => !v.Machine)} user · {_env.Count(v => v.Machine)} machine";
         RenderEnv();
     }
@@ -539,6 +576,10 @@ public sealed partial class ToolsPage : Page
 
     private async Task EditEnv(EnvVar? existing)
     {
+        // Read again: an installer may have added to Path since the list was drawn, and saving
+        // the old text would take that entry out again.
+        if (existing is not null)
+            existing = EnvironmentVariables.Find(ReadEnv(), existing.Name, existing.Machine) ?? existing;
         var name = new TextBox { Header = "Name", Text = existing?.Name ?? "", IsEnabled = existing is null };
         bool list = existing is not null && EnvironmentVariables.IsListVariable(existing.Name, existing.Value);
         var value = new TextBox
@@ -575,12 +616,13 @@ public sealed partial class ToolsPage : Page
             string text = EnvironmentVariables.FromEditorText(value.Text);
             // "Add variable" with a name already in use replaced its value without a word (adding
             // "path" lost the whole Path), and there is no undo.
-            if (existing is null && EnvironmentVariables.Find(EnvironmentVariables.All(), name.Text, machine) is { } taken
+            if (existing is null && EnvironmentVariables.Find(ReadEnv(), name.Text, machine) is { } taken
                 && !await Confirm($"Replace {taken.Name}?",
                     "A variable with this name already exists. Saving replaces its whole value, and there is no undo. "
                     + "To add to it, cancel and press Edit on its row.", "Replace"))
                 return;
-            var r = await Task.Run(() => EnvironmentVariables.Set(name.Text, text, machine));
+            string newName = name.Text;
+            var r = await Task.Run(() => WriteEnv(newName, text, machine));
             if (!r.Success) await Info("Could not save", r.Message);
         }
         else if (result == ContentDialogResult.Secondary && existing is not null)
@@ -591,7 +633,7 @@ public sealed partial class ToolsPage : Page
                 (machine ? "This removes the variable for every user on this PC. " : "This removes the variable for your account. ") +
                 "Programs started afterwards no longer see it, and there is no undo.", "Delete");
             if (!sure) return;
-            var r = await Task.Run(() => EnvironmentVariables.Delete(existing.Name, machine));
+            var r = await Task.Run(() => WriteEnv(existing.Name, null, machine));
             if (!r.Success) await Info("Could not delete", r.Message);
         }
         else return;
@@ -707,7 +749,7 @@ public sealed partial class ToolsPage : Page
 
     private async Task RefreshPowerAsync()
     {
-        var plans = await Task.Run(PowerPlans.List);
+        var plans = DemoData.Active ? DemoData.PowerPlans() : await Task.Run(PowerPlans.List);
         var active = plans.FirstOrDefault(p => p.Active);
         ShowOtherPlans(PowerPlans.Others(plans));
         PowerCurrent.Text = active is null
@@ -761,6 +803,11 @@ public sealed partial class ToolsPage : Page
     /// </summary>
     private async Task ChangePlan(Func<(string? Error, Guid Id)> find)
     {
+        if (await DemoRefused())
+        {
+            await RefreshPowerAsync();   // the pressed button does not stay pressed
+            return;
+        }
         foreach (var b in PlanRow.Children.OfType<Control>()) b.IsEnabled = false;
         string? error;
         try
@@ -791,7 +838,9 @@ public sealed partial class ToolsPage : Page
     private async Task BuildDisksAsync()
     {
         DiskList.Children.Add(new TextBlock { Text = "Reading disks…", Style = (Style)AppResources.Get("MutedStyle") });
-        var (volumes, disks) = await Task.Run(() => (StorageInfo.Volumes(), StorageInfo.PhysicalDisks()));
+        var (volumes, disks) = DemoData.Active
+            ? (DemoData.Volumes(), DemoData.PhysicalDisks())
+            : await Task.Run(() => (StorageInfo.Volumes(), StorageInfo.PhysicalDisks()));
         DiskList.Children.Clear();
 
         foreach (var d in disks)
