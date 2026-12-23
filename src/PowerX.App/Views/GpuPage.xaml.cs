@@ -29,7 +29,7 @@ public sealed partial class GpuPage : Page
         Spark.MaxLabel = "100%";
         Spark.HoverValue = v => $"{v:0}%";
         Engines.ItemsSource = _engines;
-        PageLayout.LeftCap(this, Root, 1120);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         // Redraw at once when the range changes (here or on another chart's toolbar), as the CPU,
         // Memory and Network pages do; the chart otherwise kept the old range until the next tick.
         Range.RangeChanged += (_, _) => { if (_lastGpu is { } g) RenderHero(g); };

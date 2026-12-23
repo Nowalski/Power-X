@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -47,6 +48,9 @@ public sealed class ProcessProvider
     public unsafe ProcessSnapshot Enumerate()
     {
         var now = DateTimeOffset.UtcNow;
+        // Rates are measured on a clock that only moves forward: with the wall clock, setting the
+        // time back an hour or a time sync gave every process a wrong CPU and I/O figure.
+        var steady = DateTimeOffset.UnixEpoch + Stopwatch.GetElapsedTime(0);
         if (_buffer == 0) { _bufferSize = 512 * 1024; _buffer = Marshal.AllocHGlobal(_bufferSize); }
         nint buffer = _buffer;
         uint size = (uint)_bufferSize;
@@ -99,7 +103,7 @@ public sealed class ProcessProvider
                 bool hasPrev = _prev.TryGetValue(pid, out var prev);
                 var (cpuPercent, ioRate) = Rates(
                     hasPrev ? new Sample(prev.Cpu100Ns, prev.IoBytes, prev.CreateTime, prev.At) : null,
-                    new Sample(cpu100Ns, ioBytes, e.CreateTime, now), _logicalCount);
+                    new Sample(cpu100Ns, ioBytes, e.CreateTime, steady), _logicalCount);
                 // The same PID with the same creation time is the same process as last pass.
                 bool same = hasPrev && prev.CreateTime == e.CreateTime;
                 string name = e.ImageNameLength > 0 && e.ImageNameBuffer != 0
@@ -108,7 +112,7 @@ public sealed class ProcessProvider
                 DateTimeOffset? startTime = same
                     ? prev.StartTime
                     : e.CreateTime > 0 ? DateTimeOffset.FromFileTime(e.CreateTime) : null;
-                next[pid] = new PrevEntry(cpu100Ns, ioBytes, now, e.CreateTime, name, startTime);
+                next[pid] = new PrevEntry(cpu100Ns, ioBytes, steady, e.CreateTime, name, startTime);
 
                 totalThreads += (int)e.NumberOfThreads;
 

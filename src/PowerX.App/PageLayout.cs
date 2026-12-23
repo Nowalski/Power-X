@@ -21,6 +21,12 @@ internal static class PageLayout
     public const double ScrollGutter = 16;
 
     /// <summary>
+    /// How wide a page of cards gets. One number for all of them: with 1000 on some, 1120 on others
+    /// and 1500 on Network, the right edge moved with every click in the navigation pane.
+    /// </summary>
+    public const double ContentWidth = 1500;
+
+    /// <summary>
     /// Keep <paramref name="content"/> at the page's left edge, with its width at
     /// min(cap, page − gutter).
     /// <para>

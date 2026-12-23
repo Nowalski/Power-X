@@ -32,7 +32,7 @@ public sealed partial class NetworkPage : Page
         DownSpark.Resource = ResourceKind.Network;
         UpSpark.Resource = ResourceKind.Network;
         UpSpark.Dashed = true;
-        PageLayout.LeftCap(this, Root, 1500);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         Range.RangeChanged += (_, _) => DrawCharts();
         DownSpark.HoverValue = UpSpark.HoverValue = Fmt.Rate;
         ProcNetList.ItemsSource = _procNet;

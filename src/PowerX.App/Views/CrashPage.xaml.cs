@@ -21,7 +21,7 @@ public sealed partial class CrashPage : Page
     public CrashPage()
     {
         InitializeComponent();
-        PageLayout.LeftCap(this, Root, 1000);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         _loaded = true;
         _ = ScanAsync();
     }

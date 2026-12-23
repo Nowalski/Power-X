@@ -16,7 +16,7 @@ public sealed partial class SecurityPage : Page
     public SecurityPage()
     {
         InitializeComponent();
-        PageLayout.LeftCap(this, Root, 1000);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         _onPage = true;
         _ = LoadAsync();
         _ = LoadAutostartAsync();

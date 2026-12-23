@@ -34,7 +34,7 @@ internal static class StatusCommand
         // Windows answers "no" while a hypervisor holds the feature (Hyper-V, WSL 2, memory
         // integrity), which is when it is certainly on.
         cput.AddRow("Virtualization", ci.VirtualizationFirmwareEnabled ? "[green]enabled in firmware[/]"
-            : HypervisorPresent() ? "[green]in use[/] by a hypervisor (Hyper-V, or this is a virtual machine)" : "[yellow]not enabled[/]");
+            : ci.HypervisorPresent ? "[green]in use[/] by a hypervisor (Hyper-V, or this is a virtual machine)" : "[yellow]not enabled[/]");
         AnsiConsole.Write(new Panel(cput).Header("[teal]CPU[/]").Border(BoxBorder.None));
 
         var mh = MemoryHardware.Query();
@@ -138,8 +138,4 @@ internal static class StatusCommand
         AnsiConsole.Write(new Panel(live).Header("[teal]Live[/]").Border(BoxBorder.None));
         return 0;
     }
-
-    /// <summary>The processor's own "a hypervisor is running" bit.</summary>
-    private static bool HypervisorPresent() =>
-        System.Runtime.Intrinsics.X86.X86Base.IsSupported && (System.Runtime.Intrinsics.X86.X86Base.CpuId(1, 0).Ecx & (1 << 31)) != 0;
 }

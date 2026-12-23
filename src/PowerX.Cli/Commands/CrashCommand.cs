@@ -35,7 +35,8 @@ internal static class CrashCommand
         };
 
         List<CrashInsight> all;
-        try { all = CrashScanner.Scan(opt).ToList(); }
+        IReadOnlyList<string> unreadable;
+        try { var scan = CrashScanner.ScanWithGaps(opt); all = scan.Insights.ToList(); unreadable = scan.Unreadable; }
         catch (Exception ex)
         {
             Cli.Err.MarkupLineInterpolated($"[red]crash scan failed:[/] {ex.Message}");
@@ -45,6 +46,8 @@ internal static class CrashCommand
         // let a short list read as "that is everything".
         if (machine && !PowerX.Core.Diagnostics.PrivilegeCheck.IsElevated())
             Cli.Err.MarkupLine("[yellow]Not elevated:[/] machine-wide crash reports and dump files need an administrator prompt, so some may be missing.");
+        if (unreadable.Count > 0)
+            Cli.Err.MarkupLineInterpolated($"[yellow]Could not read:[/] {string.Join(", ", unreadable)}. Crashes recorded there are missing below.");
         if (showId is not null)
         {
             var one = all.FirstOrDefault(i => i.Id.Equals(showId, StringComparison.OrdinalIgnoreCase));
@@ -55,6 +58,7 @@ internal static class CrashCommand
 
         if (all.Count == 0)
         {
+            if (unreadable.Count > 0) return ExitCodes.Failed;   // not a clean bill of health
             AnsiConsole.MarkupLineInterpolated($"[green]No crashes, hangs or bugchecks recorded in the last {window.Days} days.[/]");
             return 0;
         }

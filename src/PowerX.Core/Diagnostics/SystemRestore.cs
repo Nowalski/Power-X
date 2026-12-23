@@ -120,20 +120,16 @@ public static class SystemRestore
     public static IReadOnlyList<RestorePoint> List()
     {
         var list = new List<RestorePoint>();
-        try
+        var scope = Connect();
+        using var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM SystemRestore"));
+        foreach (var o in s.Get())
         {
-            var scope = Connect();
-            using var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM SystemRestore"));
-            foreach (var o in s.Get())
-            {
-                list.Add(new RestorePoint(
-                    Convert.ToInt32(o["SequenceNumber"]),
-                    o["Description"]?.ToString() ?? "",
-                    ParseWmiDate(o["CreationTime"]?.ToString()),
-                    TypeName(Convert.ToInt32(o["RestorePointType"] ?? 0))));
-            }
+            list.Add(new RestorePoint(
+                Convert.ToInt32(o["SequenceNumber"]),
+                o["Description"]?.ToString() ?? "",
+                ParseWmiDate(o["CreationTime"]?.ToString()),
+                TypeName(Convert.ToInt32(o["RestorePointType"] ?? 0))));
         }
-        catch (Exception) { /* SR unavailable */ }
         return list.OrderByDescending(r => r.Created).ToList();
     }
 

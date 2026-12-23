@@ -261,7 +261,7 @@ internal static class CliJson
             else w.WriteNull("date");
             w.WriteString("deviceClass", d.DeviceClass);
             w.WriteString("infName", d.InfName);
-            w.WriteBoolean("signed", d.Signed);
+            if (d.SignatureKnown) w.WriteBoolean("signed", d.Signed); else w.WriteNull("signed");
             w.WriteNumber("ageYears", d.AgeYears);
             w.WriteString("age", Camel(d.Age.ToString()));
             w.WriteEndObject();

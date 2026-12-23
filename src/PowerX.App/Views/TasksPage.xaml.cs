@@ -81,6 +81,14 @@ public sealed partial class TasksPage : Page
             return;
         }
         if (gen != _loadGen) return;   // a newer load is running and shows its own result
+        if (tasks.Count == 0)
+        {
+            // Every Windows has scheduled tasks, so none means they could not be read.
+            _loading = false;
+            Summary.Text = "Windows' Task Scheduler did not give its list of tasks. Try Rescan.";
+            RefreshButton.IsEnabled = true;
+            return;
+        }
         _loading = false;
         RefreshButton.IsEnabled = true;
         _all = tasks;

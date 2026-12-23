@@ -83,7 +83,7 @@ public sealed partial class CleanupPage : Page
     public CleanupPage()
     {
         InitializeComponent();
-        PageLayout.LeftCap(this, Root, 1120);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         _elevated = DemoData.Active || PrivilegeCheck.IsElevated();
         // Status colours from code, so they follow the theme PowerX shows (see AppResources).
         var success = AppResources.Brush("SystemFillColorSuccessBrush");

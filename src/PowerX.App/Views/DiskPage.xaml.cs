@@ -21,7 +21,7 @@ public sealed partial class DiskPage : Page
     public DiskPage()
     {
         InitializeComponent();
-        PageLayout.LeftCap(this, Root, 1120);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         Spark.Resource = ReadSpark.Resource = WriteSpark.Resource = ResourceKind.Disk;
         WriteSpark.Dashed = true;
         Spark.MaxLabel = "100%";

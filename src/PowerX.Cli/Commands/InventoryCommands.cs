@@ -39,7 +39,7 @@ internal static class DriversCommand
                 _ => "",
             };
             // Beside the age, not only when there is none: an old driver never said it was unsigned.
-            if (!d.Signed) flag = flag.Length == 0 ? "[red]unsigned[/]" : "[red]unsigned[/], " + flag;
+            if (d.Unsigned) flag = flag.Length == 0 ? "[red]unsigned[/]" : "[red]unsigned[/], " + flag;
             table.AddRow(Markup.Escape(Trunc(d.Device, 44)), Markup.Escape(Trunc(d.Provider, 22)),
                 Markup.Escape(d.Version), d.Date?.ToString("yyyy-MM") ?? "?", flag);
         }

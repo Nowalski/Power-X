@@ -20,6 +20,10 @@ public sealed record CpuInfo
     public int PerformanceCores { get; init; }
     public int EfficiencyCores { get; init; }
     public required bool VirtualizationFirmwareEnabled { get; init; }
+    /// <summary>The processor's own "a hypervisor is running" bit. Windows answers "no" to
+    /// <see cref="VirtualizationFirmwareEnabled"/> while Hyper-V, WSL 2 or memory integrity holds
+    /// the feature, which is when it is certainly on.</summary>
+    public bool HypervisorPresent { get; init; }
     public required bool SecondLevelAddressTranslation { get; init; }
     public double BaseClockMhz { get; init; }
     public double MaxClockMhz { get; init; }
@@ -50,6 +54,8 @@ public sealed record CpuInfo
             IsHybrid = topo.pCores > 0 && topo.eCores > 0,
             PerformanceCores = topo.pCores,
             EfficiencyCores = topo.eCores,
+            HypervisorPresent = System.Runtime.Intrinsics.X86.X86Base.IsSupported
+                && (System.Runtime.Intrinsics.X86.X86Base.CpuId(1, 0).Ecx & (1 << 31)) != 0,
             VirtualizationFirmwareEnabled = SystemInfoNative.IsProcessorFeaturePresent(SystemInfoNative.PF_VIRT_FIRMWARE_ENABLED),
             SecondLevelAddressTranslation = SystemInfoNative.IsProcessorFeaturePresent(SystemInfoNative.PF_SECOND_LEVEL_ADDRESS_TRANSLATION),
             BaseClockMhz = baseMhz,

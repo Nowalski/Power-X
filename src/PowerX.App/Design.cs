@@ -40,6 +40,25 @@ internal static class Design
     private static readonly SolidColorBrush[] ResourceBrushes =
         [.. Enum.GetValues<ResourceKind>().Select(k => new SolidColorBrush(ResourceColor(k)))];
 
+    /// <summary>
+    /// The status colours of the dark theme, where Windows' own are a pure yellow on a brown so close
+    /// to the card's grey that a label read as stray coloured text. The light theme's are fine and
+    /// stay. Null for every other key.
+    /// </summary>
+    public static Color? DarkStatusColor(string key) => key switch
+    {
+        "SystemFillColorCautionBrush" => Argb(0xFFF2B661),
+        "SystemFillColorCautionBackgroundBrush" => Argb(0x30E8A33D),
+        "SystemFillColorSuccessBrush" => Argb(0xFF7FD68D),
+        "SystemFillColorSuccessBackgroundBrush" => Argb(0x2C4CC463),
+        "SystemFillColorCriticalBrush" => Argb(0xFFFF9C99),
+        "SystemFillColorCriticalBackgroundBrush" => Argb(0x38E04F4F),
+        "SystemFillColorAttentionBackgroundBrush" => Argb(0x2C60CDFF),
+        _ => null,
+    };
+
+    private static Color Argb(uint c) => Color.FromArgb((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c);
+
     private static Color WarnColor => Pick(0xE8A33D, 0xB87400);
     private static Color HotColor => Pick(0xE04F4F, 0xC42B1C);
     private static readonly SolidColorBrush Warn = new(WarnColor);

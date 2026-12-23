@@ -44,10 +44,12 @@ Every separator is the same 1 px `stroke.divider` line the navigation pane draws
 - `RowDividerStyle`: between rows or groups inside a card (Settings rows, Tools shortcut groups), inset to the content.
 - The navigation pane has the same separator between its groups (Monitor, Diagnose, Optimize, Configure, Clean & repair).
 
+Width: a page of cards is at most `PageLayout.ContentWidth` (1500 px) wide, the same on every page, so the right edge does not move when you change page. Settings is a form and stays at 900.
+
 Spacing: 16 px between the blocks of a page (header, cards), 12 px between the rows of a list page's grid, 18 px card padding, 10 to 12 px between items inside a card.
 
 ## Labels
-`Design.Chip(text, tone)` is the only small label beside a name: 11 px text, 4 px radius, a visible fill in both themes. Tones: Neutral (facts), Good, Caution, Bad, Info. Colour repeats what the word says, never replaces it. Facts that are not a state (a path, a publisher, a date) are plain muted text, not a label.
+`Design.Chip(text, tone)` is the only small label beside a name: 11 px text, 4 px radius, a visible fill in both themes. Tones: Neutral (facts), Good, Caution, Bad, Info. Colour repeats what the word says, never replaces it. In the dark theme the status colours are PowerX's own (`Design.DarkStatusColor`, and the `Status...Brush` keys in `App.xaml` for XAML): soft amber, green and red on a tint of the same colour, at least 4.5:1. Windows' dark set is a pure yellow on a brown that hardly differs from a card. Facts that are not a state (a path, a publisher, a date) are plain muted text, not a label.
 
 ## Heat map
 Resource cells get a background wash in the resource's colour (`Design.CpuHeat` and the others), edge to edge so a column reads as one strip. The numeric value is always shown, and a value that says "nothing" (a dash, 0/s) is dimmed.

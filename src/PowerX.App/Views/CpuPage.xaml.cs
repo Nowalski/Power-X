@@ -20,7 +20,7 @@ public sealed partial class CpuPage : Page
         Spark.MaxLabel = "100%";
         Spark.HoverValue = v => $"{v:0}%";
         Cores.ItemsSource = _cores;
-        PageLayout.LeftCap(this, Root, 1120);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         Range.RangeChanged += (_, _) => DrawChart();
 
         var ci = TelemetryHub.Instance.CpuInfo;
@@ -45,7 +45,7 @@ public sealed partial class CpuPage : Page
                 NV("Logical processors", ci.LogicalProcessors.ToString()),
                 NV("SMT (Hyper-Threading)", ci.HyperThreading ? "On" : "Off or not supported"),
                 NV("Hybrid cores", ci.IsHybrid ? $"{ci.PerformanceCores} performance + {ci.EfficiencyCores} efficiency" : "No"),
-                NV("Virtualization", ci.VirtualizationFirmwareEnabled ? "Enabled in firmware" : "Not enabled in firmware"),
+                NV("Virtualization", ci.VirtualizationFirmwareEnabled ? "Enabled in firmware" : ci.HypervisorPresent ? "In use by Hyper-V or another hypervisor" : "Not enabled in firmware"),
                 NV("SLAT / nested paging", ci.SecondLevelAddressTranslation ? "Supported" : NotReported),
                 NV("Cache", string.IsNullOrEmpty(caches) ? NotReported : caches),
             };

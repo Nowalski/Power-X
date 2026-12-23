@@ -93,7 +93,8 @@ internal static class AppResources
         // where the theme has the colour token the brush is named after (XxxBrush -> Xxx), that
         // colour wins. Accent brushes have no such token and keep the brush's own colour, which
         // AccentTheme keeps current.
-        var color = key.EndsWith("Brush", StringComparison.Ordinal)
+        var color = !HighContrast && !IsLight && Design.DarkStatusColor(key) is { } status ? status
+                    : key.EndsWith("Brush", StringComparison.Ordinal)
                     && ThemeValue(key[..^5]) is Windows.UI.Color token ? token : from.Color;
         if (to.Color != color) to.Color = color;
         if (to.Opacity != from.Opacity) to.Opacity = from.Opacity;

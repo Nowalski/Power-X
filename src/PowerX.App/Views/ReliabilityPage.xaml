@@ -84,7 +84,7 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,5,0,0" Fill="{x:Bind Dot}" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{StaticResource MonoStyle}"
+                                            <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{StaticResource NumberStyle}" FontSize="12"
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
                                             <TextBlock Grid.Column="2" Text="{x:Bind Title}" FontSize="13" TextWrapping="Wrap" />
                                         </Grid>
@@ -127,7 +127,7 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,5,0,0" Fill="{x:Bind Dot}" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{StaticResource MonoStyle}"
+                                            <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{StaticResource NumberStyle}" FontSize="12"
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
                                             <StackPanel Grid.Column="2" Spacing="1">
                                                 <TextBlock Text="{x:Bind Title}" FontSize="13" TextWrapping="Wrap" />

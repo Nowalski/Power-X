@@ -68,7 +68,7 @@
                                            Text="{x:Bind Meta}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Meta}" />
                             </StackPanel>
                             <TextBlock Grid.Column="1" Text="{x:Bind Version}" VerticalAlignment="Center" TextAlignment="Right"
-                                       Style="{StaticResource MonoStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                       Style="{StaticResource NumberStyle}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </Grid>
                     </Border>
                 </DataTemplate>

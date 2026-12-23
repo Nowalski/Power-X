@@ -60,7 +60,7 @@
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
         <Style x:Key="CautionIconStyle" TargetType="FontIcon" BasedOn="{StaticResource MetaIconStyle}">
-            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource StatusCautionBrush}" />
         </Style>
         <Style x:Key="CategoryIconStyle" TargetType="FontIcon">
             <Setter Property="FontSize" Value="16" />
@@ -75,28 +75,28 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="BadgeSuccessStyle" TargetType="Border" BasedOn="{StaticResource BadgeBaseStyle}">
-            <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
+            <Setter Property="Background" Value="{ThemeResource StatusSuccessBackgroundBrush}" />
         </Style>
         <Style x:Key="BadgeCautionStyle" TargetType="Border" BasedOn="{StaticResource BadgeBaseStyle}">
-            <Setter Property="Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}" />
+            <Setter Property="Background" Value="{ThemeResource StatusCautionBackgroundBrush}" />
         </Style>
         <Style x:Key="BadgeCriticalStyle" TargetType="Border" BasedOn="{StaticResource BadgeBaseStyle}">
-            <Setter Property="Background" Value="{ThemeResource SystemFillColorCriticalBackgroundBrush}" />
+            <Setter Property="Background" Value="{ThemeResource StatusCriticalBackgroundBrush}" />
         </Style>
         <Style x:Key="BadgeNeutralStyle" TargetType="Border" BasedOn="{StaticResource BadgeBaseStyle}">
             <Setter Property="Background" Value="{ThemeResource SystemFillColorNeutralBackgroundBrush}" />
         </Style>
         <Style x:Key="BadgeSuccessIconStyle" TargetType="FontIcon" BasedOn="{StaticResource MetaIconStyle}">
             <Setter Property="FontSize" Value="10" />
-            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource StatusSuccessBrush}" />
         </Style>
         <Style x:Key="BadgeCautionIconStyle" TargetType="FontIcon" BasedOn="{StaticResource MetaIconStyle}">
             <Setter Property="FontSize" Value="10" />
-            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource StatusCautionBrush}" />
         </Style>
         <Style x:Key="BadgeCriticalIconStyle" TargetType="FontIcon" BasedOn="{StaticResource MetaIconStyle}">
             <Setter Property="FontSize" Value="10" />
-            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+            <Setter Property="Foreground" Value="{ThemeResource StatusCriticalBrush}" />
         </Style>
         <Style x:Key="BadgeNeutralIconStyle" TargetType="FontIcon" BasedOn="{StaticResource MetaIconStyle}">
             <Setter Property="FontSize" Value="10" />

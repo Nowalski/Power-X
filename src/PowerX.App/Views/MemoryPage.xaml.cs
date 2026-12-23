@@ -26,7 +26,7 @@ public sealed partial class MemoryPage : Page
         Spark.HoverValue = v => $"{v:0}%";
         foreach (var r in Rows) _breakdown.Add(new NameValueVm { Name = r });
         Breakdown.ItemsSource = _breakdown;
-        PageLayout.LeftCap(this, Root, 1120);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         Range.RangeChanged += (_, _) => DrawChart();
         _ = LoadHardwareAsync();
     }

@@ -4,13 +4,29 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-055 - Tenth review: one page width, own status colours in the dark theme, and rates that start over after sleep
+**Date** 2026-12-23
+**Decision** Seven reviewers (two for the elevated and live-data code, five for the pages) went through the app after 0.1.36. The choices worth knowing:
+- **Rates start over after sleep** (`SamplingGap`). The first sample after waking averaged the whole night and stayed as the session's minimum. Per-process rates also use a clock that only moves forward.
+- **"Show the peak" means the chart's own highest point**, not the moment whose programs add up to the most, and the chart marks the moment that is listed.
+- **Unread is not "none"**, in more places: crash sources, reliability, sleep and wake, restore points, scheduled tasks, snapshots, and driver signatures (Windows giving no answer is not "unsigned"). In the CLI an unread list is an error with exit code 1, and `drivers --json` gives `signed: null` for no answer.
+- **One blue screen is one crash.** Windows logs it twice; the two entries are merged.
+- **The dark theme has its own status colours** (`Design.DarkStatusColor`). Windows' set is a pure yellow on a brown close to the card's grey. The light theme's colours are Windows' own.
+- **One page width** (`PageLayout.ContentWidth`). It was 1000, 1120 or 1500 by page. Settings stays a narrow form.
+- **Folders open in Explorer itself**, with the user's normal rights where possible. The shell would run whatever the user's own registry names for folders, as administrator.
+- **Demo mode touches nothing**: Services, Programs, Debloat and Tools now have sample data, and their buttons refuse.
+**Not verified on real hardware**: the first sample after a real sleep, chkdsk and Windows Update repair, more than one graphics card, hot-swapped disks.
+**Status** Done. Tests in the `Sweep10...Tests` files.
+
+---
+
 ## D-054 - Ideas from a look at Argus: one colour per resource, what was busy then, who has this file open
 **Date** 2026-12-22
 **Decision** We studied Argus, another open-source task manager, for features and design. It is AGPL-3.0 and PowerX is MIT, so nothing was copied: no code, text, icons or images. Everything here is written from Microsoft's documentation. The choices worth knowing:
 - **No AI features.** They are a large part of Argus and not what PowerX is for.
 - **One colour per resource** (`Design.ResourceColor`) in every chart, gauge, tile and column. A gauge only turns amber at 75 percent and red at 90; amber at 40 made ordinary work look like a fault.
 - **"What was busy then?"** `ActivityHistory` keeps the top programs of each ten seconds for the last hour, in memory only. Nothing is written to disk.
-- **Disk page** from `IOCTL_DISK_PERFORMANCE`, which works in every display language and needs no counter service. Rates per disk; Windows does not report per-process disk use without a trace, so the Processes column is named I/O and says that it includes network and devices.
+- **Disk page** from Windows' `PhysicalDisk` performance counters, opened by their English names, so it works in every display language. (This entry first said `IOCTL_DISK_PERFORMANCE`, which is not what was built.) Rates per disk; Windows does not report per-process disk use without a trace, so the Processes column is named I/O and says that it includes network and devices.
 - **GPU per process is the busiest engine**, as in Task Manager, not a sum over engines.
 - **"Not responding"** is Windows' own answer (`IsHungAppWindow`), and the window Windows shows in place of a stuck one is traced back to its program.
 - **The process map uses private memory.** Working sets count shared pages once per process, so as areas they would add up to more than there is.

@@ -119,7 +119,7 @@ public static class SystemReport
             sb.AppendLine($"- CPU: {c.Name} ({c.PhysicalCores}C / {c.LogicalProcessors}T"
                         + (c.IsHybrid ? $", {c.PerformanceCores}P + {c.EfficiencyCores}E" : "") + ")");
             if (c.MaxClockMhz > 0) sb.AppendLine($"  - Max clock: {c.MaxClockMhz / 1000.0:0.00} GHz");
-            sb.AppendLine($"  - Virtualization in firmware: {(c.VirtualizationFirmwareEnabled ? "enabled" : "disabled")}");
+            sb.AppendLine($"  - Virtualization: {(c.VirtualizationFirmwareEnabled ? "enabled in firmware" : c.HypervisorPresent ? "in use by a hypervisor" : "not enabled in firmware")}");
         }
         catch (Exception ex) { sb.AppendLine($"- CPU: unavailable ({ex.Message})"); }
 
@@ -308,11 +308,15 @@ public static class SystemReport
 
     private static string Crashes(TimeSpan window)
     {
-        var insights = CrashScanner.Scan(new CrashScanner.ScanOptions { Window = window, Max = 40 });
+        var scan = CrashScanner.ScanWithGaps(new CrashScanner.ScanOptions { Window = window, Max = 40 });
+        var insights = scan.Insights;
+        string gaps = scan.Unreadable.Count == 0 ? "" : $"Could not read: {string.Join(", ", scan.Unreadable)}.";
+        if (insights.Count == 0 && gaps.Length > 0) return gaps;
         if (insights.Count == 0) return $"No crashes, hangs or stop errors recorded in the last {window.TotalDays:0} days.";
         var sb = new StringBuilder();
         foreach (var i in insights.OrderByDescending(i => i.When))
             sb.AppendLine($"- {Minute(i.When.ToLocalTime())}  {i.Kind}  {i.Subject}  ({i.Confidence} confidence)");
+        if (gaps.Length > 0) sb.AppendLine(gaps);
         return sb.ToString();
     }
 

@@ -23,7 +23,16 @@ public sealed class ChartToolbar : Grid
     private readonly ToggleButton _hour = new() { Content = "1 hour", Padding = new Thickness(10, 3, 10, 4), FontSize = 12, MinWidth = 0 };
     private readonly TextBlock _from = new() { FontSize = 11 };
     private readonly TextBlock _now = new() { FontSize = 11, Text = "now", HorizontalAlignment = HorizontalAlignment.Right };
+    private readonly Grid _axis = new() { Margin = new Thickness(1, -3, 1, 0) };
     private readonly HyperlinkButton _reset = new() { Content = "Reset", Padding = new Thickness(6, 2, 6, 3), FontSize = 12 };
+
+    /// <summary>How far the charts above start from this toolbar's left edge, so that "10 min ago"
+    /// stands under the charts and not under the figures beside them.</summary>
+    public double AxisIndent
+    {
+        get => _axis.Margin.Left - 1;
+        set => _axis.Margin = new Thickness(value + 1, -3, 1, 0);
+    }
 
     /// <summary>Raised when the range changes, here or on another page's toolbar.</summary>
     public event EventHandler? RangeChanged;
@@ -40,8 +49,10 @@ public sealed class ChartToolbar : Grid
         RowSpacing = 6;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var axis = new Grid { Children = { _from, _now }, Margin = new Thickness(1, -3, 1, 0) };
+        var axis = _axis;
         _from.Foreground = _now.Foreground = AppResources.Brush("TextFillColorSecondaryBrush");
+        axis.Children.Add(_from);
+        axis.Children.Add(_now);
         SetColumnSpan(axis, 3);
         Children.Add(axis);
 
