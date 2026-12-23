@@ -57,7 +57,8 @@ public sealed partial class CrashPage : Page
         try
         {
             scan = Services.DemoData.Active
-                ? new CrashScan(Services.DemoData.Crashes())
+                // Newest first, as the scan returns them: the newest report is the one that opens.
+                ? new CrashScan([.. Services.DemoData.Crashes().OrderByDescending(c => c.When)])
                 : await Task.Run(() => CrashScanner.ScanWithGaps(opt), cts.Token);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
