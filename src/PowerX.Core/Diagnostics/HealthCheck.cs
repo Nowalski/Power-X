@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using PowerX.Core.Diagnostics.Crash;
 using PowerX.Core.Startup;
+using PowerX.Core.Telemetry;
 using PowerX.Core.Tweaks;
 
 namespace PowerX.Core.Diagnostics;
@@ -65,19 +66,29 @@ public static class HealthCheck
         // takes a couple of seconds and one that takes well under one, since the slowest single
         // check (rather than the sum of all of them) sets the pace. One check failing never blanks
         // the rest: each runs in its own try/catch and contributes nothing on failure.
+        // Parts of a check that could not be read while the rest of it could.
+        var gaps = new System.Collections.Concurrent.ConcurrentQueue<string>();
         (string Name, Func<List<Recommendation>> Run)[] checks =
         [
             ("pending restart", CheckRestart), ("antivirus", CheckSecurity), ("System Protection", CheckRestoreProtection),
-            ("firewall", CheckFirewall), ("disk space and health", CheckStorage), ("startup entries", CheckStartup),
-            ("scheduled tasks", CheckScheduledTasks), ("drivers", CheckDrivers), ("battery", () => CheckBattery(ct)),
-            ("event log", CheckEventLog), ("crashes", CheckCrashes), ("tweaks", CheckTweaks),
+            ("firewall", () => FirewallItems(FirewallRules.ProfileState(), FirewallRules.ReadRules(), gaps)),
+            ("disk space and health", () => CheckStorage(gaps)), ("startup entries", CheckStartup),
+            ("scheduled tasks", CheckScheduledTasks), ("drivers", () => DriverItems(DriverInventory.ReadWithStatus(), gaps)), ("battery", () => CheckBattery(ct)),
+            ("event log", () => EventItems(EventLogBrowser.ReadWithGaps(TimeSpan.FromDays(7), includeWarnings: false), gaps)),
+            ("crashes", () => CheckCrashes(gaps)), ("tweaks", CheckTweaks),
             ("hosts file", () => HostsItems(HostsFile.Read())),
-            ("autostart locations", () => AutostartItems(AutostartHijacks.Read())),
+            ("autostart locations", () =>
+            {
+                var report = AutostartHijacks.Read();
+                if (report.Errors.Count > 0) gaps.Enqueue("some autostart locations");
+                return AutostartItems(report);
+            }),
         ];
 
         var results = await Task.WhenAll(checks.Select(check => Task.Run(() => Safe(check.Run), ct)));
         var items = results.SelectMany(r => r ?? []).ToList();
-        var notChecked = checks.Where((_, i) => results[i] is null).Select(c => c.Name).ToList();
+        var notChecked = checks.Where((_, i) => results[i] is null).Select(c => c.Name)
+            .Concat(gaps.Order(StringComparer.OrdinalIgnoreCase)).ToList();
 
         if (deep && DismGate.IsBusy)
         {
@@ -204,17 +215,24 @@ public static class HealthCheck
                 f.Severity, "security", "Open Security"))
             .ToList();
 
-    private static List<Recommendation> CheckFirewall()
+    /// <summary>The firewall items. A half that could not be read is named in
+    /// <paramref name="gaps"/>; throws when neither could. Internal for tests.</summary>
+    internal static List<Recommendation> FirewallItems(FirewallProfileState state,
+        ProviderResult<IReadOnlyList<FirewallRule>> rules, System.Collections.Concurrent.ConcurrentQueue<string> gaps)
     {
+        if (!state.Known && !rules.HasValue) throw Unread();
         var list = new List<Recommendation>();
-        var state = FirewallRules.ProfileState();
-        if (!state.Known) throw Unread();
-        if (state.AnyOff)
+        if (!state.Known) gaps.Enqueue("whether the firewall is on");
+        else if (state.AnyOff)
             list.Add(R("Firewall", "Firewall is off for a network profile",
                 "At least one Windows Firewall profile (domain, private or public) is turned off.",
                 RecommendationImpact.High, "firewall", "Open Firewall"));
 
-        int review = FirewallRules.Rules().Count(r => r.WorthReviewing);
+        // An unread rule list counted as zero rules to review.
+        if (!rules.HasValue) gaps.Enqueue("the firewall rules");
+        else if (rules.Quality == ProviderQuality.Approximate) gaps.Enqueue("some firewall rules");
+
+        int review = rules.Value?.Count(r => r.WorthReviewing) ?? 0;
         if (review > 0)
             list.Add(R("Firewall", $"{review} broad inbound rule{(review == 1 ? "" : "s")} worth a look",
                 "An enabled rule allows any program in over the public network on a specific port.",
@@ -222,10 +240,13 @@ public static class HealthCheck
         return list;
     }
 
-    private static List<Recommendation> CheckStorage()
+    private static List<Recommendation> CheckStorage(System.Collections.Concurrent.ConcurrentQueue<string> gaps)
     {
         var list = new List<Recommendation>();
-        foreach (var v in StorageInfo.Volumes())
+        var volumes = StorageInfo.Volumes();
+        // Every PC has both, so an empty answer is a failed read.
+        if (volumes.Count == 0) gaps.Enqueue("disk space");
+        foreach (var v in volumes)
         {
             if (v.UsedPercent >= 95)
                 list.Add(R("Storage", $"Drive {v.Drive} is almost full", $"{v.UsedPercent:0}% used, {Bytes(v.FreeBytes)} free.",
@@ -234,7 +255,9 @@ public static class HealthCheck
                 list.Add(R("Storage", $"Drive {v.Drive} is nearly full", $"{v.UsedPercent:0}% used, {Bytes(v.FreeBytes)} free.",
                     RecommendationImpact.Medium, "storage", "Open Storage explorer"));
         }
-        foreach (var d in StorageInfo.PhysicalDisks())
+        var disks = StorageInfo.PhysicalDisks();
+        if (disks.Count == 0) gaps.Enqueue("disk health");
+        foreach (var d in disks)
             if (d.Health is "Warning" or "Unhealthy")
                 list.Add(R("Storage", $"{d.Name} reports {d.Health.ToLowerInvariant()} health",
                     "Back up what matters from this disk and consider replacing it.",
@@ -277,13 +300,16 @@ public static class HealthCheck
         return list;
     }
 
-    private static List<Recommendation> CheckDrivers()
+    /// <summary>The driver items; throws when the list could not be read. Internal for tests.</summary>
+    internal static List<Recommendation> DriverItems(ProviderResult<IReadOnlyList<DriverEntry>> read,
+        System.Collections.Concurrent.ConcurrentQueue<string> gaps)
     {
-        var list = new List<Recommendation>();
-        var drivers = DriverInventory.Read();
+        var drivers = read.Value ?? [];
         if (drivers.Count == 0) throw Unread();   // an empty list means the query failed
+        if (read.Quality == ProviderQuality.Approximate) gaps.Enqueue("some drivers");
+        var list = new List<Recommendation>();
         int veryOld = drivers.Count(d => d.Age == DriverAge.VeryOld);
-        int unsigned = drivers.Count(d => !d.Signed);
+        int unsigned = drivers.Count(d => d.Unsigned);
         if (veryOld > 0)
             list.Add(R("Drivers", $"{veryOld} driver{(veryOld == 1 ? " is" : "s are")} five years old or more",
                 "Worth checking the vendor for a newer version.", RecommendationImpact.Medium, "drivers", "Open Drivers"));
@@ -309,21 +335,35 @@ public static class HealthCheck
         return list;
     }
 
-    private static List<Recommendation> CheckEventLog()
+    /// <summary>The event-log item. A log that could not be read is named in
+    /// <paramref name="gaps"/>; throws when the System log, where critical events land, gave
+    /// nothing at all. Internal for tests.</summary>
+    internal static List<Recommendation> EventItems(EventReading reading,
+        System.Collections.Concurrent.ConcurrentQueue<string> gaps)
     {
-        var list = new List<Recommendation>();
-        var groups = EventLogBrowser.Read(TimeSpan.FromDays(7), includeWarnings: false);
-        if (CriticalEventsItem(groups) is { } item) list.Add(item);
-        return list;
+        if (reading.Unreadable.Contains("System") && reading.Groups.All(g => g.Log != "System")) throw Unread();
+        foreach (var log in reading.Unreadable) gaps.Enqueue($"the {log} event log");
+        return CriticalEventsItem(reading.Groups) is { } item ? [item] : [];
     }
 
-    private static List<Recommendation> CheckCrashes()
+    private static List<Recommendation> CheckCrashes(System.Collections.Concurrent.ConcurrentQueue<string> gaps)
     {
-        var list = new List<Recommendation>();
         const int max = 20;
-        var crashes = CrashScanner.Scan(new CrashScanner.ScanOptions { Window = TimeSpan.FromDays(7), Max = max });
-        if (CrashesItem(crashes.Count, max) is { } item) list.Add(item);
-        return list;
+        var scan = CrashScanner.ScanWithGaps(new CrashScanner.ScanOptions { Window = TimeSpan.FromDays(7), Max = max });
+        return CrashItems(scan, max, gaps);
+    }
+
+    /// <summary>The crash item. With a source unread and nothing found, that is "not checked",
+    /// not "no crashes". Internal for tests.</summary>
+    internal static List<Recommendation> CrashItems(CrashScan scan, int max,
+        System.Collections.Concurrent.ConcurrentQueue<string> gaps)
+    {
+        if (scan.Unreadable.Count > 0)
+        {
+            if (scan.Insights.Count == 0) throw Unread();
+            gaps.Enqueue("part of the crash history");
+        }
+        return CrashesItem(scan.Insights.Count, max) is { } item ? [item] : [];
     }
 
     /// <summary>The critical-events item, or null. The groups are one per source and id, so the

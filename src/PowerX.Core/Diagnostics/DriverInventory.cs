@@ -13,6 +13,12 @@ public sealed record DriverEntry
     public string DeviceClass { get; init; } = "";
     public string InfName { get; init; } = "";
     public bool Signed { get; init; }
+    /// <summary>False when Windows did not say either way; <see cref="Signed"/> is then not a
+    /// reading.</summary>
+    public bool SignatureKnown { get; init; } = true;
+
+    /// <summary>Windows says this driver is not signed. Not the same as "not Signed".</summary>
+    public bool Unsigned => SignatureKnown && !Signed;
 
     /// <summary>The driver's date, or null when it says nothing about its age: Intel dates its
     /// chipset drivers 18 July 1968 on purpose, so that any real driver outranks them. They were
@@ -83,7 +89,8 @@ public static class DriverInventory
                     Provider = o["DriverProviderName"]?.ToString()?.Trim() ?? "",
                     DeviceClass = o["DeviceClass"]?.ToString()?.Trim() ?? "",
                     InfName = o["InfName"]?.ToString()?.Trim() ?? "",
-                    Signed = o["IsSigned"] is bool b && b,
+                    Signed = o["IsSigned"] is true,
+                    SignatureKnown = o["IsSigned"] is bool,
                 });
             }
         }

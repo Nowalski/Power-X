@@ -98,7 +98,7 @@ public sealed partial class DriversPage : Page
                 DriverAge.Old => ($"{d.AgeYears} years old", ChipTone.Caution),
                 _ => ("", ChipTone.Neutral),
             };
-            if (!d.Signed) (flag, tone) = ("unsigned", ChipTone.Bad);
+            if (d.Unsigned) (flag, tone) = ("unsigned", ChipTone.Bad);
 
             return new DriverVm(d.Device, meta, d.Version, flag) { Tone = tone };
         }).ToList();
@@ -144,7 +144,7 @@ public sealed partial class DriversPage : Page
             ["Device", "Provider", "DeviceClass", "Version", "Date", "Signed", "AgeYears"],
             () => _all.Select(d => (IReadOnlyList<string>)[
                 d.Device, d.Provider, d.DeviceClass, d.Version,
-                d.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "", d.Signed ? "yes" : "no",
+                d.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "", !d.SignatureKnown ? "unknown" : d.Signed ? "yes" : "no",
                 d.AgeYears.ToString(CultureInfo.InvariantCulture),
             ]));
 }
