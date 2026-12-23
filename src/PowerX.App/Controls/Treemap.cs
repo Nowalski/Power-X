@@ -83,9 +83,13 @@ public sealed class Treemap : Grid
             }
             ToolTipService.SetToolTip(cell, item.Tooltip ?? $"{item.Label}\n{item.Detail}");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cell, $"{item.Label}, {item.Detail}");
-            cell.PointerEntered += (_, _) => cell.BorderBrush = white;
-            cell.PointerExited += (_, _) => cell.BorderBrush = clear;
-            cell.Tapped += (_, _) => ItemInvoked?.Invoke(this, item);
+            // The ring says "this can be opened": not on a block that only shows.
+            if (item.Tag is not null)
+            {
+                cell.PointerEntered += (_, _) => cell.BorderBrush = white;
+                cell.PointerExited += (_, _) => cell.BorderBrush = clear;
+                cell.Tapped += (_, _) => ItemInvoked?.Invoke(this, item);
+            }
             _canvas.Children.Add(cell);
         }
     }
