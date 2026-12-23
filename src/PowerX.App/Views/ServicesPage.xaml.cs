@@ -29,7 +29,7 @@ public sealed partial class ServicesPage : Page
         IReadOnlyList<ServiceEntry> entries;
         try
         {
-            entries = await Task.Run(() => CoreServices.Enumerate());
+            entries = Services.DemoData.Active ? Services.DemoData.ServiceList() : await Task.Run(() => CoreServices.Enumerate());
         }
         catch (Exception ex)
         {
@@ -102,9 +102,17 @@ public sealed partial class ServicesPage : Page
     private ServiceVm? Vm(object sender) =>
         (sender as FrameworkElement)?.Tag is string name ? _all.FirstOrDefault(s => s.Name == name) : null;
 
+    /// <summary>The demo rows carry the names of real services: acting on one would act on this PC.</summary>
+    private async Task<bool> RefusedInDemo()
+    {
+        if (!Services.DemoData.Active) return false;
+        await Services.Dialogs.InfoAsync("Demo mode", "These services are sample data, so nothing was changed.", XamlRoot);
+        return true;
+    }
+
     private async void StartStop_Click(object sender, RoutedEventArgs e)
     {
-        if (Vm(sender) is not { } vm || vm.Busy) return;
+        if (Vm(sender) is not { } vm || vm.Busy || await RefusedInDemo()) return;
         bool starting = !vm.IsRunning;
 
         // The row's button is off while the service starts or stops, and a control that is
@@ -135,7 +143,7 @@ public sealed partial class ServicesPage : Page
 
     private async void Restart_Click(object sender, RoutedEventArgs e)
     {
-        if (Vm(sender) is not { } vm || vm.Busy) return;
+        if (Vm(sender) is not { } vm || vm.Busy || await RefusedInDemo()) return;
         if (!await ConfirmStop(vm, restart: true)) return;
         await Run(vm, () => CoreServices.Restart(vm.Name), "restart");
     }
@@ -147,7 +155,7 @@ public sealed partial class ServicesPage : Page
 
     private async Task SetMode(object sender, ServiceStartMode2 mode)
     {
-        if (Vm(sender) is not { } vm || vm.Busy) return;
+        if (Vm(sender) is not { } vm || vm.Busy || await RefusedInDemo()) return;
         if (mode == ServiceStartMode2.Disabled && vm.IsCritical &&
             !await Confirm(vm, $"Disable {vm.DisplayName}?", "This is a core Windows service. Disabling it may break boot or sign-in."))
             return;

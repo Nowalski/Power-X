@@ -54,7 +54,7 @@ public sealed partial class ProgramsPage : Page
         IReadOnlyList<InstalledProgram> progs;
         try
         {
-            progs = await Task.Run(() => InstalledPrograms.Enumerate());
+            progs = Services.DemoData.Active ? Services.DemoData.Programs() : await Task.Run(() => InstalledPrograms.Enumerate());
         }
         catch (Exception ex)
         {
@@ -140,6 +140,12 @@ public sealed partial class ProgramsPage : Page
 
     private async Task UninstallAsync(ProgramVm vm)
     {
+        if (Services.DemoData.Active)
+        {
+            await Services.Dialogs.InfoAsync("Demo mode", "These programs are sample data, so nothing was started.", XamlRoot);
+            return;
+        }
+
         var ok = await Services.Dialogs.ShowAsync(new ContentDialog
         {
             Title = $"Uninstall {vm.Name}?",

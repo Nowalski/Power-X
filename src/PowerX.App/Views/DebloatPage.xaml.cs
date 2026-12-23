@@ -8,7 +8,9 @@ namespace PowerX.App.Views;
 
 public sealed partial class DebloatPage : Page
 {
-    private readonly AppInventory _inventory = new();
+    // Made on first use: demo mode never asks Windows for packages.
+    private AppInventory? _inventoryField;
+    private AppInventory _inventory => _inventoryField ??= new();
     private List<AppVm> _apps = [];
     private string _filter = "";
     private string _category = "All categories";
@@ -54,7 +56,8 @@ public sealed partial class DebloatPage : Page
         List<PowerX.Core.Debloat.InstalledApp> installed;
         try
         {
-            installed = (await Task.Run(() => _inventory.Enumerate())).ToList();
+            installed = DemoData.Active ? DemoData.Apps().ToList()
+                : (await Task.Run(() => _inventory.Enumerate())).ToList();
         }
         catch (Exception ex)
         {
@@ -206,9 +209,17 @@ public sealed partial class DebloatPage : Page
         return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = grid };
     }
 
+    /// <summary>The demo rows carry real package names: removing one would remove it from this PC.</summary>
+    private async Task<bool> RefusedInDemo()
+    {
+        if (!DemoData.Active) return false;
+        await Services.Dialogs.InfoAsync("Demo mode", "These apps are sample data, so nothing was removed.", XamlRoot);
+        return true;
+    }
+
     private async Task RemoveOne(AppVm vm)
     {
-        if (_busy) return;
+        if (_busy || await RefusedInDemo()) return;
         // Off before the question is asked, so a double click cannot ask twice.
         SetBusy(true);
         try
@@ -243,7 +254,7 @@ public sealed partial class DebloatPage : Page
     {
         if (_busy) return;
         var picked = _apps.Where(a => a.Selected && a.CanRemove).ToList();
-        if (picked.Count == 0) return;
+        if (picked.Count == 0 || await RefusedInDemo()) return;
 
         SetBusy(true);
         int ok = 0, failed = 0;
