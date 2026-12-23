@@ -21,8 +21,7 @@
         <Style x:Key="StatLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
-        <Style x:Key="StatValueStyle" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, Menlo, monospace" />
+        <Style x:Key="StatValueStyle" TargetType="TextBlock" BasedOn="{StaticResource NumberStyle}">
             <Setter Property="FontSize" Value="17" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Text" Value="—" />
