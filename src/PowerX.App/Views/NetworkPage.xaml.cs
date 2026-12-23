@@ -629,13 +629,13 @@ public sealed partial class NetworkPage : Page
                 });
             rows.Children.Add(header);
 
-            var (throughputRow, throughputValue) = LinePair("Throughput",
+            var (throughputRow, throughputValue) = FigurePair("Throughput",
                 $"down {Fmt.Rate(i.ReceiveBytesPerSec)}    up {Fmt.Rate(i.SendBytesPerSec)}");
             _ifaceThroughput.Add(throughputValue);
             rows.Children.Add(throughputRow);
             if (i.LinkSpeedBps > 0)
-                rows.Children.Add(Line("Link speed", $"{i.LinkSpeedBps / 1_000_000:N0} Mbps"));
-            var (totalRow, totalValue) = LinePair("Total", TotalsText(i));
+                rows.Children.Add(FigurePair("Link speed", $"{i.LinkSpeedBps / 1_000_000:N0} Mbps").Row);
+            var (totalRow, totalValue) = FigurePair("Total", TotalsText(i));
             _ifaceTotals.Add(totalValue);
             rows.Children.Add(totalRow);
             if (i.IpAddresses.Count > 0)
@@ -656,6 +656,16 @@ public sealed partial class NetworkPage : Page
     }
 
     private static Grid Line(string label, string value) => LinePair(label, value).Row;
+
+    /// <summary>A line whose value is a figure: the app's font with even digits, as every number that
+    /// changes has. The fixed-width font is for the addresses.</summary>
+    private static (Grid Row, TextBlock Value) FigurePair(string label, string value)
+    {
+        var pair = LinePair(label, value);
+        pair.Value.ClearValue(TextBlock.FontFamilyProperty);
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(pair.Value, FontNumeralAlignment.Tabular);
+        return pair;
+    }
 
     private static (Grid Row, TextBlock Value) LinePair(string label, string value)
     {
