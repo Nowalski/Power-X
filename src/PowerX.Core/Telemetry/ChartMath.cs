@@ -69,6 +69,22 @@ public static class ChartMath
         return best;
     }
 
+    /// <summary>
+    /// How many places before the newest sample the one nearest to <paramref name="seconds"/> ago is,
+    /// or -1 when that has left the chart. <paramref name="age"/> grows with the place.
+    /// </summary>
+    public static int PlacesBack(double seconds, int count, Func<int, double> age)
+    {
+        if (count <= 0 || !(seconds >= 0) || seconds > age(count - 1)) return -1;
+        int near = 0, far = count - 1;   // age(near) <= seconds <= age(far)
+        while (far - near > 1)
+        {
+            int middle = (near + far) / 2;
+            if (age(middle) <= seconds) near = middle; else far = middle;
+        }
+        return seconds - age(near) <= age(far) - seconds ? near : far;
+    }
+
     /// <summary>"now", "40 s ago", "2 min 10 s ago", "35 min ago".</summary>
     public static string AgeText(double seconds)
     {

@@ -49,6 +49,20 @@ public class Sweep10o2Tests
     }
 
     [Fact]
+    public void A_marked_moment_stays_on_its_sample_until_it_leaves_the_chart()
+    {
+        double[] ages = [0, 2, 4, 9, 14, 600];   // slower in the background, then a night's sleep
+        int Back(double seconds) => ChartMath.PlacesBack(seconds, ages.Length, i => ages[i]);
+        Back(0).Should().Be(0);
+        Back(4).Should().Be(2);
+        Back(8.9).Should().Be(3);
+        Back(600).Should().Be(5);
+        Back(601).Should().Be(-1);
+        ChartMath.PlacesBack(0, 0, _ => 0).Should().Be(-1);
+        ChartMath.PlacesBack(0, 1, _ => 0).Should().Be(0);
+    }
+
+    [Fact]
     public void A_window_that_still_fits_opens_where_it_was()
     {
         WindowFit.Place(100, 50, 1200, 800, 0, 0, 1920, 1040, true).Should().Be((100, 50, 1200, 800));

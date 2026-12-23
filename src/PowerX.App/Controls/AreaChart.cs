@@ -82,6 +82,8 @@ public sealed class AreaChart : Grid
         _canvas.Children.Add(_fill);
         _canvas.Children.Add(_line);
         _canvas.Children.Add(_dot);
+        _canvas.Children.Add(_markLine);
+        _canvas.Children.Add(_markDot);
         _hoverLine.Visibility = _hoverDot.Visibility = _hoverBox.Visibility = Visibility.Collapsed;
         _hoverBox.Child = _hoverText;
         _canvas.Children.Add(_hoverLine);
@@ -177,6 +179,31 @@ public sealed class AreaChart : Grid
         if (i >= 0 && HoverAge is { } ago) SampleInvoked?.Invoke(ago(n - 1 - i));
     }
 
+    private Func<double>? _markedAge;
+    private readonly Rectangle _markLine = new() { Width = 1.5, Opacity = 0.7, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private readonly Ellipse _markDot = new() { Width = 9, Height = 9, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+
+    /// <summary>Marks one moment on the chart: gives how many seconds before the newest sample it
+    /// was, asked at each redraw, so the mark moves left with the data. Null for no mark.</summary>
+    public Func<double>? MarkedAge
+    {
+        set { _markedAge = value; ShowMark(); }
+    }
+
+    private void ShowMark()
+    {
+        double w = ActualWidth, h = ActualHeight;
+        int n = _data.Length;
+        int back = _markedAge is { } marked && HoverAge is { } age && w > 0 && h > 0 ? ChartMath.PlacesBack(marked(), n, age) : -1;
+        _markLine.Visibility = _markDot.Visibility = back < 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (back < 0) return;
+        int i = n - 1 - back, slots = Math.Max(n, Slots);
+        var at = new Point(slots > 1 ? (slots - n + i) * (w / (slots - 1)) : w, PlotY(_data[i], h));
+        _markLine.Height = h;
+        Canvas.SetLeft(_markLine, Math.Clamp(at.X - _markLine.Width / 2, 0, Math.Max(0, w - _markLine.Width)));
+        Place(_markDot, w, h, at);
+    }
+
     private readonly Rectangle _hoverLine = new() { Width = 1, IsHitTestVisible = false };
     private readonly Ellipse _hoverDot = new() { Width = 7, Height = 7, IsHitTestVisible = false };
     private readonly TextBlock _hoverText = new() { FontSize = 11 };
@@ -257,6 +284,8 @@ public sealed class AreaChart : Grid
         byte top = AppResources.IsLight ? (byte)0x2E : (byte)0x38;
         _dot.Fill = new SolidColorBrush(_accent);
         _hoverDot.Fill = new SolidColorBrush(_accent);
+        _markLine.Fill = new SolidColorBrush(_accent);
+        _markDot.Fill = new SolidColorBrush(_accent);
         if (_backdrop)
         {
             _fadeLine = Fade(0xFF, new Point(0, 0), new Point(FadeWidth, 0));
@@ -363,7 +392,8 @@ public sealed class AreaChart : Grid
             _fillFig.Segments.Clear();
             // A single sample (the hour view in its first ten seconds) is shown as its dot.
             _dot.Visibility = _data.Length == 1 ? Visibility.Visible : Visibility.Collapsed;
-            if (_data.Length == 1) PlaceDot(w, h, new Point(w, PlotY(_data[0], h)));
+            if (_data.Length == 1) Place(_dot, w, h, new Point(w, PlotY(_data[0], h)));
+            ShowMark();
             ShowHover();
             return;
         }
@@ -419,6 +449,7 @@ public sealed class AreaChart : Grid
         }
 
         _dot.Visibility = Visibility.Collapsed;
+        ShowMark();
         ShowHover();
     }
 
@@ -433,10 +464,10 @@ public sealed class AreaChart : Grid
 
     private double PlotY(double value, double h) => h - PlotPad - Math.Clamp(value / _max, 0, 1) * _plotH;
 
-    private void PlaceDot(double w, double h, Point at)
+    private static void Place(Ellipse dot, double w, double h, Point at)
     {
-        Canvas.SetLeft(_dot, Math.Clamp(at.X - _dot.Width / 2, 0, Math.Max(0, w - _dot.Width)));
-        Canvas.SetTop(_dot, Math.Clamp(at.Y - _dot.Height / 2, 0, Math.Max(0, h - _dot.Height)));
+        Canvas.SetLeft(dot, Math.Clamp(at.X - dot.Width / 2, 0, Math.Max(0, w - dot.Width)));
+        Canvas.SetTop(dot, Math.Clamp(at.Y - dot.Height / 2, 0, Math.Max(0, h - dot.Height)));
     }
 
     private void GrowSegmentCache(int count)

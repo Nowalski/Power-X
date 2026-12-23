@@ -20,6 +20,7 @@ public sealed class ActivityPanel : StackPanel
     private readonly HyperlinkButton _close = new() { Content = "Hide", Padding = new Thickness(6, 2, 6, 3), FontSize = 12, Visibility = Visibility.Collapsed };
     private readonly Grid _table = new() { ColumnSpacing = 16, RowSpacing = 5, Visibility = Visibility.Collapsed };
     private ResourceKind _kind;
+    private AreaChart? _chart;
 
     public ActivityPanel()
     {
@@ -48,8 +49,8 @@ public sealed class ActivityPanel : StackPanel
     public void Attach(AreaChart chart, ResourceKind kind)
     {
         _kind = kind;
-        var history = TelemetryHub.Instance.Activity;
-        chart.SampleInvoked += back => Show(history.At(history.LatestTicks - (long)(back * TimeSpan.TicksPerSecond)));
+        _chart = chart;
+        chart.SampleInvoked += ShowAt;
         ToolTipService.SetToolTip(_peak, kind == ResourceKind.Memory
             ? "The programs that were running when memory use was highest in the time shown"
             : "The programs that were running when the processor was busiest in the time shown");
@@ -71,7 +72,7 @@ public sealed class ActivityPanel : StackPanel
                 var ring = memory ? hub.MemHistory : hub.CpuHistory;
                 back = Back(ring.ToArray(), ring.SecondsBack);
             }
-            Show(back < 0 ? null : history.At(history.LatestTicks - (long)(back * TimeSpan.TicksPerSecond)));
+            if (back < 0) Show(null); else ShowAt(back);
 
             static double Back(double[] data, Func<int, double> secondsBack)
             {
@@ -81,8 +82,26 @@ public sealed class ActivityPanel : StackPanel
         };
     }
 
+    /// <summary>Show the moment so many seconds before the newest sample, and mark it on the chart.
+    /// Without the mark nothing told which point of the chart the list belonged to.</summary>
+    private void ShowAt(double secondsBack)
+    {
+        var history = TelemetryHub.Instance.Activity;
+        long ticks = history.LatestTicks - (long)(secondsBack * TimeSpan.TicksPerSecond);
+        var moment = history.At(ticks);
+        Show(moment);
+        if (_chart is null) return;
+        if (moment is null) { _chart.MarkedAge = null; return; }
+        long bucket = TelemetryHub.HourBucket.Ticks;
+        // The hour view counts from the start of its newest ten seconds, not from the newest sample.
+        _chart.MarkedAge = () => (ChartToolbar.ShowHour
+            ? (history.LatestTicks / bucket - ticks / bucket) * bucket
+            : history.LatestTicks - ticks) / (double)TimeSpan.TicksPerSecond;
+    }
+
     private void Hide()
     {
+        if (_chart is not null) _chart.MarkedAge = null;
         _table.Visibility = _close.Visibility = Visibility.Collapsed;
         _title.Text = "Click the chart to see what was running at that moment.";
         _title.Foreground = AppResources.Brush("TextFillColorSecondaryBrush");
