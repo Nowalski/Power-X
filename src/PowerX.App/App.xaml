@@ -14,6 +14,8 @@
                 <ResourceDictionary>
                     <ResourceDictionary.ThemeDictionaries>
                         <ResourceDictionary x:Key="Default">
+                            <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="#30E8A33D" />
+                            <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="#FFF2B661" />
                             <!-- Status colours for XAML; Design.DarkStatusColor holds the same dark set for code. -->
                             <SolidColorBrush x:Key="StatusCautionBrush" Color="#FFF2B661" />
                             <SolidColorBrush x:Key="StatusCautionBackgroundBrush" Color="#30E8A33D" />
@@ -32,6 +34,8 @@
                             <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="#FF60CDFF" />
                         </ResourceDictionary>
                         <ResourceDictionary x:Key="Light">
+                            <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="#FFFFF4CE" />
+                            <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="#FF9D5D00" />
                             <SolidColorBrush x:Key="StatusCautionBrush" Color="#FF9D5D00" />
                             <SolidColorBrush x:Key="StatusCautionBackgroundBrush" Color="#FFFFF4CE" />
                             <SolidColorBrush x:Key="StatusSuccessBrush" Color="#FF0F7B0F" />

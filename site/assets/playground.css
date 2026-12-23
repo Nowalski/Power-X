@@ -3,7 +3,7 @@
   --w-bg:#202020; --w-layer:#272727; --w-card:#323232; --w-card2:#3a3a3a; --w-edge:#1d1d1d; --w-line:#424242; --w-btn:#3b3b3b; --w-btnh:#444;
   --t1:#fff; --t2:#cfcfcf; --t3:#a5a5a5; --acc:#4cc2ff; --onacc:#000; --hl:#99ebff; --track:#454545;
   --cpu:#36c9e0; --mem:#b07cf5; --disk:#e8a33d; --gpu:#4cc463; --net:#f07ca8; --hot:#e8a33d; --full:#e04f4f; --frame:rgba(255,255,255,.12); --grid:rgba(255,255,255,.08); --on:rgba(255,255,255,.06);
-  --good:#6ccb5f; --goodb:#2c3a22; --warn:#fce100; --warnb:#433519; --bad:#ff99a4; --badb:#442726; --infb:#1f3a4a;
+  --good:#7fd68d; --goodb:#364b3a; --warn:#f2b661; --warnb:#544734; --bad:#ff9c99; --badb:#583838; --infb:#3a4d55;
   --code:"Cascadia Mono","Cascadia Code",ui-monospace,"SF Mono",Consolas,monospace;
 }
 .pgw[data-theme=light]{
