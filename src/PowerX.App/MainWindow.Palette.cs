@@ -24,6 +24,10 @@ public sealed record PaletteCommand(string Key, string Title, string Category, F
     /// <summary>The group label shown on the right: Pinned / Recent win over the category.</summary>
     public string Badge { get; init; } = "";
     public string Shown => Badge.Length > 0 ? Badge : Category;
+
+    /// <summary>What a screen reader calls the row: a list item is named by its data's text, and a
+    /// record's own is all of its fields.</summary>
+    public override string ToString() => $"{Title}, {Shown}";
 }
 
 public sealed partial class MainWindow
@@ -450,6 +454,7 @@ public sealed partial class MainWindow
                 {
                     PaletteList.SelectedIndex = Math.Min(PaletteList.SelectedIndex + 1, PaletteList.Items.Count - 1);
                     PaletteList.ScrollIntoView(PaletteList.SelectedItem);
+                    AnnounceSelected();
                 }
                 e.Handled = true;
                 break;
@@ -458,10 +463,21 @@ public sealed partial class MainWindow
                 {
                     PaletteList.SelectedIndex = Math.Max(PaletteList.SelectedIndex - 1, 0);
                     PaletteList.ScrollIntoView(PaletteList.SelectedItem);
+                    AnnounceSelected();
                 }
                 e.Handled = true;
                 break;
         }
+    }
+
+    /// <summary>The focus stays in the search box while the arrow keys move through the list, so a
+    /// screen reader said nothing about which command Enter would run.</summary>
+    private void AnnounceSelected()
+    {
+        if (PaletteList.SelectedItem is not PaletteCommand c) return;
+        Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(PaletteBox)?.RaiseNotificationEvent(
+            Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.Other,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.ImportantMostRecent, c.ToString(), "PaletteSelection");
     }
 
     private void PaletteList_ItemClick(object sender, ItemClickEventArgs e)
