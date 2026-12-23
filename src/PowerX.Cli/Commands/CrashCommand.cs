@@ -5,6 +5,8 @@ namespace PowerX.Cli.Commands;
 
 internal static class CrashCommand
 {
+    private const int Cap = 60;
+
     public static int Run(string[] args)
     {
         const string usage = "powerx crashes [--since 7d|2w|48h] [--dumps] [--machine]  |  powerx crashes show <id> [--since ...]";
@@ -29,7 +31,7 @@ internal static class CrashCommand
             Window = window,
             ReadDumps = dumps,
             IncludeMachineStore = machine,
-            Max = 60,
+            Max = Cap + 1,   // one more than is shown, to know that there are more
         };
 
         List<CrashInsight> all;
@@ -60,14 +62,16 @@ internal static class CrashCommand
         var table = new Table().Border(TableBorder.Rounded);
         table.AddColumn("id"); table.AddColumn("when"); table.AddColumn("what");
         table.AddColumn("confidence"); table.AddColumn("likely cause");
-        foreach (var i in all)
+        foreach (var i in all.Take(Cap))
             table.AddRow(
                 $"[grey]{i.Id}[/]",
-                i.When.LocalDateTime.ToString("MM-dd HH:mm"),
+                i.When.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
                 Markup.Escape(Truncate(i.Subject, 34)) + KindTag(i.Kind),
                 ConfColor(i.Confidence),
-                Markup.Escape(Truncate(i.Culprit ?? i.LikelyCauses.FirstOrDefault() ?? "-", 46)));
+                Markup.Escape(Truncate(i.Culprit ?? (i.LikelyCauses.Count > 0 ? i.LikelyCauses[0] : "-"), 46)));
         AnsiConsole.Write(table);
+        if (all.Count > Cap)
+            AnsiConsole.MarkupLine($"[grey]Only the newest {Cap} are shown. Use a shorter --since to look at fewer days.[/]");
         AnsiConsole.MarkupLine("[grey]Details:[/] powerx crashes show <id>   ·   [grey]add[/] --dumps [grey](needs admin)[/]  --since 7d");
         return 0;
     }

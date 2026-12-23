@@ -17,21 +17,23 @@ internal static class ScanCommand
         var statuses = engine.GetAllStatus();
 
         int applied = statuses.Count(s => s.State == TweakState.Applied);
-        int recExposed = statuses.Count(s => s.Definition.Recommended && s.State == TweakState.Default);
+        int recExposed = statuses.Count(s => s.Definition.Recommended && HealthCheck.IsOutstanding(s.State));
+        int unread = statuses.Count(s => s.State == TweakState.Unknown);
 
         var proc = new ProcessProvider();
         var snap = proc.Enumerate();
 
         var findings = new List<string>();
-        foreach (var s in statuses.Where(s => s.Definition.Recommended && s.State == TweakState.Default))
+        foreach (var s in statuses.Where(s => s.Definition.Recommended && HealthCheck.IsOutstanding(s.State)))
             findings.Add($"[yellow]›[/] {s.Definition.Name}  [grey]({s.Definition.Id})[/]");
 
         var panel = new Grid();
         panel.AddColumn(new GridColumn().PadRight(2));
         panel.AddColumn();
-        panel.AddRow("Processes running", snap.TotalProcesses.ToString());
+        panel.AddRow("Processes running", snap.TotalProcesses > 0 ? snap.TotalProcesses.ToString() : "unknown");
         panel.AddRow("Tweaks applied", applied.ToString());
         panel.AddRow("Recommended, not yet applied", recExposed.ToString());
+        if (unread > 0) panel.AddRow("Could not be read", unread.ToString());
         AnsiConsole.Write(new Panel(panel).Header("[teal]Overview[/]").Border(BoxBorder.Rounded));
 
         if (findings.Count > 0)

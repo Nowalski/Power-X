@@ -28,8 +28,11 @@ internal static class SleepCommand
         }
 
         AnsiConsole.MarkupLine("\n[teal]Wake timers[/]");
+        // The notes at the end say why a part could not be read; "None" above them was a claim.
+        bool Unread(string what) => report.Notes.Any(n => n.Contains(what, StringComparison.Ordinal));
+        const string unread = "  [grey]Could not be read (see below).[/]";
         if (report.WakeTimers.Count == 0)
-            AnsiConsole.MarkupLine("  [grey]None armed.[/]");
+            AnsiConsole.MarkupLine(Unread("/waketimers") ? unread : "  [grey]None armed.[/]");
         foreach (var t in report.WakeTimers)
         {
             string what = t.TaskPath is not null ? $"scheduled task {t.TaskPath}" : t.DisplayName;
@@ -45,7 +48,7 @@ internal static class SleepCommand
 
         AnsiConsole.MarkupLine($"\n[teal]Recent wakes[/] [grey](last {days} days)[/]");
         if (report.RecentWakes.Count == 0)
-            AnsiConsole.MarkupLine("  [grey]No sleep or hibernation recorded.[/]");
+            AnsiConsole.MarkupLine(Unread("wake history") ? unread : "  [grey]No sleep or hibernation recorded.[/]");
         foreach (var w in report.RecentWakes)
         {
             string asleep = w.Asleep is { } s ? $"  [grey]after {Format.Duration(s)} asleep[/]" : "";

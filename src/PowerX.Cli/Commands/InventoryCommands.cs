@@ -36,8 +36,10 @@ internal static class DriversCommand
             {
                 DriverAge.VeryOld => $"[red]{d.AgeYears}y old[/]",
                 DriverAge.Old => $"[yellow]{d.AgeYears}y old[/]",
-                _ => d.Signed ? "" : "[red]unsigned[/]",
+                _ => "",
             };
+            // Beside the age, not only when there is none: an old driver never said it was unsigned.
+            if (!d.Signed) flag = flag.Length == 0 ? "[red]unsigned[/]" : "[red]unsigned[/], " + flag;
             table.AddRow(Markup.Escape(Trunc(d.Device, 44)), Markup.Escape(Trunc(d.Provider, 22)),
                 Markup.Escape(d.Version), d.Date?.ToString("yyyy-MM") ?? "?", flag);
         }
@@ -58,6 +60,12 @@ internal static class TasksCommand
         a.OneOf("--telemetry", "--reviewed");
         if (Cli.Check(a, "powerx tasks [--telemetry | --reviewed] [--json]") is { } bad) return bad;
         var all = TaskInventory.Enumerate();
+        if (all.Count == 0)
+        {
+            // Every Windows has scheduled tasks, so none means they could not be read.
+            Cli.Err.MarkupLine("[red]error:[/] Windows' Task Scheduler did not give the list of tasks.");
+            return ExitCodes.Failed;
+        }
         string? only = a.Has("--telemetry") ? "telemetry"
             : a.Has("--reviewed") ? "reviewed" : null;
 

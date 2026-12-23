@@ -60,7 +60,8 @@ internal static class CleanCommand
         if (!json)
             foreach (var t in targets.Where(t => t.Skipped && t.SizeBytes == 0))
                 AnsiConsole.MarkupLineInterpolated($"[yellow]{t.Name}:[/] {t.SkipReason}");
-        return Clean(targets.Where(t => t.SizeBytes > 0).ToList(), a.Has("--dry-run"), a.Has("--yes"), json, cts.Token);
+        var skipped = targets.Where(t => t.Skipped && t.SizeBytes == 0).ToList();
+        return Clean(targets.Where(t => t.SizeBytes > 0).ToList(), skipped, a.Has("--dry-run"), a.Has("--yes"), json, cts.Token);
     }
 
     private static void Scan(List<CleanupTarget> targets, bool quiet, CancellationToken ct)
@@ -128,13 +129,14 @@ internal static class CleanCommand
         return ExitCodes.Ok;
     }
 
-    private static int Clean(List<CleanupTarget> picked, bool dryRun, bool yes, bool json, CancellationToken ct)
+    private static int Clean(List<CleanupTarget> picked, List<CleanupTarget> skipped, bool dryRun, bool yes, bool json, CancellationToken ct)
     {
         long total = picked.Sum(t => t.SizeBytes);
         if (picked.Count == 0)
         {
-            if (json) return Cli.Json(RunJson(null, picked, dryRun));
-            AnsiConsole.MarkupLine("[green]Nothing to clean in those locations.[/]");
+            if (json) return Cli.Json(RunJson(null, picked, skipped, dryRun));
+            AnsiConsole.MarkupLine(skipped.Count == 0
+                ? "[green]Nothing to clean in those locations.[/]" : "Nothing else to clean in those locations.");
             return ExitCodes.Ok;
         }
         if (!json)
@@ -151,7 +153,7 @@ internal static class CleanCommand
         }
         if (dryRun)
         {
-            if (json) return Cli.Json(RunJson(null, picked, dryRun: true));
+            if (json) return Cli.Json(RunJson(null, picked, skipped, dryRun: true));
             AnsiConsole.MarkupLine("[grey](dry-run; nothing was deleted)[/]");
             return ExitCodes.Ok;
         }
@@ -205,7 +207,7 @@ internal static class CleanCommand
             FreeBefore = freeBefore, FreeAfter = CleanupInsights.SystemDriveSpace()?.FreeBytes,
         };
         CleanupInsights.Record(run);
-        if (json) Cli.Json(RunJson(run, picked, dryRun: false));
+        if (json) Cli.Json(RunJson(run, picked, skipped, dryRun: false));
         else AnsiConsole.MarkupLineInterpolated($"[bold]{(run.Cancelled ? "Stopped." : "Done.")}[/] {run.Summary()}");
         return run.Cancelled ? ExitCodes.Cancelled : ExitCodes.Ok;
     }
@@ -260,11 +262,22 @@ internal static class CleanCommand
         w.WriteEndObject();
     });
 
-    private static string RunJson(CleanupRun? run, List<CleanupTarget> picked, bool dryRun) => CliJson.Write(w =>
+    private static string RunJson(CleanupRun? run, List<CleanupTarget> picked, List<CleanupTarget> skipped, bool dryRun) => CliJson.Write(w =>
     {
         w.WriteStartObject();
         w.WriteBoolean("dryRun", dryRun);
         w.WriteNumber("estimatedBytes", picked.Sum(t => t.SizeBytes));
+        // Locations that were asked for but not looked into (their program is open, say). Without
+        // them a script read "nothing there".
+        w.WriteStartArray("skippedLocations");
+        foreach (var t in skipped)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", t.Id);
+            w.WriteString("reason", t.SkipReason);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
         if (run is not null)
         {
             w.WriteBoolean("cancelled", run.Cancelled);

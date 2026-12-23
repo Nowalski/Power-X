@@ -25,15 +25,14 @@ internal static class ProcessCommand
         provider.Enumerate();                 // prime for CPU deltas
         Thread.Sleep(1000);
         var snap = provider.Enumerate();
-
-        var ranked = snap.Processes.Where(p => p.Pid > 0);
-        ranked = sort switch
+        if (snap.Processes.Count == 0)
         {
-            "mem" => ranked.OrderByDescending(p => p.WorkingSetBytes),
-            "io" => ranked.OrderByDescending(p => p.IoBytesPerSec),
-            "name" => ranked.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
-            _ => ranked.OrderByDescending(p => p.CpuPercent).ThenByDescending(p => p.WorkingSetBytes),
-        };
+            // This command is a process itself: no processes means Windows did not answer.
+            Cli.Err.MarkupLine("[red]error:[/] Windows did not give the process list.");
+            return ExitCodes.Failed;
+        }
+
+        var ranked = Rank(snap.Processes.Where(p => p.Pid > 0), sort);
 
         if (json) return Cli.Json(CliJson.Processes(snap, ranked.Take(top), sort));
 
@@ -42,7 +41,9 @@ internal static class ProcessCommand
 
         if (tree)
         {
-            RenderTree(snap);
+            // --top counts the programs at the top of the tree. It stopped at 15 of them whatever was
+            // asked for, always by CPU, without saying that any were left out.
+            RenderTree(snap, sort, a.Value("--top") is null ? int.MaxValue : top);
             return 0;
         }
 
@@ -72,23 +73,34 @@ internal static class ProcessCommand
         return 0;
     }
 
-    private static void RenderTree(ProcessSnapshot snap)
+    internal static IEnumerable<ProcessInfo> Rank(IEnumerable<ProcessInfo> processes, string sort) => sort switch
     {
-        var byParent = ProcessProvider.BuildTree(snap);
-        var root = new Tree("[teal]Processes[/]");
-        foreach (var p in (byParent.GetValueOrDefault(-1) ?? []).OrderByDescending(p => p.CpuPercent).Take(15))
-        {
-            AddNode(root.AddNode(Label(p)), p.Pid, byParent, 0);
-        }
-        AnsiConsole.Write(root);
+        "mem" => processes.OrderByDescending(p => p.WorkingSetBytes),
+        "io" => processes.OrderByDescending(p => p.IoBytesPerSec),
+        "name" => processes.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
+        _ => processes.OrderByDescending(p => p.CpuPercent).ThenByDescending(p => p.WorkingSetBytes),
+    };
 
-        static void AddNode(TreeNode node, int pid, IReadOnlyDictionary<int, List<ProcessInfo>> map, int depth)
+    /// <summary>What starts the tree: every process whose parent is gone, without Windows' idle
+    /// "process", which stood at the top with the CPU time nobody used.</summary>
+    internal static IReadOnlyDictionary<int, List<ProcessInfo>> TreeOf(ProcessSnapshot snap) =>
+        ProcessProvider.BuildTree(snap with { Processes = snap.Processes.Where(p => p.Pid > 0).ToList() });
+
+    private static void RenderTree(ProcessSnapshot snap, string sort, int top)
+    {
+        var byParent = TreeOf(snap);
+        var roots = Rank(byParent.GetValueOrDefault(-1) ?? [], sort).ToList();
+        var root = new Tree("[teal]Processes[/]");
+        var seen = new HashSet<int>();
+        foreach (var p in roots.Take(top)) AddNode(root.AddNode(Label(p)), p.Pid);
+        AnsiConsole.Write(root);
+        Cli.CapNote(top, roots.Count, "Raise --top for more.");
+
+        void AddNode(TreeNode node, int pid)
         {
-            if (depth > 6 || !map.TryGetValue(pid, out var kids)) return;
-            foreach (var k in kids.OrderByDescending(k => k.CpuPercent))
-            {
-                AddNode(node.AddNode(Label(k)), k.Pid, map, depth + 1);
-            }
+            // Each process once: with a reused ID two can name each other as parent.
+            if (!seen.Add(pid) || !byParent.TryGetValue(pid, out var kids)) return;
+            foreach (var k in Rank(kids, sort)) AddNode(node.AddNode(Label(k)), k.Pid);
         }
 
         static string Label(ProcessInfo p) =>

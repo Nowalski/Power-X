@@ -31,7 +31,10 @@ internal static class StatusCommand
             (ci.HyperThreading ? " · SMT on" : ""));
         cput.AddRow("Clock", $"base {ci.BaseClockMhz / 1000.0:0.00} GHz · max {ci.MaxClockMhz / 1000.0:0.00} GHz");
         if (ci.L3 is { } l3) cput.AddRow("Cache", $"L1 {Format.Bytes(ci.L1?.TotalBytes ?? 0)} · L2 {Format.Bytes(ci.L2?.TotalBytes ?? 0)} · L3 {Format.Bytes(l3.TotalBytes)}");
-        cput.AddRow("Virtualization", ci.VirtualizationFirmwareEnabled ? "[green]enabled in firmware[/]" : "[yellow]not enabled[/]");
+        // Windows answers "no" while a hypervisor holds the feature (Hyper-V, WSL 2, memory
+        // integrity), which is when it is certainly on.
+        cput.AddRow("Virtualization", ci.VirtualizationFirmwareEnabled ? "[green]enabled in firmware[/]"
+            : HypervisorPresent() ? "[green]in use[/] by a hypervisor (Hyper-V, or this is a virtual machine)" : "[yellow]not enabled[/]");
         AnsiConsole.Write(new Panel(cput).Header("[teal]CPU[/]").Border(BoxBorder.None));
 
         var mh = MemoryHardware.Query();
@@ -49,10 +52,20 @@ internal static class StatusCommand
 
         var cpu = new CpuMetricsProvider();
         var mem = new MemoryMetricsProvider();
-        cpu.Sample(); // prime
+        using var gpu = new GpuMetricsProvider();
+        using var disk = new DiskMetricsProvider();
+        var net = new NetworkMetricsProvider();
+        // Rates need two readings: all the first ones, one wait, then all the second ones.
+        gpu.Sample();
+        disk.Sample();
+        net.Sample();
+        cpu.Sample();
         AnsiConsole.Status().Start("Sampling (1s)...", _ => Thread.Sleep(1000));
 
         var c = cpu.Sample();
+        var n = net.Sample();
+        var dk = disk.Sample();
+        var g = gpu.Sample();
         var m = mem.Sample();
 
         var live = new Table().Border(TableBorder.Rounded);
@@ -87,10 +100,18 @@ internal static class StatusCommand
             live.AddRow("Memory", "[grey]unavailable[/]", Markup.Escape(m.Detail ?? ""));
         }
 
-        using var gpu = new GpuMetricsProvider();
-        gpu.Sample();
-        Thread.Sleep(500);
-        var g = gpu.Sample();
+        if (dk.Value is { } disks)
+        {
+            foreach (var du in disks.Disks)
+                live.AddRow(Markup.Escape(du.Name), Format.Heat(du.ActivePercent),
+                    Markup.Escape($"read {Format.Rate(du.ReadBytesPerSec)} · write {Format.Rate(du.WriteBytesPerSec)}"
+                        + (du.ResponseMs is { } ms ? $" · {ms:0.0} ms" : "")));
+        }
+        else
+        {
+            live.AddRow("Disk", "[grey]unavailable[/]", Markup.Escape(dk.Detail ?? ""));
+        }
+
         if (g.HasValue)
         {
             var gm = g.Value!;
@@ -102,10 +123,6 @@ internal static class StatusCommand
             live.AddRow("GPU", "[grey]unavailable[/]", Markup.Escape(g.Detail ?? ""));
         }
 
-        var net = new NetworkMetricsProvider();
-        net.Sample();
-        Thread.Sleep(500);
-        var n = net.Sample();
         if (n.HasValue)
         {
             foreach (var iface in n.Value!.Interfaces.Where(i => i.IsUp).Take(3))
@@ -113,7 +130,16 @@ internal static class StatusCommand
                     Markup.Escape($"↓ {Format.Rate(iface.ReceiveBytesPerSec)}  ↑ {Format.Rate(iface.SendBytesPerSec)}  · {iface.Type} {(iface.LinkSpeedBps > 0 ? $"{iface.LinkSpeedBps / 1_000_000} Mbps" : "")}"));
         }
 
+        else
+        {
+            live.AddRow("Network", "[grey]unavailable[/]", Markup.Escape(n.Detail ?? ""));
+        }
+
         AnsiConsole.Write(new Panel(live).Header("[teal]Live[/]").Border(BoxBorder.None));
         return 0;
     }
+
+    /// <summary>The processor's own "a hypervisor is running" bit.</summary>
+    private static bool HypervisorPresent() =>
+        System.Runtime.Intrinsics.X86.X86Base.IsSupported && (System.Runtime.Intrinsics.X86.X86Base.CpuId(1, 0).Ecx & (1 << 31)) != 0;
 }

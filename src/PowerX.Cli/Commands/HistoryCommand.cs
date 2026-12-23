@@ -14,7 +14,9 @@ internal static class HistoryCommand
 
         if (records.Count == 0)
         {
-            AnsiConsole.MarkupLine("[grey]No changes recorded yet.[/]");
+            AnsiConsole.MarkupLine(a.Has("--revertable") && log.ReadAll().Count > 0
+                ? "[grey]None of the recorded changes can be undone any more: each was reverted, or changed nothing. Leave out --revertable to see them.[/]"
+                : "[grey]No changes recorded yet.[/]");
             return 0;
         }
 

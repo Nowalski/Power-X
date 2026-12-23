@@ -14,7 +14,7 @@ internal static class LocksCommand
         if (Cli.Check(a, Usage) is { } bad) return bad;
         if (a.Positionals.Count == 0) return Cli.Usage("give a file or a folder", Usage);
 
-        string path = FileLocks.Clean(a.Positionals[0]);
+        string path = Typed(a.Positionals[0]);
         // A command line has a current folder, so a name on its own means a file in it.
         if (path.Length > 0 && !path.StartsWith(@"\\", StringComparison.Ordinal)) path = Path.GetFullPath(path);
         var result = FileLocks.Find(path);
@@ -39,11 +39,14 @@ internal static class LocksCommand
                 table.AddRow(h.Pid.ToString(), Markup.Escape(h.Name), Markup.Escape(h.Service ?? ""));
             AnsiConsole.Write(table);
         }
-        string note = (report.IsFolder ? $"{report.Checked:N0} files checked. " : "")
+        string note = (report.IsFolder ? $"{report.Checked:N0} file{(report.Checked == 1 ? "" : "s")} checked. " : "")
             + (report.Capped ? $"The folder holds more than {FileLocks.MaxFiles:N0} files, and the rest were not checked. " : "")
-            + (report.NotChecked > 0 ? $"Windows gave no answer for {report.NotChecked:N0} files. " : "")
+            + (report.NotChecked > 0 ? $"Windows gave no answer for {report.NotChecked:N0} file{(report.NotChecked == 1 ? "" : "s")}. " : "")
             + "A program that only has a folder open, and drivers, are not listed.";
         AnsiConsole.MarkupLineInterpolated($"[grey]{note}[/]");
         return ExitCodes.Ok;
     }
+
+    /// <summary>The path as meant: a bare "D:" is the drive, not the folder last used on it.</summary>
+    internal static string Typed(string arg) => CliArgs.FolderPath(FileLocks.Clean(arg));
 }

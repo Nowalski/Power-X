@@ -19,7 +19,14 @@ internal static class PortsCommand
         a.OneOf("--tcp", "--udp");
         if (Cli.Check(a, Usage) is { } bad) return bad;
 
-        var ports = Filter(ConnectionProvider.ListeningPorts(ConnectionProvider.Enumerate(ProcessNames())),
+        var all = ConnectionProvider.Enumerate(ProcessNames());
+        if (all.Count == 0)
+        {
+            // Windows itself always has ports open, so an empty list is a failed read, not good news.
+            Cli.Err.MarkupLine("[red]error:[/] Windows did not give the list of connections and ports.");
+            return ExitCodes.Failed;
+        }
+        var ports = Filter(ConnectionProvider.ListeningPorts(all),
             a.Has("--exposed"), a.Has("--tcp") ? "TCP" : a.Has("--udp") ? "UDP" : null);
 
         if (a.Has("--json")) return Cli.Json(CliJson.Ports(ports));
