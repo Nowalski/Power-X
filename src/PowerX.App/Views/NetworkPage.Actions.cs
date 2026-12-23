@@ -41,7 +41,8 @@ public sealed partial class NetworkPage
             menu.Items.Add(item);
         }
 
-        if (process is not null) Add("Go to process", "\uE8AD", () => ProcessesPage.GoTo(c.Pid));
+        // Not ID 0, which holds closed connections waiting to time out: the list has no line for it.
+        if (process is not null && c.Pid > 0) Add("Go to process", "\uE8AD", () => ProcessesPage.GoTo(c.Pid));
         Add("Copy", "\uE8C8", () => Services.Clip.SetText(string.Join('\t', c.ProcessName, c.Pid, c.Protocol, c.LocalEndpoint, RemoteText(c), c.State)));
         bool canEnd = process is not null && c.Pid > 4 && (started is not null || DemoData.Active);
         if (ConnectionProvider.CanClose(c) || canEnd) menu.Items.Add(new MenuFlyoutSeparator());
