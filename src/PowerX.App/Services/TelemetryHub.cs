@@ -288,8 +288,7 @@ public sealed class TelemetryHub
                     if (lastSampleTimestamp != 0 && !DemoData.Active
                         && SamplingGap.IsGap(Stopwatch.GetElapsedTime(lastSampleTimestamp), Interval, backgroundInterval))
                     {
-                        try { Prime(); }
-                        catch (Exception ex) when (ex is not OperationCanceledException) { PowerX.App.App.Log("TelemetryHub.Prime", ex); }
+                        Prime();
                         try { await Task.Delay(FirstSampleAfter, ct).ConfigureAwait(false); }
                         catch (OperationCanceledException) { return; }
                     }
@@ -326,11 +325,17 @@ public sealed class TelemetryHub
     /// <summary>Take the first of the two readings every rate needs.</summary>
     private void Prime()
     {
-        _cpu.Sample();
-        _proc.Enumerate();
-        _net.Sample();
-        _gpu?.Sample();
-        _disk?.Sample();
+        // A failure here, at start, ended the loop before its first sample and with it every live
+        // figure until PowerX was restarted. The regular samples have their own guard.
+        try
+        {
+            _cpu.Sample();
+            _net.Sample();
+            _gpu?.Sample();
+            _disk?.Sample();
+            _proc.Enumerate();
+        }
+        catch (Exception ex) { PowerX.App.App.Log("TelemetryHub.Prime", ex); }
     }
 
     private static TimeSpan Min(TimeSpan left, TimeSpan right) => left <= right ? left : right;
