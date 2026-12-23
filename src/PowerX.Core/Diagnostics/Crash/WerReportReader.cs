@@ -42,10 +42,16 @@ public static class WerReportReader
         }
     }
 
-    public static IReadOnlyList<WerReport> Read(DateTimeOffset since, bool includeMachine = false, int max = 200) =>
-        Read(StoreRoots(includeMachine), since, max);
+    internal const string StoreName = "the Windows Error Reporting reports";
 
-    internal static IReadOnlyList<WerReport> Read(IEnumerable<string> roots, DateTimeOffset since, int max)
+    /// <summary>A report folder that exists and cannot be listed adds <see cref="StoreName"/> to
+    /// <paramref name="unreadable"/>.</summary>
+    public static IReadOnlyList<WerReport> Read(DateTimeOffset since, bool includeMachine = false, int max = 200,
+        ICollection<string>? unreadable = null) =>
+        Read(StoreRoots(includeMachine), since, max, unreadable);
+
+    internal static IReadOnlyList<WerReport> Read(IEnumerable<string> roots, DateTimeOffset since, int max,
+        ICollection<string>? unreadable = null)
     {
         // Folder names start with the event type and app name, so stopping at the cap while walking
         // them kept the alphabetically first reports and dropped the most recent crash. Collect the
@@ -56,7 +62,11 @@ public static class WerReportReader
             if (!Directory.Exists(root)) continue;
             IEnumerable<string> folders;
             try { folders = Directory.GetDirectories(root); }
-            catch (Exception) { continue; }   // ACL on the machine store when not elevated
+            catch (Exception)   // ACL on the machine store when not elevated
+            {
+                unreadable?.Add(StoreName);
+                continue;
+            }
 
             foreach (var folder in folders)
             {

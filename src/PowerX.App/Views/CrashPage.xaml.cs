@@ -53,12 +53,12 @@ public sealed partial class CrashPage : Page
             Cancel = cts.Token,
         };
 
-        IReadOnlyList<CrashInsight> insights;
+        CrashScan scan;
         try
         {
-            insights = Services.DemoData.Active
-                ? Services.DemoData.Crashes()
-                : await Task.Run(() => CrashScanner.Scan(opt), cts.Token);
+            scan = Services.DemoData.Active
+                ? new CrashScan(Services.DemoData.Crashes())
+                : await Task.Run(() => CrashScanner.ScanWithGaps(opt), cts.Token);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -85,6 +85,15 @@ public sealed partial class CrashPage : Page
         if (dumps && !PrivilegeCheck.IsElevated())
             List.Children.Add(Note("Run PowerX as administrator to read the machine crash store and inspect dumps. Showing the reports visible to your account only."));
 
+        var insights = scan.Insights;
+        if (scan.Note is { } gap)
+            List.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Title = "Not everything was read", Message = gap });
+
+        if (insights.Count == 0 && scan.Note is not null)
+        {
+            Summary.Text = $"No crashes found in the last {days} days in what could be read.";
+            return;
+        }
         if (insights.Count == 0)
         {
             Summary.Text = $"No crashes, hangs or stop errors recorded in the last {days} days.";

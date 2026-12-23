@@ -2,6 +2,17 @@ using System.Runtime.Versioning;
 
 namespace PowerX.Core.Diagnostics.Crash;
 
+/// <summary>The crashes found, and the sources that could not be read.</summary>
+public sealed record CrashScan(IReadOnlyList<CrashInsight> Insights)
+{
+    public IReadOnlyList<string> Unreadable { get; init; } = [];
+
+    /// <summary>The gap in words, or null when every source was read.</summary>
+    public string? Note => Unreadable.Count == 0
+        ? null
+        : $"PowerX could not read {string.Join(" and ", Unreadable)}, so crashes may be missing here.";
+}
+
 /// <summary>
 /// Merges what Windows already recorded about recent crashes / hangs / bugchecks into a list of
 /// <see cref="CrashInsight"/>. It reads WER report folders, the Application and System event
@@ -41,7 +52,11 @@ public static class CrashScanner
         public CancellationToken Cancel { get; init; }
     }
 
-    public static IReadOnlyList<CrashInsight> Scan(ScanOptions? options = null)
+    public static IReadOnlyList<CrashInsight> Scan(ScanOptions? options = null) => ScanWithGaps(options).Insights;
+
+    /// <summary><see cref="Scan"/>, and which sources could not be read. An empty list with
+    /// something unread does not mean nothing crashed.</summary>
+    public static CrashScan ScanWithGaps(ScanOptions? options = null)
     {
         var opt = options ?? new ScanOptions();
         var since = DateTimeOffset.UtcNow - opt.Window;
@@ -53,17 +68,33 @@ public static class CrashScanner
         // nothing to overlap against. Left sequential.
         IReadOnlyList<WerReport> wer;
         IReadOnlyList<EventCrashRecord> events;
-        try { wer = WerReportReader.Read(since, opt.IncludeMachineStore, opt.Max * 2); }
-        catch (Exception) { wer = []; }
+        var unreadable = new List<string>();
+        try { wer = WerReportReader.Read(since, opt.IncludeMachineStore, opt.Max * 2, unreadable); }
+        catch (Exception) { wer = []; unreadable.Add(WerReportReader.StoreName); }
         opt.Cancel.ThrowIfCancellationRequested();
-        try { events = EventLogCrashReader.Read(since, opt.Max * 3); }
-        catch (Exception) { events = []; }
+        try { events = EventLogCrashReader.Read(since, opt.Max * 3, unreadable); }
+        catch (Exception) { events = []; unreadable.Add("the Windows event logs"); }
 
+        return new CrashScan(Merge(wer, events, opt)) { Unreadable = unreadable.Distinct().ToList() };
+    }
+
+    /// <summary>Both sources as one list, newest first. Internal for tests.</summary>
+    internal static IReadOnlyList<CrashInsight> Merge(
+        IReadOnlyList<WerReport> wer, IReadOnlyList<EventCrashRecord> events, ScanOptions opt)
+    {
         var insights = new List<CrashInsight>();
 
         // 1) Bugchecks + unexpected shutdowns from the System log.
+        // A blue screen writes both at the next start: the bugcheck and "the shutdown was
+        // unexpected". Listed separately, the second one said no bugcheck had been written,
+        // right beside it, and every blue screen counted as two crashes.
+        var bugchecks = events.Where(e => e.Kind == EventCrashKind.Bugcheck).ToList();
         foreach (var e in events.Where(e => e.Kind is EventCrashKind.Bugcheck or EventCrashKind.UnexpectedShutdown))
+        {
+            if (e.Kind == EventCrashKind.UnexpectedShutdown
+                && bugchecks.Any(b => (b.When - e.When).Duration() <= SameStart)) continue;
             insights.Add(FromKernelEvent(e, opt));
+        }
 
         // 2) App crashes / hangs: prefer a WER folder, corroborate with events.
         var dotNet = events.Where(e => e.Kind == EventCrashKind.DotNetRuntime).ToList();
@@ -96,6 +127,10 @@ public static class CrashScanner
             .ToList();
     }
 
+    /// <summary>How far apart the entries of one start can be: the bugcheck is logged once
+    /// Windows has saved the dump.</summary>
+    private static readonly TimeSpan SameStart = TimeSpan.FromMinutes(10);
+
     // ---------------------------------------------------------------- builders
 
     private static CrashInsight FromKernelEvent(EventCrashRecord e, ScanOptions opt)
@@ -105,7 +140,8 @@ public static class CrashScanner
             {
                 When = e.When, Kind = CrashKind.Bugcheck, Subject = "Unexpected shutdown",
                 Source = $"Event 6008 (#{e.RecordId})",
-                Facts = [$"Windows recorded that the shutdown at about {e.When.LocalDateTime:g} was unexpected."],
+                // The event's own time is that of the start after it, which can be days later.
+                Facts = [$"When Windows started on {e.When.LocalDateTime:g}, it recorded that the shutdown before that was unexpected."],
                 LikelyCauses = ["A power loss, a hard reset, a thermal shutdown, or a crash that happened before Windows could write a bugcheck."],
                 Confidence = CrashConfidence.Low,
                 Remediation = ["If it recurs, check power (cable, PSU, battery), temperatures, and look for a matching bugcheck around the same time."],

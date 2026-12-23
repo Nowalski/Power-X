@@ -26,13 +26,14 @@ public sealed record EventCrashRecord
 
 /// <summary>
 /// Reads the crash-relevant event-log entries. The Application log is readable by a normal user;
-/// the System log needs no elevation to read either. Read-only; a query failure yields an empty
-/// list, never an exception across the boundary.
+/// the System log needs no elevation to read either. Read-only; a log that cannot be read is
+/// named in the caller's list, never an exception across the boundary.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public static class EventLogCrashReader
 {
-    public static IReadOnlyList<EventCrashRecord> Read(DateTimeOffset since, int max = 300)
+    public static IReadOnlyList<EventCrashRecord> Read(DateTimeOffset since, int max = 300,
+        ICollection<string>? unreadable = null)
     {
         var result = new List<EventCrashRecord>();
         string iso = since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
@@ -45,18 +46,19 @@ public static class EventLogCrashReader
             "or (Provider[@Name='Application Hang'] and EventID=1002) " +
             "or (Provider[@Name='Windows Error Reporting'] and EventID=1001) " +
             $"or (Provider[@Name='.NET Runtime'] and EventID=1026)) and TimeCreated[@SystemTime>='{iso}']]]",
-            max);
+            max, unreadable);
 
         Query(result,
             "System",
             "*[System[((Provider[@Name='Microsoft-Windows-WER-SystemErrorReporting'] and EventID=1001) " +
             $"or (Provider[@Name='EventLog'] and (EventID=6008))) and TimeCreated[@SystemTime>='{iso}']]]",
-            max);
+            max, unreadable);
 
         return result.OrderByDescending(r => r.When).ToList();
     }
 
-    private static void Query(List<EventCrashRecord> into, string log, string xpath, int max)
+    private static void Query(List<EventCrashRecord> into, string log, string xpath, int max,
+        ICollection<string>? unreadable)
     {
         EventLogReader? reader = null;
         try
@@ -65,7 +67,8 @@ public static class EventLogCrashReader
         }
         catch (Exception)
         {
-            return;   // channel missing / access denied / malformed query on this OS
+            unreadable?.Add($"the {log} event log");   // channel missing / access denied / log service off
+            return;
         }
 
         // The cap is per log. Counting the other log's entries let a month of application errors
@@ -85,7 +88,7 @@ public static class EventLogCrashReader
                 }
             }
         }
-        catch (Exception) { /* enumeration failed midway — keep what we have */ }
+        catch (Exception) { unreadable?.Add($"all of the {log} event log"); /* keep what we have */ }
         finally { reader.Dispose(); }
     }
 
