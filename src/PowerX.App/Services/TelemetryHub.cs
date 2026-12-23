@@ -100,6 +100,7 @@ public sealed class TelemetryHub
 
     // Active time per physical disk, by its number, for the Disk page's cards.
     private readonly Dictionary<long, MetricRing> _diskHistory = [];
+    private readonly Dictionary<long, int> _diskMissing = [];   // samples in a row without that disk
     public MetricRing? DiskHistoryOf(int number) => _diskHistory.GetValueOrDefault(number);
 
     /// <summary>Start the session statistics over. Runs on the UI thread, like Commit.</summary>
@@ -256,9 +257,7 @@ public sealed class TelemetryHub
             catch (Exception ex) { PowerX.App.App.Log("TelemetryHub.Gpu", ex); }
             try { _disk = new DiskMetricsProvider(); }
             catch (Exception ex) { PowerX.App.App.Log("TelemetryHub.Disk", ex); }
-            _cpu.Sample();       // prime the CPU delta
-            _proc.Enumerate();   // prime per-process CPU/IO deltas
-            _net.Sample();       // prime the byte counters
+            Prime();
             // Rates need some time between two readings. The first sample used to follow within
             // milliseconds, so its CPU figure was mostly the granularity of Windows' counters (0%
             // or a false 100%) and its network rate always 0. That sample also fills the charts and
@@ -285,6 +284,15 @@ public sealed class TelemetryHub
                     : Stopwatch.GetElapsedTime(lastSampleTimestamp);
                 if (active || backgroundElapsed >= backgroundInterval)
                 {
+                    // After sleep the readings from before it are no use: start again as at launch.
+                    if (lastSampleTimestamp != 0 && !DemoData.Active
+                        && SamplingGap.IsGap(Stopwatch.GetElapsedTime(lastSampleTimestamp), Interval, backgroundInterval))
+                    {
+                        try { Prime(); }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { PowerX.App.App.Log("TelemetryHub.Prime", ex); }
+                        try { await Task.Delay(FirstSampleAfter, ct).ConfigureAwait(false); }
+                        catch (OperationCanceledException) { return; }
+                    }
                     lastSampleTimestamp = Stopwatch.GetTimestamp();
                     // One failed sample (a provider throwing on a transient Windows error) used to
                     // leave this loop for good, and every live chart and list in the app froze
@@ -315,6 +323,16 @@ public sealed class TelemetryHub
         }
     }
 
+    /// <summary>Take the first of the two readings every rate needs.</summary>
+    private void Prime()
+    {
+        _cpu.Sample();
+        _proc.Enumerate();
+        _net.Sample();
+        _gpu?.Sample();
+        _disk?.Sample();
+    }
+
     private static TimeSpan Min(TimeSpan left, TimeSpan right) => left <= right ? left : right;
     private static TimeSpan Max(TimeSpan left, TimeSpan right) => left >= right ? left : right;
 
@@ -332,7 +350,8 @@ public sealed class TelemetryHub
             var dgpu = ProviderResult<GpuMetrics>.Ok(DemoData.Gpu(_tick, GpuAdapters));
             var dnet = ProviderResult<NetworkMetrics>.Ok(DemoData.Network(_tick));
             var ddisk = ProviderResult<DiskMetrics>.Ok(DemoData.Disk(_tick));
-            _ui?.TryEnqueue(() => Commit(dcpu, dmem, dproc, dgpu, dnet, ddisk));
+            long demoMs = Environment.TickCount64;
+            _ui?.TryEnqueue(() => Commit(dcpu, dmem, dproc, dgpu, dnet, ddisk, demoMs));
             return;
         }
 
@@ -349,7 +368,10 @@ public sealed class TelemetryHub
 
         var disk = _disk?.Sample() ?? ProviderResult<DiskMetrics>.NotAvailable("Windows' disk activity counters are not available");
 
-        _ui?.TryEnqueue(() => Commit(cpu, mem, proc, gpu, net, disk));
+        // Now, not when the UI thread gets to it: samples that queued up behind a busy window were
+        // all stamped with the same time.
+        long atMs = Environment.TickCount64;
+        _ui?.TryEnqueue(() => Commit(cpu, mem, proc, gpu, net, disk, atMs));
     }
 
     /// <summary>Runs on the UI thread. Publishes the snapshot and raises <see cref="Updated"/>.</summary>
@@ -359,7 +381,8 @@ public sealed class TelemetryHub
         ProcessSnapshot proc,
         ProviderResult<GpuMetrics> gpu,
         ProviderResult<NetworkMetrics> net,
-        ProviderResult<DiskMetrics> disk)
+        ProviderResult<DiskMetrics> disk,
+        long atMs)
     {
         LastCpu = cpu;
         LastMemory = mem;
@@ -367,41 +390,52 @@ public sealed class TelemetryHub
         LastGpu = gpu;
         LastNetwork = net;
         LastDisk = disk;
-        long at = NowTicks;
+        long at = atMs * TimeSpan.TicksPerMillisecond;
         Activity.Add(proc, at);
         if (disk.Value is { } d)
         {
-            DiskHistory.Add(d.ActivePercent); DiskReadHistory.Add(d.ReadBytesPerSec); DiskWriteHistory.Add(d.WriteBytesPerSec);
+            DiskHistory.Add(d.ActivePercent, atMs); DiskReadHistory.Add(d.ReadBytesPerSec, atMs); DiskWriteHistory.Add(d.WriteBytesPerSec, atMs);
             DiskHour.Add(d.ActivePercent, at); DiskReadHour.Add(d.ReadBytesPerSec, at); DiskWriteHour.Add(d.WriteBytesPerSec, at);
             DiskSession.Add(d.ActivePercent);
-            foreach (var u in d.Disks) Entry(_diskHistory, u.Number, () => new MetricRing(HistoryCapacity)).Add(u.ActivePercent);
+            foreach (var u in d.Disks) Entry(_diskHistory, u.Number, () => new MetricRing(HistoryCapacity)).Add(u.ActivePercent, atMs);
+            // Windows gives an unplugged disk's number to the next one plugged in, which then opened
+            // on the other's chart. A disk that is only missing for a moment keeps its own.
+            foreach (long number in _diskHistory.Keys.ToList())
+            {
+                if (d.Disks.Any(u => u.Number == number)) _diskMissing.Remove(number);
+                else if ((_diskMissing[number] = _diskMissing.GetValueOrDefault(number) + 1) >= 3)
+                {
+                    _diskHistory.Remove(number);
+                    _diskMissing.Remove(number);
+                }
+            }
         }
         if (net.Value is { } n)
         {
-            NetDownHistory.Add(n.TotalReceiveBytesPerSec);
-            NetUpHistory.Add(n.TotalSendBytesPerSec);
+            NetDownHistory.Add(n.TotalReceiveBytesPerSec, atMs);
+            NetUpHistory.Add(n.TotalSendBytesPerSec, atMs);
             NetDownHour.Add(n.TotalReceiveBytesPerSec, at); NetUpHour.Add(n.TotalSendBytesPerSec, at);
             NetDownSession.Add(n.TotalReceiveBytesPerSec); NetUpSession.Add(n.TotalSendBytesPerSec);
         }
 
         if (cpu.Value is { } c)
         {
-            CpuHistory.Add(c.TotalUsagePercent);
+            CpuHistory.Add(c.TotalUsagePercent, atMs);
             CpuHour.Add(c.TotalUsagePercent, at); CpuSession.Add(c.TotalUsagePercent);
         }
         if (mem.Value is { } m)
         {
-            MemHistory.Add(m.UsedPercent);
+            MemHistory.Add(m.UsedPercent, atMs);
             MemHour.Add(m.UsedPercent, at); MemSession.Add(m.UsedPercent);
         }
         if (gpu.Value is { } g)
         {
-            GpuHistory.Add(g.UtilizationPercent);
+            GpuHistory.Add(g.UtilizationPercent, atMs);
             GpuHour.Add(g.UtilizationPercent, at); GpuSession.Add(g.UtilizationPercent);
             foreach (var au in g.Adapters)
             {
                 var ring = Entry(_gpuAdapterHistory, au.Luid, () => new MetricRing(HistoryCapacity));
-                ring.Add(au.UtilizationPercent);
+                ring.Add(au.UtilizationPercent, atMs);
                 Entry(_gpuAdapterHour, au.Luid, () => new BucketedRing(HourBuckets, HourBucket)).Add(au.UtilizationPercent, at);
                 // A GPU first seen now counts from now, which a new SessionStats does by itself.
                 Entry(_gpuAdapterSession, au.Luid, () => new SessionStats()).Add(au.UtilizationPercent);

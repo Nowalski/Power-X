@@ -54,9 +54,9 @@ public sealed class ActivityHistory(int capacity, TimeSpan bucket, int top = 8)
             _openFrom = snapshot.Timestamp;
         }
         // A sample stands for the time since the one before it. Samples are further apart in the
-        // background, so averaging them evenly would misstate a short burst. After a gap (sleep)
-        // it stands for no more than one bucket.
-        double seconds = _lastAt == long.MinValue ? 1 : Math.Clamp((at - _lastAt) / (double)TimeSpan.TicksPerSecond, 0.05, bucket.TotalSeconds);
+        // background, so averaging them evenly would misstate a short burst. The first one after a
+        // gap (sleep) was measured over a moment, like the very first, not over the gap.
+        double seconds = _lastAt == long.MinValue || at - _lastAt > 3 * _bucketTicks ? 1 : Math.Clamp((at - _lastAt) / (double)TimeSpan.TicksPerSecond, 0.05, bucket.TotalSeconds);
         _lastAt = at;
         _openTo = snapshot.Timestamp;
         _openSeconds += seconds;
@@ -83,18 +83,6 @@ public sealed class ActivityHistory(int capacity, TimeSpan bucket, int top = 8)
         foreach (var (at, moment) in _done)
             if (at == start) return moment;
         return null;
-    }
-
-    /// <summary>The moment since <paramref name="since"/> with the highest <paramref name="by"/>,
-    /// which is processor use when not given.</summary>
-    public ActivityMoment? Busiest(long since, Func<ActivityMoment, double>? by = null)
-    {
-        by ??= m => m.CpuPercent;
-        ActivityMoment? best = null;
-        foreach (var (at, moment) in _done)
-            if (at + _bucketTicks > since && (best is null || by(moment) > by(best))) best = moment;
-        var open = Summarize();
-        return open is not null && (best is null || by(open) > by(best)) ? open : best;
     }
 
     private void Close()

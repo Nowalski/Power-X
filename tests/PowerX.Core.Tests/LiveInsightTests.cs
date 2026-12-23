@@ -106,26 +106,11 @@ public class LiveInsightTests
     }
 
     [Fact]
-    public void The_busiest_moment_is_found_within_the_range_shown()
-    {
-        var h = History();
-        h.Add(Snap(P(1, "a.exe", 90)), 5 * Second);
-        h.Add(Snap(P(1, "b.exe", 40)), 15 * Second);
-        h.Add(Snap(P(1, "c.exe", 10)), 25 * Second);
-        h.Busiest(0)!.TopCpu[0].Name.Should().Be("a.exe");
-        h.Busiest(0, m => -m.CpuPercent)!.TopCpu[0].Name.Should().Be("c.exe");
-        h.Busiest(12 * Second)!.TopCpu[0].Name.Should().Be("b.exe");
-        h.Busiest(20 * Second)!.TopCpu[0].Name.Should().Be("c.exe");
-        h.Busiest(99 * Second)!.TopCpu[0].Name.Should().Be("c.exe", "the open bucket is the newest there is");
-    }
-
-    [Fact]
     public void A_list_that_could_not_be_read_is_not_a_quiet_moment()
     {
         var h = History();
         h.Add(Snap(), 5 * Second);
         h.At(5 * Second).Should().BeNull();
-        h.Busiest(0).Should().BeNull();
     }
 
     [Fact]

@@ -39,6 +39,8 @@ public sealed class ActivityPanel : StackPanel
             _table.ColumnDefinitions.Add(new ColumnDefinition { Width = double.IsNaN(width) ? new GridLength(1, GridUnitType.Star) : new GridLength(width) });
         Children.Add(_table);
 
+        // The answer appears away from the button that asked for it, so a screen reader is told.
+        AutomationProperties.SetLiveSetting(_title, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         _close.Click += (_, _) => { Hide(); _peak.Focus(FocusState.Programmatic); };
         Hide();
     }
@@ -53,9 +55,29 @@ public sealed class ActivityPanel : StackPanel
             : "The programs that were running when the processor was busiest in the time shown");
         _peak.Click += (_, _) =>
         {
+            // The highest point of the chart itself, as if it had been clicked. The programs' own sum
+            // peaks elsewhere (it leaves out Windows' share and programs that have already ended), and
+            // the time shown is longer than capacity times interval after sampling in the background.
             var hub = TelemetryHub.Instance;
-            var range = ChartToolbar.ShowHour ? TimeSpan.FromHours(1) : TelemetryHub.HistoryCapacity * hub.Interval;
-            Show(history.Busiest(history.LatestTicks - range.Ticks, kind == ResourceKind.Memory ? m => m.MemoryBytes : null));
+            bool memory = kind == ResourceKind.Memory;
+            double back;
+            if (ChartToolbar.ShowHour)
+            {
+                var ring = memory ? hub.MemHour : hub.CpuHour;
+                back = Back(ring.ToArray(), ring.SecondsBack);
+            }
+            else
+            {
+                var ring = memory ? hub.MemHistory : hub.CpuHistory;
+                back = Back(ring.ToArray(), ring.SecondsBack);
+            }
+            Show(back < 0 ? null : history.At(history.LatestTicks - (long)(back * TimeSpan.TicksPerSecond)));
+
+            static double Back(double[] data, Func<int, double> secondsBack)
+            {
+                int i = ChartMath.Highest(data);
+                return i < 0 ? -1 : secondsBack(data.Length - 1 - i);
+            }
         };
     }
 
@@ -76,6 +98,7 @@ public sealed class ActivityPanel : StackPanel
         {
             _table.Visibility = Visibility.Collapsed;
             _title.Text = "Nothing was recorded at that moment. The list goes back an hour and is not kept when PowerX closes.";
+            Announce();
             return;
         }
 
@@ -90,7 +113,12 @@ public sealed class ActivityPanel : StackPanel
         _table.Visibility = Visibility.Visible;
         ToolTipService.SetToolTip(_table, "Averages over ten seconds. A program that ran only for an instant can be missing.");
         AutomationProperties.SetName(_table, _title.Text);
+        Announce();
     }
+
+    private void Announce() =>
+        Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(_title)
+            ?.RaiseAutomationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationEvents.LiveRegionChanged);
 
     private void AddRow(string name, string cpu, string memory, string io, bool header)
     {

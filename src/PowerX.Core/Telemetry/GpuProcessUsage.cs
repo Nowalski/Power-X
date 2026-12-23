@@ -26,7 +26,12 @@ public sealed class GpuProcessUsage
     }
 
     /// <summary>One process, 0..100.</summary>
-    public double Of(int pid) => Of([pid]);
+    public double Of(int pid)
+    {
+        // Asked for every process on every tick, and nearly all of them use no graphics at all.
+        if (!_byPid.TryGetValue(pid, out var list)) return 0;
+        return list.Count == 1 ? Math.Min(100, list[0].Percent) : Of([pid]);
+    }
 
     /// <summary>Several processes of one program: their use of each engine adds up, and the busiest
     /// engine counts.</summary>

@@ -60,6 +60,15 @@ public static class ChartMath
         return index < 0 ? -1 : Math.Min(index, count - 1);
     }
 
+    /// <summary>The place of the highest value, the newest one when several are equal; -1 for none.</summary>
+    public static int Highest(IReadOnlyList<double> values)
+    {
+        int best = -1;
+        for (int i = 0; i < values.Count; i++)
+            if (double.IsFinite(values[i]) && (best < 0 || values[i] >= values[best])) best = i;
+        return best;
+    }
+
     /// <summary>"now", "40 s ago", "2 min 10 s ago", "35 min ago".</summary>
     public static string AgeText(double seconds)
     {
