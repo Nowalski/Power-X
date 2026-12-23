@@ -17,18 +17,33 @@ public sealed partial class HistoryPage : Page
     {
         InitializeComponent();
         PageLayout.CapListPage(this);
-        Render();
+        _ = LoadAsync();
     }
 
-    private void Render()
+    private List<ChangeRecord> _newest = [];
+    private HashSet<ChangeRecord> _undoable = new(ReferenceEqualityComparer.Instance);
+    private int _loadGen;
+
+    /// <summary>Read the log, and what can still be undone (the registry and services for every
+    /// tweak), off the UI thread.</summary>
+    private async Task LoadAsync()
     {
-        IReadOnlyList<ChangeRecord> records;
-        try { records = new ChangeLog().ReadAll(); }
+        int gen = ++_loadGen;
+        List<ChangeRecord> newest;
+        HashSet<ChangeRecord> undoable;
+        try
+        {
+            (newest, undoable) = await Task.Run(() =>
+            {
+                var sorted = new ChangeLog().ReadAll().OrderByDescending(r => r.Timestamp).ToList();
+                return (sorted, UndoableRecords(sorted));
+            });
+        }
         catch (Exception ex)
         {
-            // Runs in the constructor: an unreadable log (locked, access denied) must leave a
-            // page that says so, not a navigation that fails into a blank frame.
+            // An unreadable log (locked, access denied) must leave a page that says so.
             App.Log("History.Read", ex);
+            if (gen != _loadGen) return;
             Timeline.Children.Clear();
             Timeline.Children.Add(new TextBlock
             {
@@ -37,45 +52,60 @@ public sealed partial class HistoryPage : Page
             });
             return;
         }
+        if (gen != _loadGen) return;
+        (_newest, _undoable) = (newest, undoable);
+        Render();
+    }
+
+    private void Render()
+    {
         Timeline.Children.Clear();
+        if (_newest.Count == 0) Timeline.Children.Add(EmptyState());
+        else AppendRows(0);
+    }
 
-        if (records.Count == 0)
+    /// <summary>Add the rows from <paramref name="from"/> up to the limit, under their days, and
+    /// the button for the ones after that.</summary>
+    private void AppendRows(int from)
+    {
+        DateTime? last = from > 0 ? _newest[from - 1].Timestamp.LocalDateTime.Date : null;
+        foreach (var r in _newest.Take(_limit).Skip(from))
         {
-            Timeline.Children.Add(EmptyState());
-            return;
-        }
-
-        var newest = records.OrderByDescending(r => r.Timestamp).ToList();
-        var undoable = UndoableRecords(newest);
-        bool firstDay = true;
-        foreach (var day in newest.Take(_limit).GroupBy(r => r.Timestamp.LocalDateTime.Date))
-        {
-            // The first day sits right under the page header's rule; later days get room above.
-            Timeline.Children.Add(new TextBlock
+            var day = r.Timestamp.LocalDateTime.Date;
+            if (day != last)
             {
-                // The year only when it is not this one, so last December is not read as this one.
-                Text = day.Key.ToString(day.Key.Year == DateTime.Now.Year ? "dddd, d MMMM" : "dddd, d MMMM yyyy"),
-                Style = (Style)AppResources.Get("SectionHeaderStyle"),
-                Margin = new Thickness(2, firstDay ? 0 : 12, 0, 0),
-            });
-            firstDay = false;
-
-            foreach (var r in day)
-            {
-                Timeline.Children.Add(BuildRow(r, undoable.Contains(r) ? Undo_Click : null));
+                // The first day sits right under the page header's rule; later days get room above.
+                Timeline.Children.Add(new TextBlock
+                {
+                    // The year only when it is not this one, so last December is not read as this one.
+                    Text = day.ToString(day.Year == DateTime.Now.Year ? "dddd, d MMMM" : "dddd, d MMMM yyyy"),
+                    Style = (Style)AppResources.Get("SectionHeaderStyle"),
+                    Margin = new Thickness(2, last is null ? 0 : 12, 0, 0),
+                });
+                last = day;
             }
+            Timeline.Children.Add(BuildRow(r, _undoable.Contains(r) ? Undo_Click : null));
         }
 
-        if (newest.Count > _limit)
+        if (_newest.Count <= _limit) return;
+        var more = new Button
         {
-            var more = new Button
-            {
-                Content = $"Show older changes ({newest.Count - _limit:N0} more)",
-                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0),
-            };
-            more.Click += (_, _) => { _limit += PageSize; Render(); };
-            Timeline.Children.Add(more);
-        }
+            Content = $"Show older changes ({_newest.Count - _limit:N0} more)",
+            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0),
+        };
+        more.Click += (_, _) =>
+        {
+            // Added below what is there, so the list does not jump back to the top.
+            int shown = _limit;
+            bool keyboard = more.FocusState == FocusState.Keyboard;
+            Timeline.Children.Remove(more);
+            _limit += PageSize;
+            int at = Timeline.Children.Count;
+            AppendRows(shown);
+            if (keyboard && Timeline.Children.Count > at && Timeline.Children[^1] is Button next)
+                next.Loaded += (_, _) => next.Focus(FocusState.Keyboard);
+        };
+        Timeline.Children.Add(more);
     }
 
     /// <summary>The row that offers Undo for each tweak PowerX applied and that is still on: the
@@ -126,7 +156,7 @@ public sealed partial class HistoryPage : Page
             button.IsEnabled = true;
         }
         if (result is null) return;
-        Render();
+        await LoadAsync();
         if (!result.Success)
             await Dialogs.InfoAsync("Change finished with an issue", result.Message ?? "Unknown error.");
         else if (def.Restart != RestartScope.None)
