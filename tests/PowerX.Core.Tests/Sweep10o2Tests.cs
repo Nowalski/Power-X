@@ -48,6 +48,27 @@ public class Sweep10o2Tests
         ChartMath.Highest([3, 90, double.NaN, 90, 12]).Should().Be(3);
     }
 
+    [Theory]
+    [InlineData(60)]
+    [InlineData(63)]
+    [InlineData(69)]
+    public void A_point_of_the_hour_chart_opens_its_own_ten_seconds(int newest)
+    {
+        var h = new ActivityHistory(20, TimeSpan.FromSeconds(10));
+        var ring = new BucketedRing(20, TimeSpan.FromSeconds(10));
+        for (int s = 0; s <= newest; s++)
+        {
+            double cpu = s is >= 30 and < 40 ? 90 : 5;
+            h.Add(Snap(P(1, "a.exe", cpu)), s * Second);
+            ring.Add(cpu, s * Second);
+        }
+        var points = ring.ToArray();
+        double back = ring.SecondsBack(points.Length - 1 - ChartMath.Highest(points));
+        long ticks = h.Newest(averaged: true) - (long)(back * Second);
+        ticks.Should().Be(30 * Second);
+        h.At(ticks)!.CpuPercent.Should().BeApproximately(90, 0.01);
+    }
+
     [Fact]
     public void A_marked_moment_stays_on_its_sample_until_it_leaves_the_chart()
     {

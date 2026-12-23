@@ -40,6 +40,10 @@ public sealed class ActivityHistory(int capacity, TimeSpan bucket, int top = 8)
     /// <summary>When the newest sample was taken, on the clock <see cref="Add"/> was given.</summary>
     public long LatestTicks => _lastAt;
 
+    /// <summary>The point a chart's age is counted back from: the newest sample, or, for a chart of
+    /// bucket averages (<see cref="BucketedRing.SecondsBack"/>), the start of the newest bucket.</summary>
+    public long Newest(bool averaged) => averaged && _lastAt != long.MinValue ? Floor(_lastAt) : _lastAt;
+
     /// <param name="snapshot">Every process now, with CPU and I/O since the previous snapshot.</param>
     /// <param name="at">When it was taken, in ticks of a clock that only goes forward.</param>
     public void Add(ProcessSnapshot snapshot, long at)

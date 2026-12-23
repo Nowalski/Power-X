@@ -8,7 +8,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <!-- The scroller spans both columns and its PageScrollStyle padding keeps its cards out of
+        <!-- The list spans both columns and its right padding keeps its cards out of
              the narrow one, so the rows above end at the same right edge as the cards below. -->
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -33,24 +33,33 @@
             <Button x:Name="RefreshButton" Grid.Column="3" Content="Rescan" Click="Refresh_Click" />
         </Grid>
 
-        <ScrollViewer x:Name="Scroller" Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
-            <StackPanel Spacing="6" Padding="0,0,0,16">
-                <InfoBar IsOpen="True" Severity="Informational" IsClosable="False"
-                         Message="Switching a task off never deletes it. PowerX labels the tasks it knows; for the rest it shows what they run and when. Tasks Windows needs cannot be switched off here." />
-                <TextBlock x:Name="EmptyText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" Margin="2,4,0,0" Visibility="Collapsed" />
-                <!-- A few hundred tasks, so only the rows on screen exist. The template is an empty
-                     holder: the page fills it as each row comes into view. -->
-                <ItemsRepeater x:Name="List" ElementPrepared="List_ElementPrepared" ElementClearing="List_ElementClearing">
-                    <ItemsRepeater.Layout>
-                        <StackLayout Spacing="6" />
-                    </ItemsRepeater.Layout>
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Spacing="6" />
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
-            </StackPanel>
-        </ScrollViewer>
+        <!-- A few hundred tasks, so only the rows on screen exist, in a ListView like the other long
+             lists. An ItemsRepeater under the note went blank when the scrollbar was dragged far. -->
+        <ListView x:Name="List" Grid.Row="2" Grid.ColumnSpan="2" Padding="0,0,16,16" SelectionMode="None"
+                  ContainerContentChanging="List_ContainerContentChanging">
+            <ListView.Header>
+                <StackPanel Spacing="6">
+                    <InfoBar IsOpen="True" Severity="Informational" IsClosable="False"
+                             Message="Switching a task off never deletes it. PowerX labels the tasks it knows; for the rest it shows what they run and when. Tasks Windows needs cannot be switched off here." />
+                    <TextBlock x:Name="EmptyText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" Margin="2,4,0,0" Visibility="Collapsed" />
+                </StackPanel>
+            </ListView.Header>
+            <ListView.ItemContainerTransitions>
+                <TransitionCollection />
+            </ListView.ItemContainerTransitions>
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="0,3" />
+                    <Setter Property="MinHeight" Value="0" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <!-- An empty holder: the page fills it as each row comes into view. -->
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Spacing="6" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
     </Grid>
 </Page>

@@ -87,16 +87,14 @@ public sealed class ActivityPanel : StackPanel
     private void ShowAt(double secondsBack)
     {
         var history = TelemetryHub.Instance.Activity;
-        long ticks = history.LatestTicks - (long)(secondsBack * TimeSpan.TicksPerSecond);
+        // The hour view counts from the start of its newest ten seconds, not from the newest sample.
+        // Counting from the sample marked the next ten seconds, so a peak was marked beside itself.
+        long ticks = history.Newest(ChartToolbar.ShowHour) - (long)(secondsBack * TimeSpan.TicksPerSecond);
         var moment = history.At(ticks);
         Show(moment);
         if (_chart is null) return;
         if (moment is null) { _chart.MarkedAge = null; return; }
-        long bucket = TelemetryHub.HourBucket.Ticks;
-        // The hour view counts from the start of its newest ten seconds, not from the newest sample.
-        _chart.MarkedAge = () => (ChartToolbar.ShowHour
-            ? (history.LatestTicks / bucket - ticks / bucket) * bucket
-            : history.LatestTicks - ticks) / (double)TimeSpan.TicksPerSecond;
+        _chart.MarkedAge = () => (history.Newest(ChartToolbar.ShowHour) - ticks) / (double)TimeSpan.TicksPerSecond;
     }
 
     private void Hide()

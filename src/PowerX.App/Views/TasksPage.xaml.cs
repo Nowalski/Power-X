@@ -18,6 +18,9 @@ public sealed partial class TasksPage : Page
     {
         public required ScheduledTaskInfo Task { get; set; }
         public string? Heading { get; init; }
+
+        /// <summary>What a screen reader calls the row.</summary>
+        public override string ToString() => Task.Name;
     }
 
     private List<TaskItem> _items = [];
@@ -26,7 +29,7 @@ public sealed partial class TasksPage : Page
     {
         InitializeComponent();
         PageLayout.CapListPage(this);
-        _typing.Tick += (_, _) => { _typing.Stop(); if (_loaded) ShowFromTop(); };
+        _typing.Tick += (_, _) => { _typing.Stop(); if (_loaded) Render(); };
         _ = LoadAsync();
     }
 
@@ -41,14 +44,7 @@ public sealed partial class TasksPage : Page
     }
 
     private readonly DispatcherTimer _typing = new() { Interval = TimeSpan.FromMilliseconds(180) };
-    private void Filter_Toggled(object sender, RoutedEventArgs e) { _reviewedOnly = ReviewedOnly.IsChecked == true; if (_loaded) ShowFromTop(); }
-
-    /// <summary>A new search or filter starts at its first result, not wherever the old list was.</summary>
-    private void ShowFromTop()
-    {
-        Scroller.ChangeView(null, 0, null, disableAnimation: true);
-        Render();
-    }
+    private void Filter_Toggled(object sender, RoutedEventArgs e) { _reviewedOnly = ReviewedOnly.IsChecked == true; if (_loaded) Render(); }
 
     /// <summary>Which load is the newest. A switch flipped during a load starts another, and the
     /// older one finishing last must not put the list (and the switches' idea of what is enabled)
@@ -133,13 +129,14 @@ public sealed partial class TasksPage : Page
         EmptyText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void List_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    private void List_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        var holder = (StackPanel)args.Element;
-        var item = _items[args.Index];
+        if (args.ItemContainer.ContentTemplateRoot is not StackPanel holder) return;
+        args.Handled = true;
         // Built new each time, never re-bound: a recycled switch given another task's state would
         // raise Toggled and switch a task the user did not touch.
         holder.Children.Clear();
+        if (args.InRecycleQueue || args.Item is not TaskItem item) return;
         if (item.Heading is { } heading)
             holder.Children.Add(new TextBlock
             {
@@ -149,9 +146,6 @@ public sealed partial class TasksPage : Page
             });
         holder.Children.Add(BuildRow(item.Task));
     }
-
-    private void List_ElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args) =>
-        ((StackPanel)args.Element).Children.Clear();
 
     private Border BuildRow(ScheduledTaskInfo t)
     {
