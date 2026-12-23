@@ -287,7 +287,7 @@ public sealed partial class SettingsPage : Page
             // Off the UI thread: Desktop may be a OneDrive folder. Through a new file and a rename,
             // because the name is predictable and a link planted at it would send an elevated write
             // into whatever it points at.
-            await Task.Run(() => File.Move(SafeFile.WriteNewTemp(path, md), path, overwrite: true));
+            await Task.Run(() => Replace(path, md));
             // Opened unelevated: the .md viewer is usually an editor, which should not
             // run as administrator just because PowerX does.
             var opened = PowerX.Core.Processes.ShellLauncher.Open(path);
@@ -298,6 +298,19 @@ public sealed partial class SettingsPage : Page
         {
             App.Log("SystemReport.Save", ex);
             await Info("Could not save the report", ex.Message);
+        }
+    }
+
+    /// <summary>Write through a new file and a rename, never into what is at the name already.
+    /// A failed rename takes the new file away again.</summary>
+    private static void Replace(string path, string text)
+    {
+        string tmp = SafeFile.WriteNewTemp(path, text);
+        try { File.Move(tmp, path, overwrite: true); }
+        catch (Exception)
+        {
+            try { File.Delete(tmp); } catch (Exception ex) { App.Log("Settings.Save", ex); }
+            throw;
         }
     }
 
@@ -382,7 +395,9 @@ public sealed partial class SettingsPage : Page
                 $"powerx-setup-{DateTime.Now:yyyy-MM-dd}.json", "json", "Save the setup file");
             if (string.IsNullOrEmpty(path)) return;
 
-            await File.WriteAllTextAsync(path, ConfigBundleService.ToJson(bundle));
+            // The suggested name is predictable, so no writing through whatever is already there.
+            string json = ConfigBundleService.ToJson(bundle);
+            await Task.Run(() => Replace(path, json));
             await Info("Exported", $"Saved {bundle.AppliedTweaks.Count} tweak{Fmt.S(bundle.AppliedTweaks.Count)} to\n{path}");
         }
         catch (Exception ex)
@@ -404,11 +419,11 @@ public sealed partial class SettingsPage : Page
             var bundle = ConfigBundleService.FromJson(await File.ReadAllTextAsync(path));
             if (bundle is null) { await Info("Not a setup file", "That file is not a PowerX setup export."); return; }
 
-            var installed = await Task.Run(() =>
+            // Planning reads the state of every tweak in the file, so it is off the UI thread too.
+            var plan = await Task.Run(() => ConfigBundleService.Plan(bundle,
                 new PowerX.Core.Debloat.AppInventory().Enumerate()
                     .Select(a => new InstalledAppLite(a.DisplayName, a.PackageFamilyName))
-                    .ToList());
-            var plan = ConfigBundleService.Plan(bundle, installed);
+                    .ToList()));
 
             if (!plan.AnyAction)
             {
