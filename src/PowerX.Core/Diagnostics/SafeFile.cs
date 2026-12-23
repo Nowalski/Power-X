@@ -72,6 +72,9 @@ public static partial class SafeFile
             try
             {
                 RandomAccess.Write(h, new UTF8Encoding(false).GetBytes(text), 0);
+                // On the disk before the caller swaps it in: the swap can reach the disk first,
+                // and a power cut in between left an empty file in place of the old one.
+                RandomAccess.FlushToDisk(h);
                 return tmp;
             }
             catch (Exception)

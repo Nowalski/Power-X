@@ -415,10 +415,19 @@ public static class CommandRunner
         }
         catch (Exception ex)
         {
-            onLine($"Could not start {name}: {ex.Message}");
-            return 1;
+            var (code, line) = StartFailure(name, ex);
+            onLine(line);
+            return code;
         }
     }
+
+    /// <summary>What a failed start means for the reset. A service that is turned off (Windows
+    /// Update, by the switch on the Tools page) was not running before either: leaving it that way
+    /// is right, and it made a reset that worked end as failed.</summary>
+    internal static (int Code, string Line) StartFailure(string name, Exception ex) =>
+        ex is InvalidOperationException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: 1058 } }   // ERROR_SERVICE_DISABLED
+            ? (0, $"{name} is turned off on this PC, so it was not started.")
+            : (1, $"Could not start {name}: {ex.Message}");
 
     /// <summary>
     /// It was <c>echo Y| chkdsk C: /f /r /x</c>. The prompt asks for the letter of the display
