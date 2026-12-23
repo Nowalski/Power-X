@@ -52,13 +52,20 @@ public sealed class NetworkUsageEtw : IDisposable
             var source = _session.Source;
             source.AllEvents += OnEvent;
 
-            _pump = new Thread(() => { try { source.Process(); } catch (Exception) { } })
+            var session = _session;
+            _pump = new Thread(() =>
+            {
+                try { source.Process(); } catch (Exception) { }
+                // Process returns when the session ends. If somebody else stopped it (another tool, or
+                // Windows), say so: it went on counting as running and the list stayed frozen.
+                if (ReferenceEquals(_session, session)) Running = false;
+            })
             {
                 IsBackground = true,
                 Name = "PowerX-ETW",
             };
+            Running = true;   // before the pump starts, which clears it when it ends
             _pump.Start();
-            Running = true;
             return true;
         }
         catch (Exception)

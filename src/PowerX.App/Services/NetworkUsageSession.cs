@@ -56,6 +56,12 @@ internal static class NetworkUsageSession
             {
                 if (_users > 0 && !_shutdown)
                 {
+                    if (_etw is { Running: false } ended)
+                    {
+                        // Stopped from outside: start a new one instead of handing out a dead one.
+                        _etw = null;
+                        ended.Dispose();
+                    }
                     if (_etw is null)
                     {
                         var etw = new NetworkUsageEtw();

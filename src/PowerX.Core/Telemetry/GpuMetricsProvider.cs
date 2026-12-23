@@ -84,7 +84,9 @@ public sealed class GpuMetricsProvider : IDisposable
             _broken = false;
             _primed = false;
             TryOpen();
-            if (_broken) return ProviderResult<GpuMetrics>.NotAvailable("GPU performance counters unavailable");
+            // Opened just now, it has one reading. A second one microseconds later gave a made-up
+            // load that went into the charts and the session's peak, so the figures start next time.
+            return ProviderResult<GpuMetrics>.NotAvailable("GPU performance counters unavailable");
         }
         try
         {
