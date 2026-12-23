@@ -36,8 +36,12 @@ public sealed partial class MainWindow
             if (VisibleOn(saved) is { } work)
             {
                 // The display may have switched to a lower resolution since.
-                var bounds = new RectInt32(saved.X, saved.Y,
-                    Math.Min(saved.Width, work.Width), Math.Min(saved.Height, work.Height));
+                const int border = 16, strip = 24;   // border: the invisible resize border
+                bool rightEnd = DisplayArea.GetFromRect(new RectInt32(saved.X + saved.Width - border - strip, saved.Y, strip, 40),
+                    DisplayAreaFallback.None) is not null;
+                var (x, y, w, h) = PowerX.Core.Appearance.WindowFit.Place(saved.X, saved.Y, saved.Width, saved.Height,
+                    work.X, work.Y, work.Width, work.Height, rightEnd);
+                var bounds = new RectInt32(x, y, w, h);
                 AppWindow.MoveAndResize(bounds);
                 // The window starts on the main display. Moving it to one with another scale makes
                 // Windows rescale it on the way (WM_DPICHANGED), after the size asked for, so a
