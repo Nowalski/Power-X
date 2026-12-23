@@ -42,7 +42,7 @@ public sealed partial class TweaksPage : Page
         base.OnNavigatedTo(e);
         TweakSession.Changed += Session_Changed;
         // A change started here (or in Settings) may have finished while the page was away.
-        Rebuild();
+        _ = RebuildAsync();
         ApplyBusy();
     }
 
@@ -54,7 +54,7 @@ public sealed partial class TweaksPage : Page
 
     private void Session_Changed(object? sender, EventArgs e)
     {
-        if (!TweakSession.Busy) RefreshRows();
+        if (!TweakSession.Busy) _ = RefreshRowsAsync();
         ApplyBusy();
     }
 
@@ -270,7 +270,7 @@ public sealed partial class TweaksPage : Page
         {
             // Only what PowerX applied: a setting Windows, a policy or another tool turned on is
             // not PowerX's to undo.
-            ids = _engine.RestoreTargets();
+            ids = await Task.Run(() => _engine.RestoreTargets());
             willChange.AddRange(ids.Select(id => _engine.Find(id)!.Name));
         }
         else
@@ -279,11 +279,10 @@ public sealed partial class TweaksPage : Page
             // passed on as well, so each one came back as a failure ("Not applicable to Windows
             // build ...") in the summary and in Change history after a profile that had worked.
             var run = new List<string>();
-            var ctx = TweakContext.Detect();
+            var states = (await TweakSession.DetectAsync()).ToDictionary(s => s.Definition.Id, StringComparer.Ordinal);
             foreach (var id in profile.TweakIds)
             {
-                if (_engine.Find(id) is null) continue;
-                var st = _engine.GetStatus(id, ctx);
+                if (!states.TryGetValue(id, out var st)) continue;
                 switch (st.State)
                 {
                     case TweakState.Applied: already++; run.Add(id); break;
@@ -379,26 +378,51 @@ public sealed partial class TweaksPage : Page
     /// only a visit or a finished change can alter them, and reading ~100 tweaks from the registry
     /// and service manager on every key made typing lag.</summary>
     private IReadOnlyList<TweakStatus> _statuses = [];
+    private int _readGen;
 
-    private void Rebuild()
+    /// <summary>Read every tweak's state off the UI thread. False when a newer read has started
+    /// meanwhile, or this one failed (the summary line then says so).</summary>
+    private async Task<bool> ReadStatusesAsync()
     {
-        _statuses = _engine.GetAllStatus();
-        RenderList();
+        int gen = ++_readGen;
+        try
+        {
+            var statuses = await TweakSession.DetectAsync();
+            if (gen != _readGen) return false;
+            _statuses = statuses;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            App.Log("Tweaks.Read", ex);
+            if (gen == _readGen) Summary.Text = "The tweaks could not be read: " + ex.Message;
+            return false;
+        }
+    }
+
+    private async Task RebuildAsync()
+    {
+        if (_statuses.Count == 0) Summary.Text = "Reading the tweaks…";
+        if (await ReadStatusesAsync()) Refilter();
     }
 
     /// <summary>After a change: the same rows with their new states, updated where they are. Which
     /// rows are shown does not depend on a state, and rebuilding them all took the keyboard focus
     /// off the switch that had just been flipped.</summary>
-    private void RefreshRows()
+    private async Task RefreshRowsAsync()
     {
-        _statuses = _engine.GetAllStatus();
+        if (!await ReadStatusesAsync()) return;
+        // The first read may still have been under way when the change ended.
+        if (_rows.Count == 0) { Refilter(); return; }
         foreach (var status in _statuses)
             if (_rows.TryGetValue(status.Definition.Id, out var row)) ShowState(row, status);
         UpdateSummary();
+        ApplyBusy();
     }
 
     private void Refilter()
     {
+        if (_statuses.Count == 0) return;   // still being read; the box is applied when it is in
         RenderList();
         ApplyBusy();   // while a change runs, the summary line goes on saying what it is doing
     }
