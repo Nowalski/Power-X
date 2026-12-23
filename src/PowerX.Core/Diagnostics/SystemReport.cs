@@ -33,13 +33,6 @@ public static class SystemReport
         var opt = options ?? new ReportOptions();
         var sb = new StringBuilder();
 
-        sb.AppendLine("# PowerX system report");
-        sb.AppendLine();
-        sb.AppendLine($"Generated {Day(DateTimeOffset.Now)} {DateTimeOffset.Now.ToString("HH:mm", Inv)} by PowerX "
-                    + $"{typeof(SystemReport).Assembly.GetName().Version?.ToString(3)}.");
-        if (opt.Redact)
-            sb.AppendLine("User name, machine name and MAC addresses are redacted.");
-        sb.AppendLine();
 
         // Each section below is independent read-only work (registry, WMI, event logs, WER/minidump
         // files) that touches nothing another section touches, so they run concurrently on the thread
@@ -67,8 +60,23 @@ public static class SystemReport
         foreach (var t in sectionTasks) sb.Append(t.Result);
         if (crashesTask is not null) sb.Append(crashesTask.Result);
 
-        var text = sb.ToString();
-        return opt.Redact ? Scrub(text) : text;
+        // The header goes on after scrubbing: with an account called "User" it came out as
+        // "<user> name, machine name and MAC addresses are redacted".
+        var body = sb.ToString();
+        return Header(opt.Redact) + (opt.Redact ? Scrub(body) : body);
+    }
+
+    private static string Header(bool redacted)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# PowerX system report");
+        sb.AppendLine();
+        sb.AppendLine($"Generated {Day(DateTimeOffset.Now)} {DateTimeOffset.Now.ToString("HH:mm", Inv)} by PowerX "
+                    + $"{typeof(SystemReport).Assembly.GetName().Version?.ToString(3)}.");
+        if (redacted)
+            sb.AppendLine("User name, machine name and MAC addresses are redacted.");
+        sb.AppendLine();
+        return sb.ToString();
     }
 
     private static string RenderSection(string title, Func<string> body)
@@ -324,6 +332,15 @@ public static class SystemReport
         try { profile = Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\', '/')); }
         catch { /* no profile path */ }
 
+        return Scrub(text, user, machine, profile);
+    }
+
+    /// <summary>Account names that say nothing about who it is, and are ordinary words in a
+    /// report ("User Account Control"): only their folder paths are redacted.</summary>
+    private static readonly string[] GenericNames = ["user", "admin", "administrator", "owner"];
+
+    internal static string Scrub(string text, string user, string machine, string profile)
+    {
         // Path forms first — these are exact and must always be scrubbed, whatever the name is.
         foreach (var name in new[] { user, profile }.Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
             text = text.Replace($@"\{name}\", @"\<user>\", StringComparison.OrdinalIgnoreCase)
@@ -333,7 +350,7 @@ public static class SystemReport
         {
             // Whole-word only, so a short login name ("sam", "admin") does not eat a substring
             // of an unrelated word ("Samsung", "administrator") in an event-log message.
-            if (user.Length >= 2)
+            if (user.Length >= 2 && !GenericNames.Contains(user, StringComparer.OrdinalIgnoreCase))
                 text = Regex.Replace(text, $@"\b{Regex.Escape(user)}\b", "<user>",
                     RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(250));
             if (machine.Length >= 2)
