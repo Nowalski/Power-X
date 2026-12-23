@@ -47,6 +47,9 @@ public sealed record SnapshotDiff(
     DateTimeOffset FromWhen, DateTimeOffset ToWhen, IReadOnlyList<SnapshotChange> Changes)
 {
     public bool Any => Changes.Count > 0;
+
+    /// <summary>Categories left out because one of the two snapshots could not read them.</summary>
+    public IReadOnlyList<SnapshotCategory> NotCompared { get; init; } = [];
 }
 
 /// <summary>
@@ -194,6 +197,9 @@ public static class SystemSnapshot
                 provider is { Length: > 0 } and not "Microsoft" ? $"{name} ({provider})" : name,
                 ver));
         }
+        // As for scheduled tasks: Windows always has drivers, so none means the query failed,
+        // not that every one of them was removed.
+        if (list.Count == 0) throw new InvalidOperationException("Windows returned no drivers.");
         // de-dup by key, keep highest version string
         return list.GroupBy(i => i.Key)
                    .Select(g => g.OrderByDescending(i => i.State, StringComparer.OrdinalIgnoreCase).First())
@@ -318,10 +324,15 @@ public static class SystemSnapshot
         var fromSources = CoveredStartupSources(from);
         var toSources = CoveredStartupSources(to);
 
+        var notCompared = new List<SnapshotCategory>();
         foreach (SnapshotCategory cat in Enum.GetValues<SnapshotCategory>())
         {
             // A category one side could not read says nothing about what changed.
-            if (from.FailedCategories?.Contains(cat) == true || to.FailedCategories?.Contains(cat) == true) continue;
+            if (from.FailedCategories?.Contains(cat) == true || to.FailedCategories?.Contains(cat) == true)
+            {
+                notCompared.Add(cat);
+                continue;
+            }
 
             // Two entries can legitimately share a key (an installer that registers the same
             // display name twice), so collapse rather than let ToDictionary throw.
@@ -352,7 +363,7 @@ public static class SystemSnapshot
             .ThenBy(c => c.Label, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        return new SnapshotDiff(from.TakenAt, to.TakenAt, changes);
+        return new SnapshotDiff(from.TakenAt, to.TakenAt, changes) { NotCompared = notCompared };
     }
 
     /// <summary>

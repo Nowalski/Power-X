@@ -136,13 +136,21 @@ public sealed partial class ChangesPage : Page
     {
         List.Children.Clear();
         int n = diff.Changes.Count;
-        Summary.Text = n == 0
-            ? "No configuration changes between these two snapshots."
-            : $"{n} change{(n == 1 ? "" : "s")} between {Stamp(diff.FromWhen, diff)} and {Stamp(diff.ToWhen, diff)}.";
+        // What one side could not read was never compared, so it must not count as unchanged.
+        var skipped = diff.NotCompared;
+        string gap = skipped.Count == 0 ? ""
+            : $"Not compared, because one of the snapshots could not read them: {string.Join(", ", skipped.Select(c => CategoryName(c)))}.";
+        Summary.Text = (n == 0
+            ? skipped.Count == 0 ? "No configuration changes between these two snapshots."
+                                 : "No changes in what could be compared."
+            : $"{n} change{(n == 1 ? "" : "s")} between {Stamp(diff.FromWhen, diff)} and {Stamp(diff.ToWhen, diff)}.")
+            + (gap.Length > 0 ? " " + gap : "");
 
         if (n == 0)
         {
-            ShowNote("Startup entries, scheduled tasks, services, programs, drivers and tweaks all match.");
+            ShowNote(skipped.Count == 0
+                ? "Startup entries, scheduled tasks, services, programs, drivers and tweaks all match."
+                : "Everything that could be compared matches.");
             return;
         }
 
