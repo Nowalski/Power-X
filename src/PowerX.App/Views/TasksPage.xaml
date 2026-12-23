@@ -37,8 +37,22 @@
             <Button x:Name="RefreshButton" Grid.Column="3" Content="Rescan" Click="Refresh_Click" />
         </Grid>
 
-        <ScrollViewer Grid.Row="3" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
-            <StackPanel x:Name="List" Spacing="6" Padding="0,0,0,16" />
+        <ScrollViewer x:Name="Scroller" Grid.Row="3" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
+            <StackPanel Padding="0,0,0,16">
+                <TextBlock x:Name="EmptyText" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" Margin="2,4,0,0" Visibility="Collapsed" />
+                <!-- A few hundred tasks, so only the rows on screen exist. The template is an empty
+                     holder: the page fills it as each row comes into view. -->
+                <ItemsRepeater x:Name="List" ElementPrepared="List_ElementPrepared" ElementClearing="List_ElementClearing">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="6" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Spacing="6" />
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </Page>

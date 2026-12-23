@@ -13,11 +13,20 @@ public sealed partial class TasksPage : Page
     private bool _reviewedOnly;
     private bool _loaded;
 
+    /// <summary>One row of the list. The first row of a group carries the group's heading.</summary>
+    private sealed class TaskItem
+    {
+        public required ScheduledTaskInfo Task { get; set; }
+        public string? Heading { get; init; }
+    }
+
+    private List<TaskItem> _items = [];
+
     public TasksPage()
     {
         InitializeComponent();
         PageLayout.CapListPage(this);
-        _typing.Tick += (_, _) => { _typing.Stop(); if (_loaded) Render(); };
+        _typing.Tick += (_, _) => { _typing.Stop(); if (_loaded) ShowFromTop(); };
         _ = LoadAsync();
     }
 
@@ -25,14 +34,21 @@ public sealed partial class TasksPage : Page
     private void Filter_Changed(object sender, TextChangedEventArgs e)
     {
         _filter = Filter.Text.Trim();
-        // Every task is a row built in code, a few hundred of them, so the list is rebuilt when
-        // the typing pauses rather than on every letter.
+        // A few hundred tasks: the list is filtered and sorted again when the typing pauses
+        // rather than on every letter.
         _typing.Stop();
         _typing.Start();
     }
 
     private readonly DispatcherTimer _typing = new() { Interval = TimeSpan.FromMilliseconds(180) };
-    private void Filter_Toggled(object sender, RoutedEventArgs e) { _reviewedOnly = ReviewedOnly.IsChecked == true; if (_loaded) Render(); }
+    private void Filter_Toggled(object sender, RoutedEventArgs e) { _reviewedOnly = ReviewedOnly.IsChecked == true; if (_loaded) ShowFromTop(); }
+
+    /// <summary>A new search or filter starts at its first result, not wherever the old list was.</summary>
+    private void ShowFromTop()
+    {
+        Scroller.ChangeView(null, 0, null, disableAnimation: true);
+        Render();
+    }
 
     /// <summary>Which load is the newest. A switch flipped during a load starts another, and the
     /// older one finishing last must not put the list (and the switches' idea of what is enabled)
@@ -92,27 +108,42 @@ public sealed partial class TasksPage : Page
                 t.Path.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 t.Action.Contains(_filter, StringComparison.OrdinalIgnoreCase));
 
-        List.Children.Clear();
+        var items = new List<TaskItem>();
         var order = new[] { TaskStance.Telemetry, TaskStance.Optional, TaskStance.Unreviewed, TaskStance.KeepSystem };
         foreach (var stance in order)
         {
-            var items = shown.Where(t => t.Stance == stance)
+            var group = shown.Where(t => t.Stance == stance)
                              .OrderBy(t => t.Folder, StringComparer.OrdinalIgnoreCase)
                              .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
                              .ToList();
-            if (items.Count == 0) continue;
-
-            List.Children.Add(new TextBlock
-            {
-                Text = $"{StanceHeading(stance)}  ({items.Count})",
-                Style = (Style)AppResources.Get("SectionHeaderStyle"),
-                Margin = new Thickness(2, 12, 0, 2),
-            });
-            foreach (var t in items) List.Children.Add(BuildRow(t));
+            for (int i = 0; i < group.Count; i++)
+                items.Add(new TaskItem { Task = group[i], Heading = i == 0 ? $"{StanceHeading(stance)}  ({group.Count})" : null });
         }
-        if (List.Children.Count == 0)
-            List.Children.Add(new TextBlock { Text = Fmt.NoMatch("tasks", _filter, _all.Count, "No scheduled tasks were found. Press Rescan to read them again.", _reviewedOnly ? "turn off Reviewed only" : null), TextWrapping = TextWrapping.Wrap, Style = (Style)AppResources.Get("MutedStyle") });
+        _items = items;
+        List.ItemsSource = items;
+        EmptyText.Text = Fmt.NoMatch("tasks", _filter, _all.Count, "No scheduled tasks were found. Press Rescan to read them again.", _reviewedOnly ? "turn off Reviewed only" : null);
+        EmptyText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private void List_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        var holder = (StackPanel)args.Element;
+        var item = _items[args.Index];
+        // Built new each time, never re-bound: a recycled switch given another task's state would
+        // raise Toggled and switch a task the user did not touch.
+        holder.Children.Clear();
+        if (item.Heading is { } heading)
+            holder.Children.Add(new TextBlock
+            {
+                Text = heading,
+                Style = (Style)AppResources.Get("SectionHeaderStyle"),
+                Margin = new Thickness(2, args.Index == 0 ? 0 : 12, 0, 2),
+            });
+        holder.Children.Add(BuildRow(item.Task));
+    }
+
+    private void List_ElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args) =>
+        ((StackPanel)args.Element).Children.Clear();
 
     private Border BuildRow(ScheduledTaskInfo t)
     {
@@ -192,7 +223,7 @@ public sealed partial class TasksPage : Page
         Grid.SetColumn(text, 0); Grid.SetColumn(toggle, 1);
         grid.Children.Add(text); grid.Children.Add(toggle);
 
-        return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = grid };
+        return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Child = grid };
     }
 
     private async void Toggle_Toggled(object sender, RoutedEventArgs e)
@@ -222,6 +253,9 @@ public sealed partial class TasksPage : Page
         var changed = t with { Enabled = sw.IsOn };
         sw.Tag = changed;
         _all = _all.Select(x => x.Path == t.Path ? changed : x).ToList();
+        // The row is built again from this when it scrolls back into view.
+        foreach (var item in _items)
+            if (item.Task.Path == t.Path) item.Task = changed;
         if (_loading) await LoadAsync();   // the running rescan may have read it before the change
         else UpdateSummary();
     }
