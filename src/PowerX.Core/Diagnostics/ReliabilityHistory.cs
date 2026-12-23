@@ -85,6 +85,12 @@ public sealed record ReliabilitySummary
     public int AppFailures => Records.Count(r => r.Category == ReliabilityCategory.AppFailure);
     public int WindowsFailures => Records.Count(r => r.Category == ReliabilityCategory.WindowsFailure);
     public int FailedUpdates => Records.Count(r => r.Category == ReliabilityCategory.Update && r.Failed);
+    /// <summary>False when the System log's restart history could not be read: the counts and
+    /// list from it are then empty without meaning nothing happened.</summary>
+    public bool PowerHistoryRead { get; init; } = true;
+    /// <summary>False when Reliability Monitor's records could not be read.</summary>
+    public bool RecordsRead { get; init; } = true;
+
     public double? CurrentStability => Stability.Count == 0 ? null : Stability[^1].Index;
 }
 
@@ -105,9 +111,13 @@ public static class ReliabilityHistory
         TimeSpan uptime = TimeSpan.FromMilliseconds(Environment.TickCount64);
         DateTimeOffset lastBoot = DateTimeOffset.Now - uptime;
 
+        // A reader that fails says so with a note.
         var power = ReadPowerEvents(since, notes);
+        bool powerRead = notes.Count == 0;
         ct.ThrowIfCancellationRequested();
+        int before = notes.Count;
         var records = ReadRecords(since, notes);
+        bool recordsRead = notes.Count == before;
         ct.ThrowIfCancellationRequested();
         var stability = ReadStability(since, notes);
         ct.ThrowIfCancellationRequested();
@@ -132,6 +142,8 @@ public static class ReliabilityHistory
             LastUpdateTitle = lastUpdate?.Product,
             PendingReboot = pending,
             Notes = notes,
+            PowerHistoryRead = powerRead,
+            RecordsRead = recordsRead,
         };
     }
 
@@ -422,13 +434,15 @@ public static class ReliabilityHistory
             sb.AppendLine(CultureInfo.InvariantCulture, $"Last start:            {lb:yyyy-MM-dd HH:mm} (up {FormatSpan(s.Uptime)})");
         if (s.CurrentStability is { } st)
             sb.AppendLine(CultureInfo.InvariantCulture, $"Stability index:       {st:0.0} / 10");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"Unexpected shutdowns:  {s.UnexpectedShutdowns}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"App failures:          {s.AppFailures}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"Windows failures:      {s.WindowsFailures}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"Failed updates:        {s.FailedUpdates}");
+        // A count from a source that could not be read is not zero.
+        string Count(bool read, int n) => read ? n.ToString(CultureInfo.InvariantCulture) : "could not be read";
+        sb.AppendLine("Unexpected shutdowns:  " + Count(s.PowerHistoryRead, s.UnexpectedShutdowns));
+        sb.AppendLine("App failures:          " + Count(s.RecordsRead, s.AppFailures));
+        sb.AppendLine("Windows failures:      " + Count(s.RecordsRead, s.WindowsFailures));
+        sb.AppendLine("Failed updates:        " + Count(s.RecordsRead, s.FailedUpdates));
         sb.AppendLine("Last update installed: " + (s.LastUpdateInstalled is { } lu
             ? lu.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + "  " + s.LastUpdateTitle
-            : "none recorded in this period"));
+            : s.RecordsRead ? "none recorded in this period" : "could not be read"));
         sb.AppendLine("Restart pending:       " + (s.PendingReboot.Pending ? "yes" : "no"));
         foreach (var r in s.PendingReboot.Reasons) sb.AppendLine("  - " + r);
 

@@ -96,7 +96,10 @@ public sealed partial class ReliabilityPage : Page
 
     private void Render(ReliabilitySummary s)
     {
-        Summary.Text = s.UnexpectedShutdowns == 0 && s.AppFailures == 0 && s.WindowsFailures == 0 && s.FailedUpdates == 0
+        bool allRead = s.PowerHistoryRead && s.RecordsRead;
+        Summary.Text = !allRead
+            ? $"Not all of the last {_days} days' history could be read, so this is not an all-clear. The reasons are at the bottom of the page."
+            : s.UnexpectedShutdowns == 0 && s.AppFailures == 0 && s.WindowsFailures == 0 && s.FailedUpdates == 0
             ? $"No crashes, unexpected shutdowns or failed updates in the last {_days} days."
             : $"In the last {_days} days: {Plural(s.UnexpectedShutdowns, "unexpected shutdown")}, "
               + $"{Plural(s.AppFailures, "app failure")}, {Plural(s.WindowsFailures, "Windows failure")} "
@@ -114,13 +117,17 @@ public sealed partial class ReliabilityPage : Page
             s.Uptime.TotalDays >= 14 ? "Long uptimes are fine, but some updates only finish on a restart. With Fast Startup on, Shut down does not reset this; Restart does (or turn Fast Startup off in Tweaks > Power)." : null));
         Tiles.Children.Add(Tile("Stability", s.CurrentStability is { } st ? $"{st:0.0} / 10" : "n/a",
             s.CurrentStability is null ? "no score recorded" : "Reliability Monitor", s.CurrentStability is < 5 ? Bad : s.CurrentStability is < 8 ? Warn : null));
-        Tiles.Children.Add(Tile("Unexpected shutdowns", s.UnexpectedShutdowns.ToString(CultureInfo.CurrentCulture), $"last {_days} days",
+        // A count from a source that could not be read is "n/a", not 0.
+        Tiles.Children.Add(Tile("Unexpected shutdowns", s.PowerHistoryRead ? s.UnexpectedShutdowns.ToString(CultureInfo.CurrentCulture) : "n/a",
+            s.PowerHistoryRead ? $"last {_days} days" : "could not be read",
             s.UnexpectedShutdowns > 0 ? Bad : null));
-        Tiles.Children.Add(Tile("App failures", s.AppFailures.ToString(CultureInfo.CurrentCulture), "crashes and hangs",
+        Tiles.Children.Add(Tile("App failures", s.RecordsRead ? s.AppFailures.ToString(CultureInfo.CurrentCulture) : "n/a",
+            s.RecordsRead ? "crashes and hangs" : "could not be read",
             s.AppFailures >= 5 ? Warn : null));
-        Tiles.Children.Add(Tile("Last update", s.LastUpdateInstalled is { } lu ? Ago(lu) : "none",
+        Tiles.Children.Add(Tile("Last update", s.LastUpdateInstalled is { } lu ? Ago(lu) : s.RecordsRead ? "none" : "n/a",
             s.FailedUpdates > 0 ? Plural(s.FailedUpdates, "failed update")
-                : s.LastUpdateInstalled is null ? "no install recorded" : "installed by Windows Update",
+                : s.LastUpdateInstalled is not null ? "installed by Windows Update"
+                : s.RecordsRead ? "no install recorded" : "could not be read",
             null, s.LastUpdateTitle, subWarn: s.FailedUpdates > 0));
 
         // Stability: one point per day. The chart needs two points to draw a line.
@@ -137,7 +144,8 @@ public sealed partial class ReliabilityPage : Page
             e.IsProblem ? Bad : e.Kind == PowerX.Core.Diagnostics.PowerEventKind.Startup ? Good : Quiet)).ToList();
         PowerList.ItemsSource = power;
         PowerEmpty.Visibility = power.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        PowerEmpty.Text = "No starts or shutdowns were logged in this period.";
+        PowerEmpty.Text = s.PowerHistoryRead ? "No starts or shutdowns were logged in this period."
+            : "The restart history could not be read.";
 
         RenderRecords();
 
@@ -166,7 +174,8 @@ public sealed partial class ReliabilityPage : Page
                 : r.Category == ReliabilityCategory.Update ? Good : Neutral)).ToList();
         RecordList.ItemsSource = rows;
         RecordsEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        RecordsEmpty.Text = kind == "problems"
+        RecordsEmpty.Text = !_summary.RecordsRead ? "Reliability Monitor's records could not be read."
+            : kind == "problems"
             ? "Nothing crashed, hung or failed to install in this period."
             : "No records of this kind in this period.";
     }
