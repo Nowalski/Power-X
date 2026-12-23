@@ -55,6 +55,7 @@ public sealed partial class ProcessesPage : Page
     private bool _pointerOverList;
     private DateTime _holdUntil;
     private static readonly TimeSpan HoldAfterLeave = TimeSpan.FromSeconds(1.2);
+    private static readonly TimeSpan HoldAfterReveal = TimeSpan.FromSeconds(6);
 
     // The tiles show the last minute.
     private const int SparkSamples = 60;
@@ -131,6 +132,8 @@ public sealed partial class ProcessesPage : Page
             SetExpanded(group.Key, true);
         if (!_ranks.TryGetValue(key, out int at)) return;   // it has exited
         SelectKey(key);
+        // The next refreshes would re-rank the line out of view before it had been found.
+        _holdUntil = DateTime.UtcNow + HoldAfterReveal;
         // The list has no rows on screen yet on a first visit.
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
@@ -431,7 +434,13 @@ public sealed partial class ProcessesPage : Page
         _shownSnap = snap;
         _shownGpu = TelemetryHub.Instance.LastGpu?.Value?.ByProcess;
         _shownCpu = TelemetryHub.Instance.LastCpu?.Value?.TotalUsagePercent;
+        _shownWindows = null;
     }
+
+    // Which processes have a window and which do not answer: scanned once for each snapshot, when
+    // the list first needs it. A frozen list keeps it with its other values, and a sort, a filter
+    // or a group opening does not go through every window again.
+    private WindowScan? _shownWindows;
 
     /// <summary>
     /// Filter and sort <paramref name="snap"/> into lines and write them into the slots. When the
@@ -470,7 +479,7 @@ public sealed partial class ProcessesPage : Page
             shown.Add(p);
         }
 
-        var windows = DemoData.Active ? DemoData.Windows(shown) : WindowOwners.Scan();
+        var windows = _shownWindows ??= DemoData.Active ? DemoData.Windows(snap.Processes) : WindowOwners.Scan();
         _hung = windows.Hung;
         _lines.Clear();
         var order = SortOrder(hold);
