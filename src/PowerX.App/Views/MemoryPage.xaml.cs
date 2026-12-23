@@ -137,6 +137,7 @@ public sealed partial class MemoryPage : Page
             Sub.Text = "Not available";
             Composition.SetSegments([]);
             Legend.Visibility = Visibility.Collapsed;
+            foreach (var row in _breakdown) row.Value = "—";
             return;
         }
 

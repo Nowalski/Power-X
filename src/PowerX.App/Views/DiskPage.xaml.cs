@@ -98,6 +98,13 @@ public sealed partial class DiskPage : Page
     {
         if (_cards.Count != m.Disks.Count || m.Disks.Any(d => !_cards.ContainsKey(d.Number)))
         {
+            // A disk came or went. Its number may now belong to another drive, which would be shown
+            // under the old one's model and size: ask again, and show neither until the answer is in.
+            if (_cards.Count > 0)
+            {
+                _hardware = [];
+                _ = LoadHardwareAsync();
+            }
             _cards.Clear();
             Disks.Children.Clear();
             foreach (var d in m.Disks) Disks.Children.Add((_cards[d.Number] = MakeCard()).Root);

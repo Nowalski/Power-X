@@ -299,6 +299,7 @@ public sealed partial class HomePage : Page
         }
         else if (hub.LastCpu is not null)
         {
+            CpuGauge.Value = 0;   // no arc left over from the last sample
             CpuGauge.ValueText = "n/a";
             CpuDetail.Text = hub.LastCpu.Detail ?? "CPU data unavailable";
         }

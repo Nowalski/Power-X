@@ -64,6 +64,7 @@ public sealed partial class CpuPage : Page
             Gauge.Value = 0;   // no arc left over from the last sample
             Gauge.ValueText = "n/a";
             OverallSub.Text = "";
+            _cores.Clear();   // the last sample's bars would read as current ones
             Detail.Text = "Windows did not return processor usage. PowerX keeps trying.";
             return;
         }
