@@ -80,6 +80,11 @@ public sealed partial class CpuPage : Page
         while (_cores.Count < per.Count) _cores.Add(new CoreVm(_cores.Count));
         while (_cores.Count > per.Count) _cores.RemoveAt(_cores.Count - 1);
         for (int i = 0; i < per.Count; i++) _cores[i].Usage = per[i];
+
+        // The two cards end on one line, as on Memory and GPU. Not with very many processors: the
+        // specification card would be stretched to a tall, mostly empty box.
+        var align = per.Count <= 32 ? Microsoft.UI.Xaml.VerticalAlignment.Stretch : Microsoft.UI.Xaml.VerticalAlignment.Top;
+        SpecCard.VerticalAlignment = CoresCard.VerticalAlignment = align;
     }
 
     private void DrawChart()

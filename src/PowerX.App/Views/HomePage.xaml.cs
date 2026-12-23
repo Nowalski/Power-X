@@ -321,8 +321,10 @@ public sealed partial class HomePage : Page
         if (hub.LastGpu?.Value is { } gpu)
         {
             GpuValue.Text = $"{gpu.UtilizationPercent:0}%";
-            GpuDetail.Text = gpu.Engines.Count > 0
-                ? $"{gpu.Engines[0].Engine} · VRAM {Fmt.Bytes(gpu.DedicatedMemoryUsed)}"
+            // The GPU page's words: an engine's name alone read as busy when everything was idle.
+            string busiest = GpuEngineList.Busiest(gpu.Engines);
+            GpuDetail.Text = busiest.Length > 0
+                ? $"{busiest} · VRAM {Fmt.Bytes(gpu.DedicatedMemoryUsed)}"
                 : $"VRAM {Fmt.Bytes(gpu.DedicatedMemoryUsed)}";
             GpuSpark.SetData(hub.GpuHistory.ToArray(), 100);
         }

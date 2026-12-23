@@ -32,9 +32,12 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" MinWidth="120" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4">
+                    <!-- A fixed width: the chart starts at the same x on every monitor page, and a longer
+                         line under the gauge wraps instead of squeezing the chart. -->
+                    <StackPanel Grid.Column="0" Width="132" VerticalAlignment="Center" Spacing="4">
                         <ctl:RingGauge x:Name="Gauge" Resource="Gpu" Caption="load" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="OverallSub" Style="{StaticResource MutedStyle}" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverallSub" Style="{StaticResource MutedStyle}" HorizontalAlignment="Center"
+                                   TextWrapping="Wrap" TextAlignment="Center" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
                         <ctl:AreaChart x:Name="Spark" Height="160" />

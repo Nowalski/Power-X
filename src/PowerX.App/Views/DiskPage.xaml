@@ -23,9 +23,12 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" MinWidth="120" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4">
+                    <!-- A fixed width: the chart starts at the same x on every monitor page, and a longer
+                         line under the gauge wraps instead of squeezing the chart. -->
+                    <StackPanel Grid.Column="0" Width="132" VerticalAlignment="Center" Spacing="4">
                         <ctl:RingGauge x:Name="Gauge" Resource="Disk" Caption="active" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="Sub" Style="{StaticResource MutedStyle}" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="Sub" Style="{StaticResource MutedStyle}" HorizontalAlignment="Center"
+                                   TextWrapping="Wrap" TextAlignment="Center" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -40,9 +43,10 @@
             </Border>
 
             <Border Style="{StaticResource CardStyle}">
-                <Grid RowSpacing="10" ColumnSpacing="14">
+                <!-- The same column and gap as the gauge above, so the three charts start in line. -->
+                <Grid RowSpacing="10" ColumnSpacing="24">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" MinWidth="118" />
+                        <ColumnDefinition Width="132" />
                         <ColumnDefinition Width="*" MinWidth="120" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>

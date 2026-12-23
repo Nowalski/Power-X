@@ -19,7 +19,9 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" MinWidth="120" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4">
+                    <!-- A fixed width: the chart starts at the same x on every monitor page, and a longer
+                         line under the gauge wraps instead of squeezing the chart. -->
+                    <StackPanel Grid.Column="0" Width="132" VerticalAlignment="Center" Spacing="4">
                         <ctl:RingGauge x:Name="Gauge" Resource="Memory" Caption="in use" HorizontalAlignment="Center" />
                         <TextBlock x:Name="Sub" Style="{StaticResource MutedStyle}" HorizontalAlignment="Center"
                                    TextWrapping="Wrap" TextAlignment="Center" />
