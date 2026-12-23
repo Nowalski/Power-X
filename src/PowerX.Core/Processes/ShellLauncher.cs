@@ -60,6 +60,29 @@ public static partial class ShellLauncher
         Uri.TryCreate(target.Trim(), UriKind.Absolute, out var u) &&
         u.Scheme.Equals("ms-settings", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Open a folder, or the folder a file is in with the file selected, in Explorer with
+    /// the user's normal rights where possible.</summary>
+    public static ActionResult ShowInExplorer(string path, bool folder)
+    {
+        try
+        {
+            // By full path: a bare "explorer.exe" is searched for in the current directory first.
+            // Explorer is started itself, also for a folder: opening the folder through the shell
+            // runs whatever the user's registry names as the program for folders, as administrator.
+            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            string args = ExplorerArgs(path, folder);
+            if (StartUnelevated(explorer, args).Success) return ActionResult.Ok;
+            Process.Start(new ProcessStartInfo(explorer, args) { UseShellExecute = false })?.Dispose();
+            return ActionResult.Ok;
+        }
+        catch (Exception ex) { return ActionResult.Fail(ex.Message); }
+    }
+
+    /// <summary>The backslash after a folder matters: without it "setup" beside a setup.exe can
+    /// be taken for the program.</summary>
+    internal static string ExplorerArgs(string path, bool folder) =>
+        folder ? $"\"{path.TrimEnd('\\')}\\\"" : $"/select,\"{path}\"";
+
     /// <summary>
     /// Start <paramref name="file"/> with <paramref name="arguments"/> unelevated. Never falls
     /// back to starting it elevated: the caller asked for this because the command is not

@@ -1244,18 +1244,8 @@ public sealed partial class StoragePage : Page
     private static void OpenInExplorer(string path, bool isDir)
     {
         if (DemoData.Active) return;
-        try
-        {
-            // The trailing backslash matters: without it the shell tries "path.exe" first, so a
-            // folder "setup" beside a setup.exe would start that program, as administrator.
-            var psi = isDir && System.IO.Directory.Exists(path)
-                ? new System.Diagnostics.ProcessStartInfo(path.TrimEnd('\\') + "\\") { UseShellExecute = true }
-                : new System.Diagnostics.ProcessStartInfo(
-                    System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
-                    $"/select,\"{path}\"") { UseShellExecute = true };
-            System.Diagnostics.Process.Start(psi);
-        }
-        catch (Exception ex) { App.Log("Storage.Open", ex); }
+        var r = PowerX.Core.Processes.ShellLauncher.ShowInExplorer(path, isDir && System.IO.Directory.Exists(path));
+        if (!r.Success) App.Log("Storage.Open", new InvalidOperationException(r.Message));
     }
 
     private async Task RecycleAsync(string path, bool isDir, StorageItem? item, long size)

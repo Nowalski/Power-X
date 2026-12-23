@@ -202,19 +202,30 @@ public static class ProcessActions
     internal static uint? PriorityAfterEfficiencyMode(uint current, uint? remembered) =>
         current != 0 && current != PriorityClass[ProcessPriority.Idle] ? null : remembered ?? PriorityClass[ProcessPriority.Normal];
 
+    /// <summary>
+    /// The priority class to remember when efficiency mode is turned on, or null for none. A
+    /// process at Idle whose efficiency mode is already on (or unknown) says nothing about where
+    /// it was before. One at Idle with efficiency mode off was put there by its program or the
+    /// user, and turning efficiency mode off again raised it to Normal.
+    /// </summary>
+    internal static uint? PriorityToRemember(uint current, bool? alreadyOn) =>
+        current == 0 || (current == PriorityClass[ProcessPriority.Idle] && alreadyOn != false) ? null : current;
+
     /// <summary>Whether efficiency mode is on for the process, or null when Windows does not say.</summary>
     public static bool? EfficiencyMode(int pid)
     {
         if (pid <= 4) return null;
         nint h = ProcessNative.OpenProcess(ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
         if (h == 0) return null;
-        try
-        {
-            var state = new ProcessNative.PROCESS_POWER_THROTTLING_STATE { Version = ProcessNative.PROCESS_POWER_THROTTLING_CURRENT_VERSION };
-            if (!ProcessNative.GetProcessInformation(h, ProcessNative.ProcessPowerThrottling, ref state, (uint)Marshal.SizeOf(state))) return null;
-            return (state.ControlMask & state.StateMask & ProcessNative.PROCESS_POWER_THROTTLING_EXECUTION_SPEED) != 0;
-        }
+        try { return EfficiencyModeOf(h); }
         finally { ProcessNative.CloseHandle(h); }
+    }
+
+    private static bool? EfficiencyModeOf(nint h)
+    {
+        var state = new ProcessNative.PROCESS_POWER_THROTTLING_STATE { Version = ProcessNative.PROCESS_POWER_THROTTLING_CURRENT_VERSION };
+        if (!ProcessNative.GetProcessInformation(h, ProcessNative.ProcessPowerThrottling, ref state, (uint)Marshal.SizeOf(state))) return null;
+        return (state.ControlMask & state.StateMask & ProcessNative.PROCESS_POWER_THROTTLING_EXECUTION_SPEED) != 0;
     }
 
     /// <summary>Toggle EcoQoS (Task Manager's "Efficiency mode").</summary>
@@ -228,6 +239,7 @@ public static class ProcessActions
     private static ActionResult SetEfficiencyHandle(int pid, nint h, bool enabled)
     {
         uint priorBefore = enabled ? ProcessNative.GetPriorityClass(h) : 0;
+        bool? wasOn = enabled ? EfficiencyModeOf(h) : null;
         long? started = CreationTime(h);
 
         var state = new ProcessNative.PROCESS_POWER_THROTTLING_STATE
@@ -243,7 +255,7 @@ public static class ProcessActions
         uint idle = PriorityClass[ProcessPriority.Idle];
         if (enabled)
         {
-            if (priorBefore != 0 && priorBefore != idle) RememberPriority(pid, started, priorBefore);
+            if (PriorityToRemember(priorBefore, wasOn) is { } prior) RememberPriority(pid, started, prior);
             ProcessNative.SetPriorityClass(h, idle);
         }
         else
@@ -259,20 +271,7 @@ public static class ProcessActions
     {
         if (string.IsNullOrEmpty(imagePath) || !File.Exists(imagePath))
             return ActionResult.Fail("Executable path is not available.");
-        try
-        {
-            // By full path (a bare "explorer.exe" is searched for in the current directory first),
-            // and with the user's normal rights where possible, like every other window PowerX opens.
-            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-            string args = $"/select,\"{imagePath}\"";
-            if (ShellLauncher.StartUnelevated(explorer, args).Success) return ActionResult.Ok;
-            Process.Start(new ProcessStartInfo(explorer, args) { UseShellExecute = true });
-            return ActionResult.Ok;
-        }
-        catch (Exception ex)
-        {
-            return ActionResult.Fail(ex.Message);
-        }
+        return ShellLauncher.ShowInExplorer(imagePath, folder: false);
     }
 
     /// <summary>Search the web for the process name, in an unelevated browser.</summary>

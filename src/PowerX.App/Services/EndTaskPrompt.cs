@@ -16,6 +16,11 @@ internal static class EndTaskPrompt
             await Dialogs.InfoAsync("Demo mode", "This is sample data, so nothing was changed.", root);
             return false;
         }
+        if (pid == Environment.ProcessId)
+        {
+            await Dialogs.InfoAsync("This is PowerX itself", "Close its window instead of ending it here.", root);
+            return false;
+        }
         if (ProcessActions.IsCritical(pid))
         {
             await Dialogs.InfoAsync($"{name} is a critical Windows process", "Ending it makes Windows stop or restart immediately, so PowerX does not do that here.", root);
