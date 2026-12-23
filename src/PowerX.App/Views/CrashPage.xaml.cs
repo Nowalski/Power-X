@@ -101,7 +101,11 @@ public sealed partial class CrashPage : Page
             return;
         }
 
-        Summary.Text = $"{insights.Count} event{(insights.Count == 1 ? "" : "s")} in the last {days} days · "
+        // At the scan's cap these are only the newest, and the counts beside them are too.
+        string total = insights.Count >= opt.Max
+            ? $"The newest {insights.Count} events"
+            : $"{insights.Count} event{(insights.Count == 1 ? "" : "s")}";
+        Summary.Text = $"{total} in the last {days} days · "
             + string.Join(" · ", insights.GroupBy(i => i.Kind)
                 .Select(g => $"{g.Count()} {KindWord(g.Key, g.Count() != 1)}"));
 
