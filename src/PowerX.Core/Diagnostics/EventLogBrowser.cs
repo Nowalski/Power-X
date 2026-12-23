@@ -57,12 +57,14 @@ public static class EventLogBrowser
 
     public static async Task<EventReading> ReadAsync(
         TimeSpan window, bool includeWarnings, CancellationToken ct = default)
-        => await Task.Run(() => ReadWithGaps(window, includeWarnings), ct);
+        => await Task.Run(() => ReadWithGaps(window, includeWarnings, ct), ct);
 
     public static IReadOnlyList<EventGroup> Read(TimeSpan window, bool includeWarnings) =>
         ReadWithGaps(window, includeWarnings).Groups;
 
-    public static EventReading ReadWithGaps(TimeSpan window, bool includeWarnings)
+    /// <param name="ct">Ends a read nobody is waiting for: a 30-day read with warnings takes a
+    /// while, and each change of the range used to leave the one before running to its end.</param>
+    public static EventReading ReadWithGaps(TimeSpan window, bool includeWarnings, CancellationToken ct = default)
     {
         var since = DateTimeOffset.UtcNow - window;
         string levelClause = includeWarnings ? "(Level=1 or Level=2 or Level=3)" : "(Level=1 or Level=2)";
@@ -73,9 +75,10 @@ public static class EventLogBrowser
         // Every group key is prefixed with its own log name, so the per-log dictionaries below never
         // collide and can just be unioned once all three are done.
         var logTasks = Logs
-            .Select(log => Task.Run(() => ReadOneLog(log, since, levelClause)))
+            .Select(log => Task.Run(() => ReadOneLog(log, since, levelClause, ct)))
             .ToArray();
         Task.WaitAll(logTasks);
+        ct.ThrowIfCancellationRequested();
 
         var groups = new Dictionary<(string log, string provider, int id),
             (int n, DateTimeOffset first, DateTimeOffset last, EventLevel2 lvl, string msg)>();
@@ -111,7 +114,7 @@ public static class EventLogBrowser
 
     private static (Dictionary<(string log, string provider, int id),
         (int n, DateTimeOffset first, DateTimeOffset last, EventLevel2 lvl, string msg)> Groups, bool Failed, bool Full) ReadOneLog(
-        string log, DateTimeOffset since, string levelClause)
+        string log, DateTimeOffset since, string levelClause, CancellationToken ct)
     {
         string iso = since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
         var groups = new Dictionary<(string log, string provider, int id),
@@ -133,6 +136,7 @@ public static class EventLogBrowser
             }
             for (EventRecord? e = Next(); e is not null; e = Next())
             {
+                if (ct.IsCancellationRequested) { e.Dispose(); break; }
                 if (seen++ >= MaxPerLog) { full = true; e.Dispose(); break; }
                 using (e)
                 {

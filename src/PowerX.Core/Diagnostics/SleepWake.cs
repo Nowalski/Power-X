@@ -113,8 +113,9 @@ public static partial class SleepWake
         {
             var r = ProcessRunner.Run(powercfg, "/devicequery wake_armed", 10_000);
             if (r.Ok) armed = ParseDeviceList(r.Output);
+            else notes.Add("The devices allowed to wake the PC could not be read (powercfg /devicequery).");
         }
-        catch (Exception) { /* optional */ }
+        catch (Exception ex) { notes.Add("powercfg /devicequery failed (" + ex.Message.Trim() + ")."); }
 
         var wakes = ReadWakes(days, maxWakes, notes);
         return new SleepWakeReport

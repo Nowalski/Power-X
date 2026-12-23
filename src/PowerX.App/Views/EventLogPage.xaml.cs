@@ -23,6 +23,7 @@ public sealed partial class EventLogPage : Page
     /// <summary>Which load is the newest. A load overtaken by another (the window changed while
     /// it ran) drops its result instead of showing the old window's events under the new one.</summary>
     private int _loadGen;
+    private CancellationTokenSource? _loadCts;
 
     public EventLogPage()
     {
@@ -39,6 +40,8 @@ public sealed partial class EventLogPage : Page
     private async Task LoadAsync()
     {
         int gen = ++_loadGen;
+        _loadCts?.Cancel();   // the read it supersedes stops, instead of running to its end
+        var ct = (_loadCts = new CancellationTokenSource()).Token;
         _loaded = false;
         RefreshButton.IsEnabled = false;
         ExportButton.IsEnabled = false;
@@ -51,7 +54,11 @@ public sealed partial class EventLogPage : Page
         {
             reading = Services.DemoData.Active
                 ? new EventReading(Services.DemoData.EventGroups())
-                : await EventLogBrowser.ReadAsync(window, warnings);
+                : await EventLogBrowser.ReadAsync(window, warnings, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return;   // a newer load took over
         }
         catch (Exception ex)
         {
@@ -82,6 +89,9 @@ public sealed partial class EventLogPage : Page
         var parts = new List<string>();
         if (crit > 0) parts.Add($"{crit} critical");
         if (err > 0) parts.Add($"{err} {(err == 1 ? "error" : "errors")}");
+        // Without these, "12 distinct entries: 1 error" left eleven unaccounted for.
+        int warn = _all.Count - crit - err;
+        if (warn > 0) parts.Add($"{warn} {(warn == 1 ? "warning" : "warnings")}");
         Summary.Text = _all.Count == 0
             ? _gaps ?? "Nothing logged in this window. That is a good sign."
             : $"{_all.Count} distinct {(_all.Count == 1 ? "entry" : "entries")}"
