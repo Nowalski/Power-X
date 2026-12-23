@@ -67,7 +67,7 @@
                                            Text="{x:Bind Detail}" ToolTipService.ToolTip="{x:Bind Detail}" />
                             </StackPanel>
                             <TextBlock Grid.Column="1" Text="{x:Bind Size}" VerticalAlignment="Center"
-                                       Style="{StaticResource MonoStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                       Style="{StaticResource NumberStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <Button Grid.Column="2" Content="Uninstall" VerticalAlignment="Center" Click="Uninstall_Click"
                                     AutomationProperties.Name="{x:Bind UninstallLabel}" />
                         </Grid>

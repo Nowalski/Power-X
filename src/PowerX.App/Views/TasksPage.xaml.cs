@@ -137,7 +137,7 @@ public sealed partial class TasksPage : Page
             {
                 Text = heading,
                 Style = (Style)AppResources.Get("SectionHeaderStyle"),
-                Margin = new Thickness(2, args.Index == 0 ? 0 : 12, 0, 2),
+                Margin = new Thickness(2, 12, 0, 2),
             });
         holder.Children.Add(BuildRow(item.Task));
     }

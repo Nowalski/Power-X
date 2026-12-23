@@ -8,7 +8,6 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -24,11 +23,7 @@
             <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Scanning installed apps…" />
         </StackPanel>
 
-        <!-- AppInventory.RemoveAsync removes for every account and deprovisions, so say so here. -->
-        <InfoBar Grid.Row="1" IsOpen="True" Severity="Informational" IsClosable="False"
-                 Message="These are Store and consumer apps. Removing one removes it for every user account on this PC and stops Windows installing it for new accounts. Nothing is selected by default. Most can be reinstalled from the Microsoft Store afterwards." />
-
-        <Grid Grid.Row="2" ColumnSpacing="10">
+        <Grid Grid.Row="1" ColumnSpacing="10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -39,13 +34,18 @@
             <Button x:Name="RefreshButton" Grid.Column="2" Content="Rescan" Click="Refresh_Click" />
         </Grid>
 
-        <ScrollViewer Grid.Row="3" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
-            <StackPanel x:Name="Sections" Spacing="6" Padding="0,0,0,12" />
+        <ScrollViewer Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
+            <StackPanel Spacing="6" Padding="0,0,0,12">
+                <!-- AppInventory.RemoveAsync removes for every account and deprovisions, so say so here. -->
+                <InfoBar IsOpen="True" Severity="Informational" IsClosable="False"
+                         Message="Removing an app removes it for every account on this PC and stops Windows installing it for new ones. Most can be reinstalled from the Microsoft Store. Nothing is selected by default." />
+                <StackPanel x:Name="Sections" Spacing="6" />
+            </StackPanel>
         </ScrollViewer>
 
         <!-- 14 px sides, as the app cards above have, so "Remove selected" lines up with their
              Remove buttons and the text with their checkboxes. -->
-        <Border Grid.Row="4" Style="{StaticResource CardStyle}" Padding="14,10">
+        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Padding="14,10">
             <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

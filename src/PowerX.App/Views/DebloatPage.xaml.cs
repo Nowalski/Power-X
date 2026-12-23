@@ -187,7 +187,7 @@ public sealed partial class DebloatPage : Page
         // Nothing to tick or press on a package Windows keeps: a check box and a button that are
         // always off only raise the question why. The heading over the group says it.
         if (!vm.CanRemove)
-            return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = text };
+            return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Child = text };
 
         var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center, IsEnabled = vm.CanRemove && !_busy };
         remove.Click += async (_, _) => await RemoveOne(vm);
@@ -206,7 +206,7 @@ public sealed partial class DebloatPage : Page
         grid.Children.Add(text);
         grid.Children.Add(remove);
 
-        return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 3, 0, 3), Child = grid };
+        return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Child = grid };
     }
 
     /// <summary>The demo rows carry real package names: removing one would remove it from this PC.</summary>

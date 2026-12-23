@@ -6,7 +6,6 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <!-- The scroller spans both columns and its PageScrollStyle padding keeps its cards out of
@@ -21,32 +20,7 @@
             <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Scanning…" />
         </StackPanel>
 
-        <!-- The boot card and the note share one row: the card is collapsed when Windows has no
-             boot timing, and in a row of its own the Grid's RowSpacing still fell on both sides of
-             the empty row, a double gap under the header. -->
-        <StackPanel Grid.Row="1" Spacing="12">
-            <Border x:Name="BootCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
-                <Grid ColumnSpacing="20">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
-                        <TextBlock x:Name="BootHeadline" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <TextBlock x:Name="BootDetail" Style="{StaticResource MutedStyle}" FontSize="12" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <StackPanel x:Name="BootTrendPanel" Grid.Column="1" Spacing="4" VerticalAlignment="Center" Visibility="Collapsed">
-                        <StackPanel x:Name="BootTrend" Orientation="Horizontal" Spacing="3" Height="46" HorizontalAlignment="Right" />
-                        <TextBlock x:Name="BootTrendLabel" Style="{StaticResource MutedStyle}" FontSize="11" HorizontalAlignment="Right" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <InfoBar IsOpen="True" Severity="Informational" IsClosable="False"
-                     Message="Disabling keeps the entry and you can turn it back on any time. This is the same mechanism Task Manager uses. Remove deletes the registry value, and is offered for RunOnce entries and for entries whose program no longer exists." />
-        </StackPanel>
-
-        <Grid Grid.Row="2" ColumnSpacing="10">
+        <Grid Grid.Row="1" ColumnSpacing="10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -57,8 +31,31 @@
             <Button x:Name="RefreshButton" Grid.Column="2" Content="Rescan" Click="Refresh_Click" />
         </Grid>
 
-        <ScrollViewer Grid.Row="3" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
-            <StackPanel x:Name="List" Spacing="6" Padding="0,0,0,16" />
+        <!-- The boot card and the note scroll away with the list: fixed above it they left a
+             small window room for only a few entries. -->
+        <ScrollViewer Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource PageScrollStyle}">
+            <StackPanel Spacing="12" Padding="0,0,0,16">
+                <Border x:Name="BootCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                    <Grid ColumnSpacing="20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+                            <TextBlock x:Name="BootHeadline" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="BootDetail" Style="{StaticResource MutedStyle}" FontSize="12" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel x:Name="BootTrendPanel" Grid.Column="1" Spacing="4" VerticalAlignment="Center" Visibility="Collapsed">
+                            <StackPanel x:Name="BootTrend" Orientation="Horizontal" Spacing="3" Height="46" HorizontalAlignment="Right" />
+                            <TextBlock x:Name="BootTrendLabel" Style="{StaticResource MutedStyle}" FontSize="11" HorizontalAlignment="Right" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <InfoBar IsOpen="True" Severity="Informational" IsClosable="False"
+                         Message="Switching an entry off keeps it, as in Task Manager. Remove deletes it and is offered only for RunOnce entries and missing programs." />
+                <StackPanel x:Name="List" Spacing="6" />
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </Page>
