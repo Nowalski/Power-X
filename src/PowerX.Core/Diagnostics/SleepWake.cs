@@ -67,10 +67,34 @@ public sealed record SleepWakeReport
     public IReadOnlyList<string> WakeArmedDevices { get; init; } = [];
     /// <summary>Most recent first.</summary>
     public IReadOnlyList<WakeEvent> RecentWakes { get; init; } = [];
+    /// <summary>False when that part could not be read, so an empty list is not "none".</summary>
+    public bool TimersRead { get; init; } = true;
+    public bool DevicesRead { get; init; } = true;
+    public bool WakesRead { get; init; } = true;
+    /// <summary>There were more wakes in the period than <see cref="RecentWakes"/> holds.</summary>
+    public bool MoreWakes { get; init; }
     /// <summary>Why a part came back empty. Shown as-is; never an exception.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 
     public IEnumerable<PowerRequest> SleepBlockers => Requests.Where(r => r.BlocksSleep);
+
+    /// <summary>The one-line count above the details. A part that could not be read says so
+    /// instead of counting as zero.</summary>
+    public string Summary(int days)
+    {
+        static string S(int n) => n == 1 ? "" : "s";
+        int blockers = SleepBlockers.Count();
+        var parts = new List<string>
+        {
+            !RequestsRead ? "Power requests could not be read"
+                : blockers == 0 ? "Nothing is keeping this PC awake"
+                : $"{blockers} thing{S(blockers)} keeping this PC awake",
+            !TimersRead ? "wake timers could not be read" : $"{WakeTimers.Count} wake timer{S(WakeTimers.Count)}",
+            !WakesRead ? "the wake history could not be read"
+                : $"{RecentWakes.Count}{(MoreWakes ? " or more" : "")} wake{(RecentWakes.Count == 1 && !MoreWakes ? "" : "s")} in the last {days} days",
+        };
+        return string.Join(" · ", parts) + ".";
+    }
 }
 
 /// <summary>
@@ -100,24 +124,26 @@ public static partial class SleepWake
         catch (Exception ex) { notes.Add("powercfg /requests failed (" + ex.Message.Trim() + ")."); }
 
         IReadOnlyList<WakeTimer> timers = [];
+        bool timersRead = false;
         try
         {
             var r = ProcessRunner.Run(powercfg, "/waketimers", 10_000);
-            if (r.Ok) timers = ParseWakeTimers(r.Output);
+            if (r.Ok) { timers = ParseWakeTimers(r.Output); timersRead = true; }
             else notes.Add("The wake timers could not be read (powercfg /waketimers).");
         }
         catch (Exception ex) { notes.Add("powercfg /waketimers failed (" + ex.Message.Trim() + ")."); }
 
         IReadOnlyList<string> armed = [];
+        bool devicesRead = false;
         try
         {
             var r = ProcessRunner.Run(powercfg, "/devicequery wake_armed", 10_000);
-            if (r.Ok) armed = ParseDeviceList(r.Output);
+            if (r.Ok) { armed = ParseDeviceList(r.Output); devicesRead = true; }
             else notes.Add("The devices allowed to wake the PC could not be read (powercfg /devicequery).");
         }
         catch (Exception ex) { notes.Add("powercfg /devicequery failed (" + ex.Message.Trim() + ")."); }
 
-        var wakes = ReadWakes(days, maxWakes, notes);
+        var (wakes, wakesRead, moreWakes) = ReadWakes(days, maxWakes, notes);
         return new SleepWakeReport
         {
             Requests = requests,
@@ -125,14 +151,19 @@ public static partial class SleepWake
             WakeTimers = timers,
             WakeArmedDevices = armed,
             RecentWakes = wakes,
+            TimersRead = timersRead,
+            DevicesRead = devicesRead,
+            WakesRead = wakesRead,
+            MoreWakes = moreWakes,
             Notes = notes,
         };
     }
 
     [SupportedOSPlatform("windows")]
-    private static List<WakeEvent> ReadWakes(int days, int max, List<string> notes)
+    private static (List<WakeEvent> Wakes, bool Read, bool More) ReadWakes(int days, int max, List<string> notes)
     {
         var list = new List<WakeEvent>();
+        bool read = true, more = false;
         string iso = DateTime.UtcNow.AddDays(-Math.Clamp(days, 1, 365))
             .ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
         string xpath = "*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1 " +
@@ -140,10 +171,11 @@ public static partial class SleepWake
         try
         {
             using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName, xpath) { ReverseDirection = true });
-            for (EventRecord? e = reader.ReadEvent(); e is not null && list.Count < max; e = reader.ReadEvent())
+            for (EventRecord? e = reader.ReadEvent(); e is not null; e = reader.ReadEvent())
             {
                 using (e)
                 {
+                    if (list.Count >= max) { more = true; break; }
                     try
                     {
                         string? description = null;
@@ -156,9 +188,10 @@ public static partial class SleepWake
         }
         catch (Exception ex)
         {
+            read = false;
             notes.Add("The wake history could not be read from the System log (" + ex.Message.Trim() + ").");
         }
-        return list;
+        return (list, read, more);
     }
 
     // ------------------------------------------------------------------ parsers (pure)
