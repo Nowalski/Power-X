@@ -23,6 +23,7 @@ public sealed partial class ProcessesPage
     private void Map_Click(object sender, RoutedEventArgs e)
     {
         bool map = MapShown;
+        _pointerOverMap = false;   // a hidden map does not say the pointer left it
         MapView.Visibility = map ? Visibility.Visible : Visibility.Collapsed;
         HeaderBorder.Visibility = List.Visibility = map ? Visibility.Collapsed : Visibility.Visible;
         // These work on the list.
@@ -61,9 +62,13 @@ public sealed partial class ProcessesPage
         // said in words instead.
         double idle = blocks.Where(b => b.Kind == ProcessMapKind.Idle).Sum(b => b.Value);
         blocks.RemoveAll(b => b.Kind == ProcessMapKind.Idle);
-        MapNote.Text = memory
+        string idleText = _shownCpu is null || memory ? "" : $"{idle:0}% of the processor is idle. ";
+        MapNote.Text = blocks.Count == 0
+            // An empty map under "this is what the rest is busy with" read as a failure.
+            ? idleText + "No program is using enough to draw."
+            : memory
             ? "Each area is the memory a program has to itself. Click one for its details."
-            : (_shownCpu is null ? "" : $"{idle:0}% of the processor is idle. ") + "This is what the rest is busy with. Click an area for its details.";
+            : idleText + "This is what the rest is busy with. Click an area for its details.";
         double largest = blocks.Where(b => b.Kind == ProcessMapKind.Program).Select(b => b.Value).DefaultIfEmpty(0).Max();
         Map.SetItems(blocks.Select(b => Block(b, snap, memory, largest)).ToList());
     }
