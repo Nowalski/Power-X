@@ -322,7 +322,8 @@ public sealed partial class HomePage : Page
         {
             GpuValue.Text = $"{gpu.UtilizationPercent:0}%";
             // The GPU page's words: an engine's name alone read as busy when everything was idle.
-            string busiest = GpuEngineList.Busiest(gpu.Engines);
+            // Without "busiest: ", which would widen this tile's text and put its chart out of line.
+            string busiest = GpuEngineList.Busiest(gpu.Engines).Replace("busiest: ", "");
             GpuDetail.Text = busiest.Length > 0
                 ? $"{busiest} · VRAM {Fmt.Bytes(gpu.DedicatedMemoryUsed)}"
                 : $"VRAM {Fmt.Bytes(gpu.DedicatedMemoryUsed)}";
