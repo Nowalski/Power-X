@@ -48,9 +48,14 @@ public static class ScheduledTasks
     public static ActionResult SetEnabled(string taskPath, bool enabled)
         => WithTask(taskPath,
             task => { task.Enabled = enabled; return ActionResult.Ok; },
-            onError: static ex => ex is UnauthorizedAccessException
-                ? ActionResult.Fail("Administrator rights required for this task.")
-                : ActionResult.Fail(ex.Message));
+            onError: ex => ActionResult.Fail(WhyNotChanged(ex, taskPath, Diagnostics.PrivilegeCheck.IsElevated())));
+
+    /// <summary>Why a task could not be switched. PowerX normally is elevated, where "administrator
+    /// rights required" is no answer: some tasks belong to Windows alone.</summary>
+    internal static string WhyNotChanged(Exception ex, string path, bool elevated) =>
+        ex is UnauthorizedAccessException or System.Reflection.TargetInvocationException { InnerException: UnauthorizedAccessException }
+            ? elevated ? $"Windows does not let administrators change {path}." : $"Administrator rights required for {path}."
+            : ex.Message;
 
     /// <summary>
     /// Toggle several tasks over a single Task Scheduler connection. Returns the first failure,
@@ -81,7 +86,7 @@ public static class ScheduledTasks
                 finally { Release(task); Release(folder); }
             });
         }
-        catch (UnauthorizedAccessException) { return ActionResult.Fail("Administrator rights required."); }
+        catch (UnauthorizedAccessException) { return ActionResult.Fail("Windows refused access to Task Scheduler."); }
         catch (Exception ex) { return ActionResult.Fail(ex.Message); }
         finally { Release(svc); }
     }
@@ -97,10 +102,8 @@ public static class ScheduledTasks
             catch (Exception ex) when (StartupDelay.IsNotFound(ex)) { /* task gone: nothing to set */ }
             catch (Exception ex)
             {
-                first ??= ActionResult.Fail(ex is UnauthorizedAccessException
-                    || ex is System.Reflection.TargetInvocationException { InnerException: UnauthorizedAccessException }
-                    ? (Diagnostics.PrivilegeCheck.IsElevated() ? $"Windows does not let administrators change {path}." : $"Administrator rights required for {path}.")
-                    : $"{path}: {ex.Message}");
+                string why = WhyNotChanged(ex, path, Diagnostics.PrivilegeCheck.IsElevated());
+                first ??= ActionResult.Fail(why == ex.Message ? $"{path}: {why}" : why);
             }
         }
         return first ?? ActionResult.Ok;
