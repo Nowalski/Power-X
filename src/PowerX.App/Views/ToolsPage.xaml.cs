@@ -875,9 +875,18 @@ public sealed partial class ToolsPage : Page
             DiskList.Children.Add(sp);
         }
 
+        // The drives above and the space on them below are two lists; a rule keeps them apart.
+        if (disks.Count > 0 && volumes.Count > 0)
+            DiskList.Children.Add(new Border { Style = (Style)AppResources.Get("RowDividerStyle") });
+
         foreach (var v in volumes)
         {
-            var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = v.UsedPercent, Margin = new Thickness(0, 2, 0, 0) };
+            // Disk's colour, then amber and red as the drive fills up, like every disk bar.
+            var bar = new ProgressBar
+            {
+                Minimum = 0, Maximum = 100, Value = v.UsedPercent, Margin = new Thickness(0, 2, 0, 0),
+                Foreground = Design.LoadBrush(ResourceKind.Disk, v.UsedPercent),
+            };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(bar, $"{v.Drive} {v.UsedPercent:0} percent used");
             var sp = new StackPanel { Spacing = 2 };
             sp.Children.Add(new TextBlock
