@@ -1,10 +1,10 @@
 {
-  "version": "0.1.36",
-  "published": "2026-12-22",
-  "notes": "A new look, a live Disk page, what was busy a moment ago, and what is using a file or a port.",
+  "version": "0.1.37",
+  "published": "2026-12-23",
+  "notes": "Bug fixes and polish: right figures after sleep, readable labels in the dark theme, and a clear word when Windows does not let PowerX read something.",
   "url": "https://github.com/Nowalski/Power-X/releases",
   "minimumWindowsBuild": 19041,
-  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.36/PowerX-Setup-0.1.36-win-x64.msi",
-  "installerSha256": "490867430bf1fb5713c464e1e7594e57fbf3478956dd1f452d80f02f779381ed",
-  "installerBytes": 71696508
+  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.37/PowerX-Setup-0.1.37-win-x64.msi",
+  "installerSha256": "9fa2b209812e26f1ad5d85ceee48833cf6cc67259d23261f5932dc654213587a",
+  "installerBytes": 71684220
 }
