@@ -725,7 +725,9 @@ public sealed partial class ProcessesPage : Page
             List.ItemFromContainer(item) is ProcessRow row)
         {
             _focusKey = row.Key;
-            if (!row.IsSection) SelectKey(row.Key);
+            // A section can take keyboard focus even though it ignores pointer clicks.
+            // Delete and Enter must not act on the previous process from that heading.
+            SelectKey(row.IsSection ? "" : row.Key);
         }
     }
 
@@ -734,6 +736,8 @@ public sealed partial class ProcessesPage : Page
     private async void List_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (!_lineByKey.TryGetValue(_selectedKey, out var line)) return;
+        if (e.OriginalSource is ListViewItem item && List.ItemFromContainer(item) is ProcessRow focused
+            && (focused.IsSection || focused.Key != line.Key)) return;
         // A held Enter or Delete repeats: it queued one dialog per repeat.
         if (e.KeyStatus.WasKeyDown && e.Key is VirtualKey.Enter or VirtualKey.Delete) return;
         switch (e.Key)

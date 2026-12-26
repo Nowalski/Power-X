@@ -175,10 +175,12 @@ public sealed class ProcessProvider
     public static IReadOnlyDictionary<int, List<ProcessInfo>> BuildTree(ProcessSnapshot snapshot)
     {
         var byParent = new Dictionary<int, List<ProcessInfo>>();
-        var known = snapshot.Processes.Select(x => x.Pid).ToHashSet();
+        var known = new Dictionary<int, ProcessInfo>(snapshot.Processes.Count);
+        foreach (var proc in snapshot.Processes) known.TryAdd(proc.Pid, proc);
         foreach (var proc in snapshot.Processes)
         {
-            int parent = known.Contains(proc.ParentPid) && proc.ParentPid != proc.Pid ? proc.ParentPid : -1;
+            int parent = known.TryGetValue(proc.ParentPid, out var candidate) && candidate.IsParentOf(proc)
+                ? proc.ParentPid : -1;
             (byParent.TryGetValue(parent, out var kids) ? kids : byParent[parent] = []).Add(proc);
         }
         return byParent;

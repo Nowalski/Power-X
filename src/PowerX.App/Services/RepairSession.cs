@@ -181,6 +181,7 @@ internal static class RepairSession
         }
         catch (Exception ex)
         {
+            anyFailed = true;
             App.Log("RepairRun", ex);
             Line($"\nunexpected error: {ex.Message}");
         }

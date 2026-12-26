@@ -11,10 +11,8 @@ public sealed partial class StartupPage : Page
     private List<StartupEntry> _entries = [];
     private IReadOnlyList<BootItem> _bootItems = [];
 
-    /// <summary>The entries whose start PowerX delays, by <see cref="Key"/>. Read with the list, off
-    /// the UI thread: each entry costs several Task Scheduler queries, and asking while the
-    /// rows were built meant all of them again on every letter typed in the search box.</summary>
-    private HashSet<string> _delayed = [];
+    /// <summary>Delay tasks from the same scan as the entries. Null means the folder was unreadable.</summary>
+    private HashSet<string>? _delayed = [];
 
     /// <summary>The switch and the menu button of each row on screen, by <see cref="Key"/>.</summary>
     private readonly Dictionary<string, (ToggleSwitch Switch, Button More)> _rows = [];
@@ -48,7 +46,7 @@ public sealed partial class StartupPage : Page
         List<StartupEntry> entries;
         BootTimeline? boot;
         IReadOnlyList<BootItem> bootItems;
-        HashSet<string> delayed = [];
+        HashSet<string>? delayed = [];
         try
         {
             if (Services.DemoData.Active)
@@ -62,10 +60,9 @@ public sealed partial class StartupPage : Page
                 (entries, (boot, bootItems), delayed) = await Task.Run(() =>
                 {
                     var read = StartupProvider.Enumerate().ToList();
-                    return (read, BootPerformance.Read(),
-                        // A delayed entry is switched off, and stays delayed when its program has
-                        // since gone or moved: those must still offer to remove the delay.
-                        read.Where(e => e.IsRun && (!e.Enabled || StartupDelay.CanDelay(e)) && StartupDelay.IsDelayed(e)).Select(Key).ToHashSet());
+                    // A delay can outlive the program. Include missing programs so it can still be removed.
+                    var delays = StartupDelay.ReadDelayed(read);
+                    return (read, BootPerformance.Read(), delays.Value?.Select(Key).ToHashSet());
                 });
             }
         }
@@ -94,7 +91,8 @@ public sealed partial class StartupPage : Page
     {
         int broken = _entries.Count(e => e.Broken);
         Summary.Text = $"{_entries.Count} startup {(_entries.Count == 1 ? "entry" : "entries")} · {_entries.Count(e => e.Enabled)} enabled"
-                     + (broken > 0 ? $" · {broken} {(broken == 1 ? "entry points" : "entries point")} at a missing program" : "");
+                     + (broken > 0 ? $" · {broken} {(broken == 1 ? "entry points" : "entries point")} at a missing program" : "")
+                     + (_delayed is null ? " · Could not check startup delays. Rescan before changing registry entries." : "");
     }
 
     private void ShowBootCard(BootTimeline? b)
@@ -246,7 +244,7 @@ public sealed partial class StartupPage : Page
             ToolTipService.SetToolTip(away, "The program is on a drive or network share that is not reachable right now, so PowerX could not check whether it is still there.");
             titleRow.Children.Add(away);
         }
-        if (_delayed.Contains(Key(entry)))
+        if (_delayed?.Contains(Key(entry)) == true)
         {
             // The switch reads Off, because the delay replaces the entry; say that it still starts.
             var later = Design.Chip("Starts after a delay", ChipTone.Info);
@@ -277,7 +275,8 @@ public sealed partial class StartupPage : Page
         var toggle = new ToggleSwitch
         {
             IsOn = entry.Enabled, OnContent = "On", OffContent = "Off",
-            VerticalAlignment = VerticalAlignment.Center, Tag = entry, IsEnabled = canToggle, MinWidth = 0,
+            VerticalAlignment = VerticalAlignment.Center, Tag = entry,
+            IsEnabled = canToggle && (!entry.IsRun || _delayed is not null), MinWidth = 0,
         };
         // Named after the entry: otherwise a screen reader hears only "On" or "Off" for every row.
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, entry.Name);
@@ -317,7 +316,7 @@ public sealed partial class StartupPage : Page
     private void FillMenu(MenuFlyout flyout, StartupEntry entry)
     {
         flyout.Items.Clear();
-        bool delayed = _delayed.Contains(Key(entry));
+        bool delayed = _delayed?.Contains(Key(entry)) == true;
         // Only where there is a location to open: for a scheduled task, or a program that is
         // missing, the item could only answer "No file location available".
         if (entry.Source is StartupSource.StartupFolderUser or StartupSource.StartupFolderCommon
@@ -333,6 +332,7 @@ public sealed partial class StartupPage : Page
             copy.Click += (_, _) => Services.Clip.SetText(entry.Command);
             flyout.Items.Add(copy);
         }
+        if (entry.IsRun && _delayed is null) return;
         // Removing the value of a delayed entry would leave its delay task behind.
         if (!delayed && StartupProvider.CanRemove(entry))
         {
@@ -344,7 +344,9 @@ public sealed partial class StartupPage : Page
         // A delayed entry is switched off by the delay itself, so Undo is offered whatever the
         // switch says; a new delay only for an entry that is on (a switched-off one does not
         // start at sign-in, and delaying it would start it again).
-        if (!Services.DemoData.Active && (delayed || (entry.Enabled && StartupDelay.CanDelay(entry))))
+        // ResolveExe already checked the path during the scan. Delay checks it again on use.
+        // Avoid hitting a network share on the UI thread on every keystroke in Search.
+        if (!Services.DemoData.Active && (delayed || (entry.Enabled && entry.IsRun && !string.IsNullOrEmpty(entry.ExecutablePath))))
         {
             flyout.Items.Add(new MenuFlyoutSeparator());
             if (delayed)
@@ -388,7 +390,7 @@ public sealed partial class StartupPage : Page
         if (sw.IsOn == entry.Enabled) return;
         // Demo entries carry real names and sources (OneDrive under HKCU Run): a flip here would
         // disable the real entry on this PC behind a list of sample data.
-        if (Services.DemoData.Active)
+        if ((entry.IsRun && _delayed is null) || DemoData.RefuseChanges())
         {
             sw.Toggled -= Toggle_Toggled; sw.IsOn = entry.Enabled; sw.Toggled += Toggle_Toggled;
             return;
@@ -396,7 +398,7 @@ public sealed partial class StartupPage : Page
 
         // Switching a delayed entry on has to take its delay task away too, or the program starts
         // twice at every sign-in: once from the entry and once from the task.
-        bool endsDelay = sw.IsOn && _delayed.Contains(Key(entry));
+        bool endsDelay = sw.IsOn && _delayed?.Contains(Key(entry)) == true;
         var result = endsDelay ? StartupDelay.Undelay(entry) : StartupProvider.SetEnabled(entry, sw.IsOn);
         if (!result.Success)
         {

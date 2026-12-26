@@ -389,6 +389,51 @@ public sealed class StorageScanTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_that_grew_after_the_scan_cannot_match_on_edges_alone()
+    {
+        Make("a.bin", 1000);
+        Make("b.bin", 1000);
+        var candidates = (await Scan()).DuplicateCandidates(StorageTree.Root, minBytes: 1);
+        candidates.Should().HaveCount(2);
+
+        Make("a.bin", 200_000);
+        string b = Make("b.bin", 200_000);
+        using (var file = File.OpenWrite(b))
+        {
+            file.Position = 100_000;
+            file.WriteByte(0);
+        }
+
+        var result = await DuplicateFinder.FindAsync(candidates);
+        result.Groups.Should().BeEmpty();
+        result.Unreadable.Should().Be(2);
+        result.BytesRead.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Files_truncated_between_passes_do_not_claim_the_old_size_as_reclaimable()
+    {
+        string a = Make("a.bin", 200_000);
+        string b = Make("b.bin", 200_000);
+        var progress = new SyncProgress<DuplicateProgress>(_ =>
+        {
+            File.WriteAllBytes(a, Array.Empty<byte>());
+            File.WriteAllBytes(b, Array.Empty<byte>());
+        });
+        var result = await DuplicateFinder.FindAsync([new(a, 200_000), new(b, 200_000)], progress);
+        result.Groups.Should().BeEmpty();
+        result.Unreadable.Should().Be(2);
+        result.Reclaimable.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Cancelled_duplicate_search_is_incomplete_even_without_matching_sizes()
+    {
+        var result = await DuplicateFinder.FindAsync([], ct: new CancellationToken(canceled: true));
+        result.Complete.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Duplicate_search_can_be_stopped()
     {
         var c = Enumerable.Range(0, 4).Select(i => new DuplicateCandidate(Make($"d{i}.bin", 200_000, fill: 7), 200_000)).ToList();

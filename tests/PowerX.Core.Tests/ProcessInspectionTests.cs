@@ -27,6 +27,22 @@ public class ProcessInspectionTests
         new(processes, DateTimeOffset.UtcNow, processes.Length, processes.Length);
 
     [Fact]
+    public void An_empty_sample_does_not_end_tracking_or_let_a_reused_pid_take_over()
+    {
+        var original = P(Base, 1, T0);
+        long start = T0.ToFileTime();
+        var gap = ProcessInspection.Live(Snap(), Base, start);
+        gap.Info.Should().BeNull();
+        gap.Exited.Should().BeFalse();
+        ProcessInspection.Live(Snap(original), Base, start).Info.Should().BeSameAs(original);
+        ProcessInspection.Live(Snap(P(Base, 1, null)), Base, start).Info.Should().BeNull();
+        ProcessInspection.Live(Snap(P(Base + 4, 1, T0)), Base, start).Exited.Should().BeTrue();
+        var reused = ProcessInspection.Live(Snap(P(Base, 1, T0.AddMinutes(1))), Base, start);
+        reused.Info.Should().BeNull();
+        reused.Exited.Should().BeTrue();
+    }
+
+    [Fact]
     public void Own_process_can_be_read_in_full()
     {
         ProcessInspection.Probe(Environment.ProcessId).Should().Be(ProcessAccess.Full);
@@ -39,6 +55,7 @@ public class ProcessInspectionTests
         started.Should().NotBeNull();
         ProcessInspection.Probe(Environment.ProcessId, started).Should().Be(ProcessAccess.Full);
         ProcessInspection.Probe(Environment.ProcessId, started!.Value - 1).Should().Be(ProcessAccess.Exited);
+        ProcessInspection.CommandLine(Environment.ProcessId, started.Value - 1).Should().BeNull();
     }
 
     [Fact]

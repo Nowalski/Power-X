@@ -17,7 +17,7 @@
 
         <StackPanel Grid.Row="0" Style="{StaticResource PageHeaderStyle}">
             <TextBlock Text="Startup" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Scanning…" />
+            <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Scanning…" TextWrapping="Wrap" />
         </StackPanel>
 
         <Grid Grid.Row="1" ColumnSpacing="10">

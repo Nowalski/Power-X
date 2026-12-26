@@ -4,6 +4,19 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-057 - Pre-release review for 0.1.38
+**Date** 2026-12-26
+
+- **Startup and navigation** open the selected page directly. Startup reads the PowerX task folder once per scan. An unreadable folder blocks changes to Run entries until a rescan, since enabling a delayed program could launch it twice. Undo still checks the live task.
+- **Pinned commands and search** keep the action the button showed. The tweak engine checks that the original state still matches before writing. Custom and unreadable settings stay out of these shortcuts. Setup import checks only requested tweaks, lists all pending changes and treats Cancel at either confirmation as cancelling the entire import.
+- **Services and Debloat** refuse changes when the information needed for a safe decision is missing. A service restart checks indirect dependents and restores them in dependency order. Packages with unknown protection stay installed.
+- **Processes** uses start times to reject reused parent IDs. A missing sample can recover in the inspector when the original start time is known. Single-process groups no longer need a search for their main process.
+- **Storage and Cleanup** compare files at the scanned size, bound the reads, reuse buffers and limit progress updates. A duplicate result still describes files at scan time. Cleanup checks Stop again after measuring the Recycle Bin.
+
+Tests use isolated data and simulated failures. Demo windows do not verify real service restarts, scheduled task changes, package removal, emptying the Recycle Bin or behavior across physical GPUs.
+
+---
+
 ## D-056 - Review after 0.1.37, safer actions and clearer readings
 **Date** 2026-12-26
 

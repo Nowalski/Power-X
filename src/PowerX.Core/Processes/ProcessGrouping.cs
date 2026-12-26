@@ -34,8 +34,9 @@ public sealed class ProcessGroup
             double cpu = 0, io = 0;
             ulong ws = 0;
             int threads = 0;
-            foreach (var m in value)
+            for (int i = 0; i < value.Count; i++)
             {
+                var m = value[i];
                 cpu += m.CpuPercent;
                 ws += m.WorkingSetBytes;
                 io += m.IoBytesPerSec;
@@ -63,9 +64,24 @@ public sealed class ProcessGroup
 
     private ProcessInfo FindMain()
     {
-        var pids = Members.Select(m => m.Pid).ToHashSet();
-        return Members.Where(m => !pids.Contains(m.ParentPid)).OrderBy(m => m.Pid).FirstOrDefault()
-               ?? Members.OrderBy(m => m.Pid).First();
+        // Most rows on the Processes page are singletons, rebuilt on each sample.
+        if (Members.Count == 1) return Members[0];
+        var byPid = new Dictionary<int, ProcessInfo>(Members.Count);
+        ProcessInfo lowest = Members[0];
+        for (int i = 0; i < Members.Count; i++)
+        {
+            var m = Members[i];
+            byPid.TryAdd(m.Pid, m);
+            if (m.Pid < lowest.Pid) lowest = m;
+        }
+        ProcessInfo? root = null;
+        for (int i = 0; i < Members.Count; i++)
+        {
+            var m = Members[i];
+            if (byPid.TryGetValue(m.ParentPid, out var parent) && parent.IsParentOf(m)) continue;
+            if (root is null || m.Pid < root.Pid) root = m;
+        }
+        return root ?? lowest;
     }
 }
 
@@ -120,25 +136,34 @@ public static class ProcessGrouping
         Func<int, string?>? imagePathOf = null)
     {
         var byName = new Dictionary<string, List<ProcessInfo>>(StringComparer.OrdinalIgnoreCase);
-        var order = new List<string>();
         foreach (var p in processes)
         {
             if (!byName.TryGetValue(p.Name, out var list))
             {
                 byName[p.Name] = list = [];
-                order.Add(p.Name);
             }
             list.Add(p);
         }
 
-        var groups = new List<ProcessGroup>(order.Count);
-        foreach (var name in order)
+        var groups = new List<ProcessGroup>(byName.Count);
+        foreach (var (name, members) in byName)
         {
-            var members = byName[name];
-            ProcessCategory cat =
-                members.Any(m => windowedPids.Contains(m.Pid)) ? ProcessCategory.App
-                : members.Any(m => IsWindowsProcess(m, imagePathOf?.Invoke(m.Pid))) ? ProcessCategory.Windows
-                : ProcessCategory.Background;
+            var cat = ProcessCategory.Background;
+            foreach (var m in members)
+            {
+                if (!windowedPids.Contains(m.Pid)) continue;
+                cat = ProcessCategory.App;
+                break;
+            }
+            if (cat != ProcessCategory.App)
+            {
+                foreach (var m in members)
+                {
+                    if (!IsWindowsProcess(m, imagePathOf?.Invoke(m.Pid))) continue;
+                    cat = ProcessCategory.Windows;
+                    break;
+                }
+            }
             groups.Add(new ProcessGroup
             {
                 Key = $"{(int)cat}:{name.ToLowerInvariant()}",

@@ -17,12 +17,13 @@ public sealed record InstalledApp
     public required string Version { get; init; }
     public required bool IsFramework { get; init; }
     public required bool NonRemovable { get; init; }
+    public bool ProtectionUnknown { get; init; }
     public DateTimeOffset? InstalledDate { get; init; }
 
     /// <summary>The catalog's take on this package, if we have curated it.</summary>
     public DebloatEntry? Catalog { get; init; }
 
-    public bool CanRemove => !NonRemovable && !IsFramework && Class != RemovalClass.KeepSystem;
+    public bool CanRemove => !ProtectionUnknown && !NonRemovable && !IsFramework && Class != RemovalClass.KeepSystem;
     public string Category => Catalog?.Category ?? "Other installed";
     public RemovalClass Class => Catalog?.Class ?? RemovalClass.Advanced;
 }
@@ -44,8 +45,9 @@ public sealed class AppInventory
         var result = new List<InstalledApp>();
         foreach (var pkg in _pm.FindPackagesForUser(string.Empty))
         {
-            bool isFramework = SafeBool(() => pkg.IsFramework);
-            if (isFramework && !includeFrameworks) continue;
+            bool? isFramework = SafeBool(() => pkg.IsFramework);
+            if (isFramework == true && !includeFrameworks) continue;
+            bool? isSystem = SafeBool(() => pkg.SignatureKind == Windows.ApplicationModel.PackageSignatureKind.System);
 
             string family = pkg.Id.FamilyName ?? "";
             var entry = DebloatCatalog.Match(family);
@@ -57,8 +59,9 @@ public sealed class AppInventory
                 PackageFullName = pkg.Id.FullName ?? "",
                 Publisher = pkg.Id.Publisher ?? "",
                 Version = FormatVersion(pkg),
-                IsFramework = isFramework,
-                NonRemovable = SafeBool(() => pkg.SignatureKind == Windows.ApplicationModel.PackageSignatureKind.System) || entry?.Class == RemovalClass.KeepSystem,
+                IsFramework = isFramework == true,
+                NonRemovable = isSystem == true || entry?.Class == RemovalClass.KeepSystem,
+                ProtectionUnknown = isFramework is null || isSystem is null,
                 InstalledDate = SafeDate(() => pkg.InstalledDate),
                 Catalog = entry,
             });
@@ -128,7 +131,7 @@ public sealed class AppInventory
         catch { return ""; }
     }
 
-    private static bool SafeBool(Func<bool> f) { try { return f(); } catch { return false; } }
+    private static bool? SafeBool(Func<bool> f) { try { return f(); } catch { return null; } }
     private static string? SafeStr(Func<string> f) { try { return f(); } catch { return null; } }
     private static DateTimeOffset? SafeDate(Func<DateTimeOffset> f) { try { return f(); } catch { return null; } }
 }

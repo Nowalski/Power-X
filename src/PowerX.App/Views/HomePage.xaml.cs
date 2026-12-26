@@ -161,7 +161,7 @@ public sealed partial class HomePage : Page
             btn.Click += async (_, _) =>
             {
                 btn.IsEnabled = false;
-                try { await w.RunCommand(c.Key); }
+                try { await w.Execute(c); }
                 finally { btn.IsEnabled = true; }
             };
             var unpin = new MenuFlyoutItem { Text = "Unpin", Icon = new FontIcon { Glyph = "\uE77A" } };

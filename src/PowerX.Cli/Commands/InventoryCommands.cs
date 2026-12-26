@@ -225,7 +225,7 @@ internal static class ConfigCommand
             if (plan.RiskyTweaks.Count > 0)
             {
                 AnsiConsole.MarkupLine(includeRisky
-                    ? $"[red]Also applying[/] {plan.RiskyTweaks.Count} that lower a security protection or are hard to undo (--include-security-tradeoffs):"
+                    ? $"[red]Would also apply[/] {plan.RiskyTweaks.Count} that lower a security protection or are hard to undo (--include-security-tradeoffs):"
                     : $"[yellow]Skipping[/] {plan.RiskyTweaks.Count} that lower a security protection or are hard to undo (add --include-security-tradeoffs to apply them):");
                 foreach (var t in plan.RiskyTweaks) AnsiConsole.MarkupLine($"  [red]![/] {Markup.Escape(t.Label)}");
             }

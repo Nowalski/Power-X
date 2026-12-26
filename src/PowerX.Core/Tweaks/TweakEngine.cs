@@ -57,7 +57,8 @@ public sealed class TweakEngine
     }
 
     /// <summary>Apply or revert one tweak. Detects, mutates, verifies and records the observed state.</summary>
-    public ChangeRecord Execute(string id, ChangeAction action, TweakContext? context = null)
+    public ChangeRecord Execute(string id, ChangeAction action, TweakContext? context = null,
+        TweakState? expectedState = null)
     {
         var def = _catalog[id];
         var ctx = context ?? TweakContext.Detect();
@@ -78,6 +79,12 @@ public sealed class TweakEngine
         if (!def.SupportsBuild(ctx.WindowsBuild))
         {
             outcome = TweakOutcome.Fail($"Not applicable to Windows build {ctx.WindowsBuild}");
+        }
+        else if (expectedState is { } expected && before != expected)
+        {
+            outcome = TweakOutcome.Fail(before == TweakState.Unknown
+                ? "Could not check the current setting. Nothing was changed."
+                : "The setting changed since this command was shown. Nothing was changed. Check the current setting in Tweaks.");
         }
         else if (def.Privilege == PrivilegeLevel.Administrator && !ctx.IsElevated && !ctx.DryRun)
         {

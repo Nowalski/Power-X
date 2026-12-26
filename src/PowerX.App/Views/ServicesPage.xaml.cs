@@ -219,7 +219,12 @@ public sealed partial class ServicesPage : Page
         vm.SetBusy(true);   // reading the dependents takes a moment: no second click meanwhile
         try
         {
-            var names = await Task.Run(() => CoreServices.RunningDependents(vm.Name));
+            var snapshot = await Task.Run(() => CoreServices.RunningDependents(vm.Name));
+            if (snapshot.Value is not { } names)
+            {
+                await Services.Dialogs.InfoAsync("Could not check dependent services", snapshot.Detail ?? "Try again.", XamlRoot);
+                return false;
+            }
             var shown = names.Select(n => _all.FirstOrDefault(s => string.Equals(s.Name, n, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? n).ToList();
             return CoreServices.StopWarning(vm.IsCritical, shown, restart) is not { } warning
                 || await Confirm(vm, $"{(restart ? "Restart" : "Stop")} {vm.DisplayName}?", warning);

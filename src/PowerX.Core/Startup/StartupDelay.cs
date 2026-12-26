@@ -5,6 +5,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Xml.Linq;
 using PowerX.Core.Processes;
+using PowerX.Core.Telemetry;
 
 namespace PowerX.Core.Startup;
 
@@ -34,6 +35,56 @@ public static class StartupDelay
     public static string TaskPathFor(StartupEntry e) => $@"\{TaskFolder}\{TaskNameFor(e)}";
 
     public static bool IsDelayed(StartupEntry e) => DelayTaskNames(e).Count > 0;
+
+    /// <summary>For display only. Read the delay folder once per scan, even if there are
+    /// dozens of Run entries. Undo still checks the live task before deleting it.</summary>
+    public static ProviderResult<IReadOnlyList<StartupEntry>> ReadDelayed(IEnumerable<StartupEntry> entries)
+        => ReadDelayed(entries, ReadDelayTasks);
+
+    internal static ProviderResult<IReadOnlyList<StartupEntry>> ReadDelayed(IEnumerable<StartupEntry> entries,
+        Func<IReadOnlyDictionary<string, string>> readFolder)
+    {
+        try
+        {
+            var tasks = readFolder();
+            if (tasks.Count == 0) return ProviderResult<IReadOnlyList<StartupEntry>>.Ok([]);
+            return ProviderResult<IReadOnlyList<StartupEntry>>.Ok(entries.Where(e =>
+                DelayTaskNames(e, path => tasks.GetValueOrDefault(path), UserRunHasValue, OtherViewCommand).Count > 0).ToList());
+        }
+        catch (Exception ex)
+        {
+            return ProviderResult<IReadOnlyList<StartupEntry>>.NotAvailable(ex.Message);
+        }
+    }
+
+    private static IReadOnlyDictionary<string, string> ReadDelayTasks()
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        dynamic? svc = null, folder = null, tasks = null;
+        try
+        {
+            var type = Type.GetTypeFromProgID("Schedule.Service")
+                ?? throw new InvalidOperationException("Task Scheduler is not available.");
+            svc = Activator.CreateInstance(type);
+            svc!.Connect();
+            try { folder = svc.GetFolder(@"\" + TaskFolder); }
+            catch (Exception ex) when (IsNotFound(ex)) { return result; }
+
+            tasks = folder.GetTasks(1); // TASK_ENUM_HIDDEN
+            foreach (dynamic task in tasks)
+            {
+                try
+                {
+                    string path = task.Path;
+                    if (path.StartsWith($@"\{TaskFolder}\Delayed - ", StringComparison.OrdinalIgnoreCase))
+                        result[path] = (string)task.Xml;
+                }
+                finally { Release(task); }
+            }
+            return result;
+        }
+        finally { Release(tasks); Release(folder); Release(svc); }
+    }
 
     // Earlier releases shared a name across Run keys, then added suffixes for the machine
     // keys. Both formats lost punctuation. Only undo an old task if its XML names this entry.

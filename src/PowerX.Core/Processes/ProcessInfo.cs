@@ -27,6 +27,11 @@ public sealed record ProcessInfo
     public required DateTimeOffset? StartTime { get; init; }
     public TimeSpan TotalProcessorTime { get; init; }
 
+    // Windows leaves a child's parent PID unchanged after the parent exits. A newer
+    // process with that ID cannot be its parent. Keep the link when a time is unknown.
+    internal bool IsParentOf(ProcessInfo child) =>
+        Pid == child.ParentPid && Pid != child.Pid && !(StartTime > child.StartTime);
+
     // Enriched lazily (needs a per-process handle) — null until resolved.
     public string? ImagePath { get; init; }
     public string? UserName { get; init; }

@@ -4,6 +4,7 @@ using System.ServiceProcess;
 using Microsoft.Win32;
 using PowerX.Core.Interop;
 using PowerX.Core.Processes;
+using PowerX.Core.Telemetry;
 
 namespace PowerX.Core.Services;
 
@@ -157,11 +158,23 @@ public static class ServiceProvider
     /// </summary>
     public static ActionResult Restart(string name)
     {
+        var snapshot = RunningDependents(name);
+        if (snapshot.Value is not { } dependents)
+            return ActionResult.Fail(snapshot.Detail ?? "Could not check dependent services.");
         // A disabled service can be running, but once stopped Windows refuses to start it.
-        if (IsDisabled(name))
-            return ActionResult.Fail("This service is disabled, so it could not be started again after stopping it. Change its start type first.");
-
-        var dependents = RunningDependents(name);
+        foreach (var service in dependents.Prepend(name))
+        {
+            try
+            {
+                using var sc = new ServiceController(service);
+                if (sc.StartType == System.ServiceProcess.ServiceStartMode.Disabled)
+                    return ActionResult.Fail($"{service} is disabled and could not start again. No services were stopped.");
+            }
+            catch (Exception ex)
+            {
+                return ActionResult.Fail($"Could not check the start type for {service}. No services were stopped. {ex.Message}");
+            }
+        }
         return FinishRestart(Stop(name), dependents, () =>
         {
             Thread.Sleep(500);
@@ -192,39 +205,48 @@ public static class ServiceProvider
         return ActionResult.Fail($"{outcome} These dependent services could not be restarted: {string.Join(", ", failed)}.");
     }
 
-    private static bool IsDisabled(string name)
+    /// <summary>Stop cascades to indirect dependents too. Capture the whole running tree
+    /// before stopping anything, in the order needed to bring it back.</summary>
+    public static ProviderResult<IReadOnlyList<string>> RunningDependents(string name)
+        => RunningDependents(name, DirectDependents);
+
+    private static IReadOnlyList<string> DirectDependents(string name)
     {
+        using var sc = new ServiceController(name);
+        var children = sc.DependentServices;
         try
         {
-            using var sc = new ServiceController(name);
-            return sc.StartType == System.ServiceProcess.ServiceStartMode.Disabled;
+            return children.Where(d => d.Status != ServiceControllerStatus.Stopped)
+                .Select(d => d.ServiceName).ToList();
         }
-        catch (Exception) { return false; }   // unknown: Stop reports what is wrong with it
+        finally
+        {
+            foreach (var child in children) child.Dispose();
+        }
     }
 
-    /// <summary>The services that depend on <paramref name="name"/> and are not stopped, in the
-    /// order to start them. EnumDependentServices lists them in reverse start order.</summary>
-    public static IReadOnlyList<string> RunningDependents(string name)
+    internal static ProviderResult<IReadOnlyList<string>> RunningDependents(string name,
+        Func<string, IReadOnlyList<string>> direct)
     {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { name };
         var running = new List<string>();
-        try
+        void Visit(string parent)
         {
-            using var sc = new ServiceController(name);
-            foreach (var dependent in sc.DependentServices)
+            foreach (var child in direct(parent))
             {
-                using (dependent)
-                {
-                    try
-                    {
-                        if (dependent.Status != ServiceControllerStatus.Stopped) running.Add(dependent.ServiceName);
-                    }
-                    catch (Exception) { /* gone or unreadable: nothing to bring back */ }
-                }
+                if (!seen.Add(child)) continue;
+                Visit(child);
+                running.Add(child);
             }
         }
-        catch (Exception) { /* no dependents can be read; restart the service alone */ }
+        try { Visit(name); }
+        catch (Exception ex)
+        {
+            return ProviderResult<IReadOnlyList<string>>.NotAvailable(
+                $"Could not check which services would stop with {name}. No services were stopped. {ex.Message}");
+        }
         running.Reverse();
-        return running;
+        return ProviderResult<IReadOnlyList<string>>.Ok(running);
     }
 
     /// <summary>

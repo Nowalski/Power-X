@@ -26,6 +26,37 @@ public class StartupDelayTaskTests
     private static XElement Root(StartupDelay.DelayTaskSpec spec) => XDocument.Parse(StartupDelay.BuildTaskXml(spec)).Root!;
 
     [Fact]
+    public void A_scan_reads_the_delay_folder_once_and_keeps_missing_programs_eligible_for_undo()
+    {
+        var missing = new StartupEntry
+        {
+            Name = "Contoso Sync", Command = "missing.exe", Source = StartupSource.RunMachine,
+            Enabled = false, Broken = true,
+        };
+        var entries = Enumerable.Range(0, 50).Select(i => missing with { Name = $"Other {i}" })
+            .Append(missing with { Source = StartupSource.RunMachine32 }).Append(missing);
+        int reads = 0;
+        var result = StartupDelay.ReadDelayed(entries, () =>
+        {
+            reads++;
+            return new Dictionary<string, string>
+            {
+                [StartupDelay.TaskPathFor(missing)] = StartupDelay.BuildTaskXml(Spec(allUsers: true)),
+            };
+        });
+
+        reads.Should().Be(1);
+        result.Value.Should().ContainSingle().Which.Should().Be(missing);
+    }
+
+    [Fact]
+    public void An_unreadable_delay_folder_is_different_from_an_empty_folder()
+    {
+        StartupDelay.ReadDelayed([], () => throw new UnauthorizedAccessException()).HasValue.Should().BeFalse();
+        StartupDelay.ReadDelayed([], () => new Dictionary<string, string>()).Value.Should().BeEmpty();
+    }
+
+    [Fact]
     public void An_all_users_delay_runs_for_every_member_of_Users_with_no_specific_user()
     {
         var task = Root(Spec(allUsers: true));

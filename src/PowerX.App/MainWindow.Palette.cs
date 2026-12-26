@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         try
         {
             fresh = (await TweakSession.DetectAsync())
-                .Where(s => s.Definition.Recommended)
+                .Where(s => s.Definition.Recommended && s.State is TweakState.Default or TweakState.Applied)
                 .Select(s => (s.Definition, s.State == TweakState.Applied))
                 .ToList();
         }
@@ -168,12 +168,6 @@ public sealed partial class MainWindow
             list.Add(new("tweak:" + def.Id, $"{(on ? "Revert" : "Apply")} tweak: {def.Name}", "Tweak", async () =>
             {
                 if (DemoData.RefuseChanges()) return;
-                // The label was decided when the list was built; the tweak may have been changed
-                // on the Tweaks page since. Act on its state now (a pinned button on Home runs this
-                // too), so "Apply" never re-applies an applied tweak.
-                var current = await Task.Run(() => new TweakEngine(TweakCatalog.Default).GetAllStatus()
-                    .FirstOrDefault(x => x.Definition.Id == def.Id));
-                if (current is not null) on = current.State == TweakState.Applied;
                 // One tweak change at a time across the app (a profile may be applying on Tweaks).
                 if (!TweakSession.TryBegin($"{(on ? "Reverting" : "Applying")} {def.Name}"))
                 {
@@ -182,16 +176,15 @@ public sealed partial class MainWindow
                 }
                 try
                 {
+                    // A pinned "Apply" must never turn into "Revert" while the button is on screen.
+                    // Use the engine's pre-change read instead of scanning the whole catalog again.
                     var rec = await Task.Run(() => new TweakEngine(TweakCatalog.Default)
-                        .Execute(def.Id, on ? ChangeAction.Revert : ChangeAction.Apply));
+                        .Execute(def.Id, on ? ChangeAction.Revert : ChangeAction.Apply,
+                            expectedState: on ? TweakState.Applied : TweakState.Default));
                     if (!rec.Success) await Toast("Tweak failed", rec.Message);
                 }
                 finally { TweakSession.End(); }
-                await RefreshTweakStatesAsync();
-                _commands = null; // rebuild so the label flips
-                // Home's pinned buttons too: run from there, the button went on saying "Apply"
-                // for a tweak it had just applied.
-                PinsChanged?.Invoke(this, EventArgs.Empty);
+                await RefreshTweakCommandsAsync();
             }) { Glyph = icons.GetValueOrDefault("tweaks", gear) });
         }
 
@@ -213,10 +206,6 @@ public sealed partial class MainWindow
         var byKey = Commands.ToDictionary(c => c.Key);
         return AppSettings.Current.PinnedCommands.Where(byKey.ContainsKey).Select(k => byKey[k]).ToList();
     }
-
-    /// <summary>Run a command by key (Home's pinned buttons).</summary>
-    internal Task RunCommand(string key) =>
-        Commands.FirstOrDefault(c => c.Key == key) is { } c ? Execute(c) : Task.CompletedTask;
 
     private void Palette_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -507,7 +496,7 @@ public sealed partial class MainWindow
 
     internal event EventHandler? PinsChanged;
 
-    private async Task Execute(PaletteCommand c)
+    internal async Task Execute(PaletteCommand c)
     {
         ClosePalette();
         var s = AppSettings.Current;

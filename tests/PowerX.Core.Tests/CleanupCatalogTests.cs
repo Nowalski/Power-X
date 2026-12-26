@@ -604,6 +604,18 @@ public sealed class CleanupEngineTests : IDisposable
     }
 
     [Fact]
+    public void Stopping_while_measuring_the_recycle_bin_prevents_emptying_it()
+    {
+        using var cts = new CancellationTokenSource();
+        bool emptied = false;
+        var result = CleanupScanner.CleanRecycleBin((100, 2),
+            query: () => { cts.Cancel(); return (100, 2); },
+            empty: () => { emptied = true; return 0; }, ct: cts.Token);
+        emptied.Should().BeFalse();
+        result.Should().Be(new CleanupOutcome(0, 0, 0));
+    }
+
+    [Fact]
     public void Report_only_targets_are_never_deleted()
     {
         string f = File1(@"dl/old.zip", 10, TimeSpan.FromDays(200));

@@ -1,12 +1,32 @@
 using FluentAssertions;
 using PowerX.Core.Debloat;
 using PowerX.Core.Transactions;
+using PowerX.Core.Tweaks;
 using Xunit;
 
 namespace PowerX.Core.Tests;
 
 public class SetupAndRemovalTests
 {
+    [Fact]
+    public void Import_reads_requested_tweaks_once_and_leaves_unreadable_settings_alone()
+    {
+        var tweak = TweakCatalog.Default.First(t => t.Risk == TweakRisk.Low);
+        var reads = new List<string>();
+        var plan = ConfigBundleService.Plan(new ConfigBundle
+        {
+            Schema = ConfigBundle.CurrentSchema, AppliedTweaks = [tweak.Id, tweak.Id],
+        }, [], id =>
+        {
+            reads.Add(id);
+            return new TweakStatus(tweak, TweakState.Unknown, "Access denied");
+        });
+
+        reads.Should().Equal(tweak.Id);
+        plan.AnyAction.Should().BeFalse();
+        plan.Warnings.Should().ContainSingle().Which.Should().Contain(tweak.Name).And.Contain("skipped");
+    }
+
     [Fact]
     public void Import_lists_each_matching_family_once_and_excludes_protected_packages()
     {
@@ -38,6 +58,7 @@ public class SetupAndRemovalTests
         app.CanRemove.Should().BeFalse();
         (app with { NonRemovable = false }).CanRemove.Should().BeTrue();
         (app with { NonRemovable = false, IsFramework = true }).CanRemove.Should().BeFalse();
+        (app with { NonRemovable = false, ProtectionUnknown = true }).CanRemove.Should().BeFalse();
     }
 
     [Theory]

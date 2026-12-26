@@ -199,7 +199,7 @@ public sealed partial class HistoryPage : Page
         var chip = !r.Success ? Design.Chip("Failed", ChipTone.Bad)
             : same ? Design.Chip("No change")
             : r.Action == ChangeAction.Apply ? Design.Chip("Applied", ChipTone.Good)
-            : Design.Chip("Restored", ChipTone.Info);
+            : Design.Chip("Restored");
 
         var time = new TextBlock
         {

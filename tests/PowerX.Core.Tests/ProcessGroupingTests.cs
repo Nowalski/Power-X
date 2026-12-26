@@ -31,6 +31,38 @@ public class ProcessGroupingTests
     }
 
     [Fact]
+    public void A_reused_parent_pid_does_not_make_a_new_helper_the_main_process()
+    {
+        var root = P(30, "browser.exe", parent: 10) with { StartTime = DateTimeOffset.UnixEpoch };
+        var helper = P(10, "browser.exe", parent: 30) with { StartTime = DateTimeOffset.UnixEpoch.AddMinutes(1) };
+        var groups = ProcessGrouping.Build([helper, root], new HashSet<int>());
+
+        groups.Single().Main.Should().BeSameAs(root);
+    }
+
+    [Fact]
+    public void A_group_with_no_known_root_uses_the_lowest_pid()
+    {
+        var groups = ProcessGrouping.Build([P(30, "x", 10), P(10, "x", 30)], new HashSet<int>());
+        groups.Single().Main.Pid.Should().Be(10);
+    }
+
+    [Fact]
+    public void A_single_process_needs_no_parent_lookup_or_allocation()
+    {
+        var p = P(30, "tool.exe");
+        var groups = ProcessGrouping.Build([P(20, "warmup.exe"), p], new HashSet<int>());
+        var group = groups.Single(g => g.Name == p.Name);
+        _ = groups.Single(g => g != group).Main;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var main = group.Main;
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        main.Should().BeSameAs(p);
+        allocated.Should().Be(0);
+    }
+
+    [Fact]
     public void Windows_processes_are_known_by_name_or_by_a_path_under_the_windows_folder()
     {
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);

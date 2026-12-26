@@ -65,7 +65,7 @@
                                 QuerySubmitted="PaletteEntry_QuerySubmitted" />
             </muxc:NavigationView.AutoSuggestBox>
             <muxc:NavigationView.MenuItems>
-                <muxc:NavigationViewItem Content="Home" Tag="home" IsSelected="True">
+                <muxc:NavigationViewItem Content="Home" Tag="home">
                     <muxc:NavigationViewItem.Icon><FontIcon Glyph="&#xE80F;" /></muxc:NavigationViewItem.Icon>
                 </muxc:NavigationViewItem>
                 <muxc:NavigationViewItem Content="Health check" Tag="health">

@@ -54,6 +54,28 @@ public class TweakEngineTests
         }
     }
 
+    [Theory]
+    [InlineData(1, TweakState.Default, ChangeAction.Apply)]
+    [InlineData(0, TweakState.Applied, ChangeAction.Revert)]
+    [InlineData(42, TweakState.Default, ChangeAction.Apply)]
+    public void A_stale_command_leaves_the_current_setting_alone(int value, TweakState shown, ChangeAction action)
+    {
+        var (engine, keyPath, _) = NewEngine(out _);
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(keyPath);
+            key.SetValue("Flag", value, RegistryValueKind.DWord);
+            var result = engine.Execute("test.sample", action, expectedState: shown);
+            result.Success.Should().BeFalse();
+            result.Message.Should().Contain("Nothing was changed");
+            key.GetValue("Flag").Should().Be(value);
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
+        }
+    }
+
     [Fact]
     public void Apply_is_idempotent_and_reports_no_change()
     {

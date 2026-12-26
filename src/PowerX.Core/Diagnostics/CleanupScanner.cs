@@ -439,17 +439,27 @@ public static partial class CleanupScanner
     public static CleanupOutcome Clean(CleanupTarget target, IProgress<long>? progress = null, CancellationToken ct = default) =>
         Clean(target, Native, progress, ct);
 
+    internal static CleanupOutcome CleanRecycleBin((long Bytes, int Items) measured,
+        Func<(long Bytes, int Items)?> query, Func<int> empty, CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested) return new CleanupOutcome(0, 0, 0);
+        var before = query();
+        // Measuring every drive can take a while. Honour Stop right up to the shell call,
+        // which cannot be interrupted once it starts.
+        if (ct.IsCancellationRequested) return new CleanupOutcome(0, 0, 0);
+        int hr = empty();
+        // E_UNEXPECTED is how the shell says the bin was already empty.
+        return RecycleBinOutcome(measured, before, query(), emptied: hr is 0 or unchecked((int)0x8000FFFF));
+    }
+
     internal static CleanupOutcome Clean(CleanupTarget target, ICleanupFileSystem fs, IProgress<long>? progress, CancellationToken ct)
     {
         if (target.ReportOnly || target.IsShadowStorage) return new CleanupOutcome(0, 0, 0);
         if (target.IsRecycleBin)
         {
-            var before = QueryRecycleBin();
             const uint noConfirm = 0x1, noProgress = 0x2, noSound = 0x4;
-            int hr = SHEmptyRecycleBinW(0, null, noConfirm | noProgress | noSound);
-            // E_UNEXPECTED is how the shell says the bin was already empty.
-            var outcome = RecycleBinOutcome((target.SizeBytes, target.FileCount), before, QueryRecycleBin(),
-                emptied: hr is 0 or unchecked((int)0x8000FFFF));
+            var outcome = CleanRecycleBin((target.SizeBytes, target.FileCount), QueryRecycleBin,
+                static () => SHEmptyRecycleBinW(0, null, noConfirm | noProgress | noSound), ct);
             progress?.Report(outcome.Freed);
             return outcome;
         }

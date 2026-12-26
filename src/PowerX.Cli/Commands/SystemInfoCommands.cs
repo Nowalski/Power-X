@@ -151,7 +151,9 @@ internal static class StorageCommand
                         DuplicateFinder.FindAsync(candidates, new SyncProgress<DuplicateProgress>(p =>
                             ctx.Status($"{Markup.Escape(p.Stage)}  [grey]{p.FilesDone:N0} of {p.FilesTotal:N0}[/]")), ct: cts.Token).GetAwaiter().GetResult());
                 if (json) return Done(Cli.Json(CliJson.StorageDuplicates(tree, result, top)));
-                if (result.Groups.Count == 0)
+                if (!result.Complete || !tree.Complete)
+                    AnsiConsole.MarkupLine("[yellow]Search stopped early. Only confirmed matches are shown.[/]");
+                else if (result.Groups.Count == 0 && result.Unreadable == 0 && tree.DeniedFolders == 0)
                     AnsiConsole.MarkupLine("[green]No duplicate files found.[/]");
                 foreach (var g in result.Groups.Take(top))
                 {
@@ -159,7 +161,8 @@ internal static class StorageCommand
                     foreach (var p in g.Paths) AnsiConsole.MarkupLineInterpolated($"   {Rel(path, p)}");
                 }
                 AnsiConsole.MarkupLineInterpolated($"[grey]{result.Groups.Count} group(s); {Bytes(result.Reclaimable)} could be freed by keeping one copy of each.[/]");
-                if (result.Unreadable > 0) AnsiConsole.MarkupLineInterpolated($"[grey]{result.Unreadable} file(s) could not be read (in use or denied).[/]");
+                if (tree.DeniedFolders > 0) AnsiConsole.MarkupLineInterpolated($"[yellow]{tree.DeniedFolders:N0} folder(s) could not be read.[/]");
+                if (result.Unreadable > 0) AnsiConsole.MarkupLineInterpolated($"[yellow]Skipped {result.Unreadable:N0} file(s) that changed size or could not be read.[/]");
                 return Done(result.Complete ? 0 : ExitCodes.Cancelled);
             }
 

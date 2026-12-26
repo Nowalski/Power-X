@@ -49,8 +49,10 @@ public sealed partial class GpuPage : Page
         _adaptersVersion = TelemetryHub.Instance.GpuAdaptersVersion;
         var adapters = TelemetryHub.Instance.GpuAdapters;
         var primary = adapters.OrderByDescending(a => a.DedicatedMemoryTotal).FirstOrDefault();
+        // The picker and adapter cards already name each GPU. Repeating every name here
+        // wrapped the suffix of the last adapter onto a line of its own on narrow windows.
         AdapterName.Text = adapters.Count > 1
-            ? $"{adapters.Count} GPUs: {string.Join(", ", adapters.Select(a => a.Name))}"
+            ? $"{adapters.Count} graphics adapters"
             : primary?.Name ?? "Display adapter";
         // The hero card's VRAM bar is a combined used/total across every adapter (matching how
         // the blended utilisation number above it works), so it needs every adapter's capacity,

@@ -20,6 +20,8 @@ public static class ProcessMap
     /// <param name="totalCpu">The processor's total use, or null when it is not known.</param>
     public static IReadOnlyList<ProcessMapBlock> Build(ProcessSnapshot snapshot, ProcessMapMetric metric, double? totalCpu, int max = 40)
     {
+        // A missing process list must not attribute the whole CPU load to Windows.
+        if (snapshot.Processes.Count == 0) return [];
         double Of(ProcessInfo p) => metric == ProcessMapMetric.Cpu ? p.CpuPercent : p.PrivateBytes;
         var programs = snapshot.Processes.Where(p => p.Pid > 0)
             .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)

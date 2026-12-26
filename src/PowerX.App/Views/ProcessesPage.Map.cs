@@ -55,6 +55,12 @@ public sealed partial class ProcessesPage
         _mapDrawnAt = System.Diagnostics.Stopwatch.GetTimestamp();
         Take(snap);
         UpdateSummary(snap);
+        if (snap.Processes.Count == 0)
+        {
+            MapNote.Text = "The map will return when Windows reports the process list.";
+            Map.SetItems([]);
+            return;
+        }
 
         bool memory = MapMemory.IsChecked == true;
         var blocks = ProcessMap.Build(snap, memory ? ProcessMapMetric.Memory : ProcessMapMetric.Cpu, _shownCpu).ToList();

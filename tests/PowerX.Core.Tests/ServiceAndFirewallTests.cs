@@ -10,6 +10,29 @@ namespace PowerX.Core.Tests;
 public class ServiceAndFirewallTests
 {
     [Fact]
+    public void Restart_includes_indirect_dependents_after_both_parents_and_only_once()
+    {
+        var snapshot = ServiceProvider.RunningDependents("Root", name => name switch
+        {
+            "Root" => ["Left", "Right"],
+            "Left" => ["Shared"],
+            "Right" => ["SHARED"],
+            "Shared" => ["Leaf"],
+            _ => [],
+        });
+        snapshot.Value.Should().Equal("Right", "Left", "Shared", "Leaf");
+    }
+
+    [Fact]
+    public void Unreadable_nested_dependents_are_not_an_empty_or_partial_snapshot()
+    {
+        var snapshot = ServiceProvider.RunningDependents("Root", name => name == "Root"
+            ? ["Child"] : throw new UnauthorizedAccessException("denied"));
+        snapshot.HasValue.Should().BeFalse();
+        snapshot.Detail.Should().Contain("denied");
+    }
+
+    [Fact]
     public void An_unreadable_service_is_unknown_and_excluded_from_stopped()
     {
         var service = new ServiceEntry

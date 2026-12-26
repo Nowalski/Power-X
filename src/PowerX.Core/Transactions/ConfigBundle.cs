@@ -133,8 +133,15 @@ public static class ConfigBundleService
     public static BundlePlan Plan(ConfigBundle bundle, IReadOnlyList<InstalledAppLite> installedApps)
     {
         var engine = new TweakEngine(TweakCatalog.Default);
-        var status = engine.GetAllStatus().ToDictionary(s => s.Definition.Id, s => s);
+        // Only probe settings requested by the file. An apps-only plan needs no Windows context.
+        TweakContext? context = null;
+        return Plan(bundle, installedApps, id => engine.Find(id) is null
+            ? null : engine.GetStatus(id, context ??= TweakContext.Detect()));
+    }
 
+    internal static BundlePlan Plan(ConfigBundle bundle, IReadOnlyList<InstalledAppLite> installedApps,
+        Func<string, TweakStatus?> detect)
+    {
         var toApply = new List<BundlePlanItem>();
         var risky = new List<BundlePlanItem>();
         var already = new List<BundlePlanItem>();
@@ -145,15 +152,17 @@ public static class ConfigBundleService
         if (NewerThanThisBuild(bundle) is { } why)
             warnings.Add(why + " Anything this version does not understand was left out of the plan.");
 
-        foreach (var id in bundle.AppliedTweaks)
+        foreach (var id in bundle.AppliedTweaks.Distinct(StringComparer.Ordinal))
         {
-            if (!status.TryGetValue(id, out var s))
+            if (detect(id) is not { } s)
             {
                 warnings.Add($"Tweak \"{id}\" is not in this build of PowerX and was skipped.");
                 continue;
             }
             var item = new BundlePlanItem(id, s.Definition.Name, s.Definition.WhatItDoes, true);
             if (s.State == TweakState.Applied) already.Add(item with { Actionable = false });
+            else if (s.State == TweakState.Unknown)
+                warnings.Add($"PowerX could not read the current setting for \"{s.Definition.Name}\" and skipped it.");
             else if (s.State == TweakState.NotApplicable)
                 warnings.Add($"\"{s.Definition.Name}\" does not apply to this Windows build and was skipped.");
             else if (NeedsOptIn(s.Definition.Risk))
@@ -194,7 +203,7 @@ public static class ConfigBundleService
                 if (!seen.Add(app.PackageFamilyName)) continue;
                 if (app.NonRemovable || DebloatCatalog.Match(app.PackageFamilyName)?.Class == RemovalClass.KeepSystem)
                 {
-                    warnings.Add($"{app.DisplayName} is protected and was skipped.");
+                    warnings.Add($"PowerX cannot remove {app.DisplayName} and skipped it.");
                     continue;
                 }
                 toRemove.Add(new BundlePlanItem(app.PackageFamilyName, app.DisplayName,

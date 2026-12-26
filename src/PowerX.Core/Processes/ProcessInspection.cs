@@ -28,6 +28,21 @@ public static partial class ProcessInspection
     private const int ERROR_INVALID_PARAMETER = 87;
     private const uint STILL_ACTIVE = 259;
 
+    /// <summary>Follow a process across refreshes. An empty list means the sample failed.
+    /// Only keep waiting across a gap if a start time identifies the process on its return.</summary>
+    public static (ProcessInfo? Info, bool Exited) Live(ProcessSnapshot? snapshot, int pid, long? startedAt)
+    {
+        if (snapshot is null || snapshot.Processes.Count == 0) return (null, startedAt is not > 0);
+        var info = snapshot.Processes.FirstOrDefault(p => p.Pid == pid);
+        if (info is null) return (null, true);
+        if (startedAt is { } then)
+        {
+            if (info.StartTime is not { } now) return (null, false);
+            if (now.ToFileTime() != then) return (null, true);
+        }
+        return (info, false);
+    }
+
     /// <summary>
     /// What PowerX can read of <paramref name="pid"/>. With <paramref name="startedAt"/> (a
     /// FILETIME from <see cref="ProcessActions.StartTimeOf"/>), a process whose ID has since been
@@ -72,13 +87,18 @@ public static partial class ProcessInspection
     /// (protected processes, System, a process that has ended). Needs only limited query
     /// rights, so it works for most processes of the same user without elevation.
     /// </summary>
-    public static string? CommandLine(int pid)
+    public static string? CommandLine(int pid) => CommandLine(pid, null);
+
+    /// <summary>Read arguments only if the same handle still identifies the selected process.</summary>
+    public static string? CommandLine(int pid, long? startedAt)
     {
         if (pid <= 4) return null;
         nint h = ProcessNative.OpenProcess(ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
         if (h == 0) return null;
         try
         {
+            if (startedAt is { } then &&
+                (!GetProcessTimes(h, out long created, out _, out _, out _) || created != then)) return null;
             int size = 1024;
             for (int attempt = 0; attempt < 3; attempt++)
             {

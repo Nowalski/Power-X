@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
@@ -26,8 +27,8 @@ public sealed record DuplicateResult(IReadOnlyList<DuplicateGroup> Groups, bool 
 /// <para>
 /// Hard links (one file under two names) would look like duplicates but deleting one frees
 /// nothing; on Windows the finder asks each confirmed copy for its file id and folds names of the
-/// same file together. Files are opened for reading with sharing for everyone, so a file in use is
-/// skipped (counted in <see cref="DuplicateResult.Unreadable"/>) rather than blocked on.
+/// same file together. Files are opened for reading with sharing for everyone. A file we can't
+/// read at its scanned size is skipped and counted in <see cref="DuplicateResult.Unreadable"/>.
 /// </para>
 /// </summary>
 public static partial class DuplicateFinder
@@ -45,6 +46,7 @@ public static partial class DuplicateFinder
         long bytesRead = 0;
         int unreadable = 0;
         var groups = new List<DuplicateGroup>();
+        if (ct.IsCancellationRequested) return new DuplicateResult(groups, false, 0, 0);
         var bySize = candidates
             .GroupBy(c => c.Size)
             .Where(g => g.Key > 0)
@@ -54,9 +56,19 @@ public static partial class DuplicateFinder
         long total = bySize.Sum(g => (long)g.Paths.Count), done = 0;
         var opts = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(maxParallelism, 1, 16), CancellationToken = ct };
         bool complete = true;
+        // Throttle before Progress<T> posts to the UI thread. A drive can have thousands of
+        // same-size groups. Always send the final count for each stage.
+        long nextReport = 0;
+        void Report(string stage, long count, long target)
+        {
+            if (progress is null || (count < target && Environment.TickCount64 < nextReport)) return;
+            nextReport = Environment.TickCount64 + 250;
+            progress.Report(new DuplicateProgress(stage, count, target, Interlocked.Read(ref bytesRead)));
+        }
 
         try
         {
+            ct.ThrowIfCancellationRequested();
             // Step 2: first and last 64 KB.
             var edgeGroups = new List<(long Size, List<string> Paths)>();
             foreach (var (size, sameSize) in bySize)
@@ -65,13 +77,12 @@ public static partial class DuplicateFinder
                 var hashes = new (string Path, string? Hash)[sameSize.Count];
                 Parallel.For(0, sameSize.Count, opts, i =>
                 {
-                    var h = HashEdges(sameSize[i], out long read);
-                    Interlocked.Add(ref bytesRead, read);
+                    var h = Hash(sameSize[i], size, edgesOnly: true, ct, ref bytesRead);
                     if (h is null) Interlocked.Increment(ref unreadable);
                     hashes[i] = (sameSize[i], h);
                 });
                 done += sameSize.Count;
-                progress?.Report(new DuplicateProgress("Comparing the start and end of same-size files", done, total, Interlocked.Read(ref bytesRead)));
+                Report("Comparing the start and end of same-size files", done, total);
                 foreach (var g in hashes.Where(h => h.Hash is not null).GroupBy(h => h.Hash).Where(g => g.Count() > 1))
                     edgeGroups.Add((size, g.Select(x => x.Path).ToList()));
             }
@@ -91,13 +102,13 @@ public static partial class DuplicateFinder
                 {
                     Parallel.For(0, paths.Count, opts, i =>
                     {
-                        var h = HashAll(paths[i], ct, ref bytesRead);
+                        var h = Hash(paths[i], size, edgesOnly: false, ct, ref bytesRead);
                         if (h is null) Interlocked.Increment(ref unreadable);
                         hashes[i] = (paths[i], h);
                     });
                 }
                 fullDone += paths.Count;
-                progress?.Report(new DuplicateProgress("Confirming identical files", fullDone, fullTotal, Interlocked.Read(ref bytesRead)));
+                Report("Confirming identical files", fullDone, fullTotal);
                 foreach (var g in hashes.Where(h => h.Hash is not null).GroupBy(h => h.Hash).Where(g => g.Count() > 1))
                 {
                     var unique = FoldHardLinks(g.Select(x => x.Path).ToList());
@@ -115,68 +126,47 @@ public static partial class DuplicateFinder
     private static FileStream Open(string path, FileOptions options) =>
         new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, options);
 
-    /// <summary>SHA-256 of the first and last 64 KB (or the whole file if it is shorter than both).</summary>
-    internal static string? HashEdges(string path, out long read)
+    /// <summary>Compare only files that still match the scanned size. In particular, a small file
+    /// that grew since the scan must never qualify as fully compared on edge hashes alone.</summary>
+    private static string? Hash(string path, long size, bool edgesOnly, CancellationToken ct, ref long bytesRead)
     {
-        read = 0;
         try
         {
-            using var fs = Open(path, FileOptions.RandomAccess);
-            long len = fs.Length;
+            using var fs = Open(path, edgesOnly ? FileOptions.RandomAccess : FileOptions.SequentialScan);
+            if (fs.Length != size) return null;
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buf = new byte[EdgeBytes];
-            int n = ReadFull(fs, buf);
-            sha.AppendData(buf, 0, n);
-            read += n;
-            if (len > 2L * EdgeBytes)
+            // A full pass used to allocate a new 1 MB array per file. Keep the read bounded
+            // even when another process is continually appending to the file.
+            int block = edgesOnly ? EdgeBytes : 1024 * 1024;
+            var buffer = ArrayPool<byte>.Shared.Rent(block);
+            try
             {
-                fs.Seek(-EdgeBytes, SeekOrigin.End);
-                n = ReadFull(fs, buf);
-                sha.AppendData(buf, 0, n);
-                read += n;
+                long remaining = size;
+                while (remaining > 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    int count = (int)Math.Min(block, remaining);
+                    fs.ReadExactly(buffer.AsSpan(0, count));
+                    sha.AppendData(buffer, 0, count);
+                    Interlocked.Add(ref bytesRead, count);
+                    remaining -= count;
+                    if (edgesOnly && remaining > EdgeBytes)
+                    {
+                        fs.Seek(size - EdgeBytes, SeekOrigin.Begin);
+                        remaining = EdgeBytes;
+                    }
+                }
+                return fs.Length == size ? Convert.ToHexString(sha.GetHashAndReset()) : null;
             }
-            else if (len > EdgeBytes)
+            finally
             {
-                n = ReadFull(fs, buf);   // the rest of a file between 64 and 128 KB
-                sha.AppendData(buf, 0, n);
-                read += n;
+                ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
             }
-            sha.AppendData(BitConverter.GetBytes(len));
-            return Convert.ToHexString(sha.GetHashAndReset());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             return null;
         }
-    }
-
-    internal static string? HashAll(string path, CancellationToken ct, ref long bytesRead)
-    {
-        try
-        {
-            using var fs = Open(path, FileOptions.SequentialScan);
-            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buf = new byte[1024 * 1024];
-            int n;
-            while ((n = fs.Read(buf, 0, buf.Length)) > 0)
-            {
-                ct.ThrowIfCancellationRequested();
-                sha.AppendData(buf, 0, n);
-                Interlocked.Add(ref bytesRead, n);
-            }
-            return Convert.ToHexString(sha.GetHashAndReset());
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            return null;
-        }
-    }
-
-    private static int ReadFull(Stream s, byte[] buf)
-    {
-        int total = 0, n;
-        while (total < buf.Length && (n = s.Read(buf, total, buf.Length - total)) > 0) total += n;
-        return total;
     }
 
     /// <summary>Keep one name per physical file (Windows file id); elsewhere, every name.</summary>

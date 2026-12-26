@@ -100,7 +100,7 @@ public sealed partial class DebloatPage : Page
     private void UpdateSummary()
     {
         int removable = _apps.Count(a => a.CanRemove);
-        Summary.Text = $"{removable} app{Fmt.S(removable)} can be removed · {_apps.Count - removable} belong{(_apps.Count - removable == 1 ? "s" : "")} to Windows and stay{(_apps.Count - removable == 1 ? "s" : "")}";
+        Summary.Text = $"{removable} app{Fmt.S(removable)} can be removed · {_apps.Count - removable} will stay installed";
     }
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)

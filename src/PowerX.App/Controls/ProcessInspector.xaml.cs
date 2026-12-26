@@ -109,9 +109,9 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
 
     private void BuildPicker(int pid, IReadOnlyList<(int Pid, long? StartedAt)> members)
     {
-        var snap = TelemetryHub.Instance.LastProcesses;
+        var byPid = TelemetryHub.Instance.LastProcesses?.Processes.ToDictionary(p => p.Pid);
         var ordered = members
-            .Select(m => (m.Pid, m.StartedAt, Info: snap?.Processes.FirstOrDefault(p => p.Pid == m.Pid)))
+            .Select(m => (m.Pid, m.StartedAt, Info: PickerInfo(byPid, m.Pid, m.StartedAt)))
             .OrderByDescending(m => m.Info?.WorkingSetBytes ?? 0).ThenBy(m => m.Pid)
             .ToList();
         foreach (var m in ordered) _members.Add(new Member(m.Pid, m.StartedAt, Label(m.Pid, m.Info, null)));
@@ -126,6 +126,12 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         if (!DemoData.Active) _ = LoadPickerHintsAsync();
     }
 
+    private static ProcessInfo? PickerInfo(Dictionary<int, ProcessInfo>? byPid, int pid, long? startedAt)
+    {
+        var info = byPid?.GetValueOrDefault(pid);
+        return DemoData.Active || startedAt == info?.StartTime?.ToFileTime() ? info : null;
+    }
+
     private static string Label(int pid, ProcessInfo? info, string? args)
     {
         string label = info is null ? $"PID {pid}" : $"PID {pid}  ·  {Fmt.Bytes(info.WorkingSetBytes)}";
@@ -136,14 +142,16 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
     /// them apart; read them in the background and add them to the labels.</summary>
     private async Task LoadPickerHintsAsync()
     {
-        var pids = _members.Select(m => m.Pid).ToList();
-        var hints = await Task.Run(() => pids.ToDictionary(p => p, p => ProcessInspection.ArgumentsOf(ProcessInspection.CommandLine(p), 70)));
+        var members = _members.ToArray();
+        var hints = await Task.Run(() => members.ToDictionary(m => m.Pid, m => m.StartedAt is > 0
+            ? ProcessInspection.ArgumentsOf(ProcessInspection.CommandLine(m.Pid, m.StartedAt), 70) : ""));
         if (_disposed || GroupPicker.IsDropDownOpen) return;
-        var snap = TelemetryHub.Instance.LastProcesses;
+        var byPid = TelemetryHub.Instance.LastProcesses?.Processes.ToDictionary(p => p.Pid);
         for (int i = 0; i < _members.Count; i++)
         {
             var m = _members[i];
-            _members[i] = m with { Label = Label(m.Pid, snap?.Processes.FirstOrDefault(p => p.Pid == m.Pid), hints.GetValueOrDefault(m.Pid)) };
+            var info = PickerInfo(byPid, m.Pid, m.StartedAt);
+            _members[i] = m with { Label = Label(m.Pid, info, info is null ? null : hints.GetValueOrDefault(m.Pid)) };
         }
         int selected = GroupPicker.SelectedIndex;
         _pickerQuiet = true;
@@ -155,6 +163,7 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
     private void GroupPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_pickerQuiet || GroupPicker.SelectedItem is not Member m || m.Pid == _pid) return;
+        _name = _groupName;
         Show(m.Pid, m.StartedAt);
         Body.ChangeView(null, 0, null, disableAnimation: true);
     }
@@ -176,13 +185,6 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
 
     // ---------------------------------------------------------------- loading
 
-    private static ProcessInfo? Find(int pid) =>
-        TelemetryHub.Instance.LastProcesses?.Processes.FirstOrDefault(p => p.Pid == pid);
-
-    /// <summary>The PID now belongs to a process that started at another time.</summary>
-    private bool Reused(ProcessInfo info) =>
-        !DemoData.Active && _startedAt is { } then && info.StartTime?.ToFileTime() is { } now && now != then;
-
     private void Show(int pid, long? startedAt)
     {
         int version = ++_version;
@@ -194,12 +196,10 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         _modules = [];
 
         _startedAt = startedAt;
-        var info = Find(pid);
-        bool reused = info is not null && Reused(info);
-        if (reused) info = null;
+        var (info, exited) = ProcessInspection.Live(TelemetryHub.Instance.LastProcesses, pid, DemoData.Active ? null : startedAt);
         _startedAt ??= info?.StartTime?.ToFileTime();
         _name = info?.Name ?? _name;
-        try { _path = info is not null ? ProcessVisuals.Instance.PathOf(info) : DemoData.Active || reused ? null : ProcessDetailsProvider.ImagePath(pid); }
+        try { _path = info is not null ? ProcessVisuals.Instance.PathOf(info) : null; }
         catch (Exception) { _path = null; }
 
         HeaderExe.Text = _name;
@@ -232,9 +232,9 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
 
         ApplyLive(info);
         ShowRelations(info);
-        if (info is null && !DemoData.Active) MarkExited();
+        if (exited && !DemoData.Active) MarkExited();
 
-        _ = LoadAsync(version, pid, startedAt, info);
+        _ = LoadAsync(version, pid, _startedAt, info);
     }
 
     private sealed record Facts(
@@ -308,7 +308,7 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
             var (desc, company, ver) = ProcessDetailsProvider.DescribeFile(knownPath);
             d = d with { ImagePath = knownPath, Description = desc, Company = company, Version = ver };
         }
-        return new Facts(access, d, ProcessInspection.CommandLine(pid), ProcessInspection.UserOf(pid), ProcessInspection.PriorityOf(pid));
+        return new Facts(access, d, ProcessInspection.CommandLine(pid, startedAt), ProcessInspection.UserOf(pid), ProcessInspection.PriorityOf(pid));
     }
 
     /// <summary>The demo's processes are made up (their PIDs may belong to real processes on this
@@ -446,11 +446,15 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
     private void OnTick(object? sender, EventArgs e)
     {
         if (_disposed || _exited) return;
-        var info = Find(_pid);
-        // Another program's figures must not appear under this one's name.
-        if (info is null || Reused(info))
+        var (info, exited) = ProcessInspection.Live(TelemetryHub.Instance.LastProcesses, _pid, DemoData.Active ? null : _startedAt);
+        if (info is null)
         {
-            if (!DemoData.Active) MarkExited();
+            if (exited && !DemoData.Active) MarkExited();
+            else
+            {
+                StatCpu.Text = StatMem.Text = StatPrivate.Text = StatIo.Text = StatThreads.Text = StatHandles.Text = "—";
+                ValCpuTime.Text = "Not available";
+            }
             return;
         }
         ApplyLive(info);
@@ -563,7 +567,7 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
 
         if (paths.Count == 0)
         {
-            ModuleStatus.Text = Find(pid) is null
+            ModuleStatus.Text = _exited || ProcessInspection.Live(TelemetryHub.Instance.LastProcesses, pid, _startedAt).Exited
                 ? "Not available, the process has exited."
                 : "No modules could be read. The process may be protected or still starting.";
             return;

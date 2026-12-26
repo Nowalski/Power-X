@@ -149,6 +149,7 @@ internal static class StorageSession
             // Duplicates were found in the previous tree's files; they no longer match.
             _dupCts?.Cancel();
             Duplicates = null;
+            DuplicateError = null;
             DuplicatesDir = -1;
         }
         catch (Exception ex)
@@ -173,6 +174,7 @@ internal static class StorageSession
     public static bool FindingDuplicates { get; private set; }
     public static DuplicateProgress? DuplicateProgress { get; private set; }
     public static DuplicateResult? Duplicates { get; private set; }
+    public static string? DuplicateError { get; private set; }
 
     /// <summary>The folder (in <see cref="Tree"/>) the duplicates were searched in; -1 for none.</summary>
     public static int DuplicatesDir { get; private set; } = -1;
@@ -186,7 +188,7 @@ internal static class StorageSession
         DuplicateProgress = null;
         DuplicatesDir = dir;
         Duplicates = null;
-        DateTimeOffset lastRaise = default;
+        DuplicateError = null;
         var cts = _dupCts = new CancellationTokenSource();
         Raise();
         try
@@ -194,18 +196,16 @@ internal static class StorageSession
             if (DemoData.Active)
             {
                 await Task.Delay(600);
-                Duplicates = DemoData.Duplicates(tree.RootPath);
+                if (ReferenceEquals(tree, Tree) && !cts.IsCancellationRequested)
+                    Duplicates = DemoData.Duplicates(tree.RootPath);
             }
             else
             {
                 var candidates = await Task.Run(() => tree.DuplicateCandidates(dir));
                 var progress = new Progress<DuplicateProgress>(p =>
                 {
-                    if (!FindingDuplicates || cts.IsCancellationRequested) return;
-                    // One report per group of same-size files, thousands a second on a big folder.
-                    var now = DateTimeOffset.Now;
-                    if (now - lastRaise < ProgressInterval) return;
-                    lastRaise = now;
+                    // DuplicateFinder throttles reports before they reach this queue.
+                    if (_dupCts != cts || cts.IsCancellationRequested) return;
                     DuplicateProgress = p;
                     Raise();
                 });
@@ -218,7 +218,7 @@ internal static class StorageSession
         catch (Exception ex)
         {
             App.Log("Storage.Duplicates", ex);
-            Duplicates = new DuplicateResult([], false, 0, 0);
+            if (ReferenceEquals(tree, Tree)) DuplicateError = ex.Message;
         }
         finally
         {

@@ -39,6 +39,17 @@ public class ProcessTreeTests
     }
 
     [Fact]
+    public void A_reused_pid_cannot_hide_a_whole_branch_of_the_displayed_tree()
+    {
+        var root = P(Base, Base + 4) with { StartTime = DateTimeOffset.UnixEpoch };
+        var child = P(Base + 4, Base) with { StartTime = DateTimeOffset.UnixEpoch.AddMinutes(1) };
+        var tree = ProcessProvider.BuildTree(Snap(child, root));
+
+        tree[-1].Should().Equal(root);
+        tree[Base].Should().Equal(child);
+    }
+
+    [Fact]
     public void The_tree_comes_back_leaves_first()
     {
         int root = Base, a = Base + 4, a1 = Base + 8, b = Base + 12, other = Base + 16;

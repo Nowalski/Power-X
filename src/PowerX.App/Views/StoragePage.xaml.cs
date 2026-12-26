@@ -853,6 +853,11 @@ public sealed partial class StoragePage : Page
             List.Children.Add(panel);
             return;
         }
+        if (StorageSession.DuplicateError is { } error)
+        {
+            List.Children.Add(Muted($"Could not finish comparing files. {error}"));
+            return;
+        }
         if (StorageSession.Duplicates is not { } result)
         {
             List.Children.Add(Muted("Find files with identical content below this folder. Files are compared by size, then by their " +
@@ -866,7 +871,7 @@ public sealed partial class StoragePage : Page
         var head = $"{result.Groups.Count} set{Fmt.S(result.Groups.Count)} of identical files in {where}; " +
                    $"{Fmt.Bytes((ulong)result.Reclaimable)} could be freed by keeping one copy of each.";
         if (!result.Complete) head += " Stopped before the end.";
-        if (result.Unreadable > 0) head += $" {result.Unreadable} file{Fmt.S(result.Unreadable)} could not be read (in use or denied).";
+        if (result.Unreadable > 0) head += $" Skipped {result.Unreadable:N0} file{Fmt.S(result.Unreadable)} that changed size or could not be read.";
         List.Children.Add(Muted(head));
         if (result.Groups.Count == 0) return;
         _export = () => ("powerx-storage-duplicates.csv", new[] { "Set", "Path", "SizeBytes", "CopiesInSet" },

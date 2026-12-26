@@ -13,16 +13,18 @@ public sealed class AppVm : INotifyPropertyChanged
     /// nothing; the package itself is on the line below in any case.</summary>
     public string DisplayName => !Guid.TryParse(App.DisplayName, out _) ? App.DisplayName
         : App.PackageFamilyName.StartsWith("1527c705-839a-4832-9118-54d4bd6a0c89", StringComparison.OrdinalIgnoreCase) ? "File Picker"
-        : $"{(CanRemove ? "Unnamed app" : "Unnamed Windows component")} ({App.DisplayName.Trim('{', '}')[..8]})";
+        : $"{(CanRemove || App.ProtectionUnknown ? "Unnamed app" : "Unnamed Windows component")} ({App.DisplayName.Trim('{', '}')[..8]})";
 
     /// <summary>The heading for what cannot be removed. The list is about removing apps, so these
     /// come last instead of being spread between the ones there is a choice about.</summary>
-    public const string KeptCategory = "Part of Windows (left alone)";
+    public const string KeptCategory = "Apps PowerX leaves installed";
     public string Category => CanRemove ? App.Category : KeptCategory;
     public string Publisher => Shorten(App.Publisher);
-    public string Description => App.Catalog?.Description ?? (CanRemove
-        ? "PowerX has no description of this app. Remove it only if you know what it is."
-        : "Windows uses this package.");
+    public string Description => App.ProtectionUnknown
+        ? "PowerX could not check whether Windows needs this package. Rescan to try again."
+        : App.Catalog?.Description ?? (CanRemove
+            ? "PowerX has no description of this app. Remove it only if you know what it is."
+            : "Windows uses this package.");
     public string ClassLabel => App.Class switch
     {
         RemovalClass.RecommendedRemovable => "Safe to remove",

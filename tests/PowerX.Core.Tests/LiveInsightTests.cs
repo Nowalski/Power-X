@@ -18,6 +18,10 @@ public class LiveInsightTests
 
     private static ProcessSnapshot Snap(params ProcessInfo[] p) => new(p, DateTimeOffset.UnixEpoch, p.Length, p.Length);
 
+    [Fact]
+    public void A_missing_process_list_does_not_blame_windows_for_all_cpu_use() =>
+        ProcessMap.Build(Snap(), ProcessMapMetric.Cpu, totalCpu: 87).Should().BeEmpty();
+
     // ---- disks
 
     [Theory]

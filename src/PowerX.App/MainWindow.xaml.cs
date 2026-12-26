@@ -94,20 +94,16 @@ public sealed partial class MainWindow : Window
 
         var startPage = (Environment.GetEnvironmentVariable("POWERX_START_PAGE") ?? StartPageFromSettings())
             ?.Trim().ToLowerInvariant();
-        if (!string.IsNullOrEmpty(startPage) && startPage != "home")
+        // Select once the pane (including Settings) exists. Building Home first starts
+        // drive and tweak scans even when the user asked to open a different page.
+        Nav.Loaded += OpenStartPage;
+        void OpenStartPage(object sender, RoutedEventArgs e)
         {
-            ContentFrame.Navigate(typeof(HomePage));
-            Nav.Loaded += (_, _) =>
-            {
-                Navigate(startPage);
-                // Home was never on screen, so Back must not lead there.
-                _trail = new(_currentTag);
-                UpdateTrailButtons();
-            };
-        }
-        else
-        {
-            ContentFrame.Navigate(typeof(HomePage));
+            Nav.Loaded -= OpenStartPage;
+            Navigate(startPage ?? "home");
+            if (Nav.SelectedItem is null) Navigate("home");
+            _trail = new(_currentTag);
+            UpdateTrailButtons();
         }
 
         if (AppSettings.Current.AutoCheckUpdates &&
@@ -437,7 +433,9 @@ public sealed partial class MainWindow : Window
         // in half under the search box); a click only scrolls if the item isn't fully visible, so
         // the list doesn't move under the pointer.
         bool fromCode = _selectingFromCode;
-        if (args.SelectedItemContainer is { } container)
+        // An item below the fold may not have a realized container yet.
+        var item = args.SelectedItemContainer as NavigationViewItem ?? args.SelectedItem as NavigationViewItem;
+        if (item is { } container)
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
                 if (fromCode)
@@ -453,7 +451,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if ((args.SelectedItemContainer as NavigationViewItem)?.Tag is not string tag) return;
+        if (item?.Tag is not string tag) return;
         ShowVisited(tag);
         var page = tag switch
         {

@@ -413,7 +413,7 @@ public sealed partial class SettingsPage : Page
             // Planning reads the state of every tweak in the file, so it is off the UI thread too.
             var plan = await Task.Run(() => ConfigBundleService.Plan(bundle,
                 bundle.RemovedApps.Count == 0 ? [] : new PowerX.Core.Debloat.AppInventory().Enumerate()
-                    .Select(a => new InstalledAppLite(a.DisplayName, a.PackageFamilyName, a.NonRemovable))
+                    .Select(a => new InstalledAppLite(a.DisplayName, a.PackageFamilyName, !a.CanRemove))
                     .ToList()));
 
             if (!plan.AnyAction)
@@ -431,9 +431,8 @@ public sealed partial class SettingsPage : Page
             {
                 if (items.Count == 0) return;
                 body.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-                foreach (var it in items.Take(20))
+                foreach (var it in items)
                     body.Children.Add(new TextBlock { Text = "  " + it.Label, FontSize = 12, TextWrapping = TextWrapping.Wrap });
-                if (items.Count > 20) body.Children.Add(new TextBlock { Text = $"  and {items.Count - 20} more", FontSize = 12 });
             }
             int normal = plan.TweaksToApply.Count, risky = plan.RiskyTweaks.Count;
             Section($"Apply {normal} tweak{Fmt.S(normal)}", plan.TweaksToApply);
@@ -449,7 +448,7 @@ public sealed partial class SettingsPage : Page
                 Title = "Import setup",
                 Content = new ScrollViewer { Content = body, MaxHeight = 380 },
                 // Nothing to apply: one Close button, not a Close beside a Cancel that do the same.
-                PrimaryButtonText = normal > 0 ? $"Apply {normal} tweak{Fmt.S(normal)}" : risky > 0 ? "Continue" : "",
+                PrimaryButtonText = risky > 0 ? "Continue" : normal > 0 ? $"Apply {normal} tweak{Fmt.S(normal)}" : "",
                 CloseButtonText = normal + risky > 0 ? "Cancel" : "Close",
                 DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
             };
@@ -473,22 +472,30 @@ public sealed partial class SettingsPage : Page
                     list.Children.Add(new TextBlock { Text = it.Label, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
                     list.Children.Add(new TextBlock { Text = it.Detail, FontSize = 12, TextWrapping = TextWrapping.Wrap });
                 }
-                var agree = new CheckBox { Content = $"Also apply {(risky == 1 ? "this tweak" : $"these {risky} tweaks")}" };
+                var agree = new CheckBox { Content = $"Apply {(risky == 1 ? "this tweak" : $"these {risky} tweaks")}" };
                 list.Children.Add(agree);
+                if (normal > 0)
+                    list.Children.Add(new TextBlock
+                    {
+                        Text = $"Choose “Skip these” to apply only the other {normal} tweak{Fmt.S(normal)}.",
+                        TextWrapping = TextWrapping.Wrap,
+                    });
 
                 var riskDlg = new ContentDialog
                 {
-                    Title = "Lower Windows protections too?",
+                    Title = "Review higher-risk tweaks",
                     Content = new ScrollViewer { Content = list, MaxHeight = 380 },
-                    PrimaryButtonText = $"Apply {risky} more",
+                    PrimaryButtonText = $"Apply {normal + risky} tweak{Fmt.S(normal + risky)}",
                     IsPrimaryButtonEnabled = false,
-                    CloseButtonText = normal > 0 ? "Skip them" : "Cancel",
+                    SecondaryButtonText = normal > 0 ? "Skip these" : "",
+                    CloseButtonText = "Cancel",
                     DefaultButton = ContentDialogButton.Close, XamlRoot = XamlRoot,
                 };
                 agree.Checked += (_, _) => riskDlg.IsPrimaryButtonEnabled = true;
                 agree.Unchecked += (_, _) => riskDlg.IsPrimaryButtonEnabled = false;
-                includeRisky = await Services.Dialogs.ShowAsync(riskDlg) == ContentDialogResult.Primary && agree.IsChecked == true;
-                if (!includeRisky && normal == 0) return;
+                var choice = await Services.Dialogs.ShowAsync(riskDlg);
+                includeRisky = choice == ContentDialogResult.Primary && agree.IsChecked == true;
+                if (!includeRisky && (choice != ContentDialogResult.Secondary || normal == 0)) return;
             }
 
             if (!Services.TweakSession.TryBegin("Applying an imported setup…"))
