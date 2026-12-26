@@ -560,7 +560,10 @@ public sealed partial class TweaksPage : Page
     {
         if (sender is not ToggleSwitch { Tag: string id } sw) return;
 
-        var current = _engine.GetStatus(id).State;
+        // Use the state shown on this switch. The engine checks it off the UI thread
+        // after any confirmation, immediately before making the requested change.
+        if (_statuses.FirstOrDefault(s => s.Definition.Id == id) is not { } shown) return;
+        var current = shown.State;
         bool currentlyOn = current == TweakState.Applied;
         if (sw.IsOn == currentlyOn) return; // spurious / programmatic
 
@@ -587,7 +590,7 @@ public sealed partial class TweaksPage : Page
                 return;
             }
 
-            var r = await Task.Run(() => _engine.Execute(id, action));
+            var r = await Task.Run(() => _engine.Execute(id, action, expectedState: current));
             rec = new TweakRecordView(r.Success, r.Message, r.PreviousState, r.ResultingState);
         }
         catch (Exception ex)

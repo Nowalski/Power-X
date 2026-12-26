@@ -215,13 +215,17 @@ public sealed class TweakEngine
     /// never PowerX's to undo, so it is left alone. In history order.
     /// </summary>
     public IReadOnlyList<string> RestoreTargets(TweakContext? context = null)
+        => RestoreRecords(_changeLog.ReadAll(), context).Select(r => r.TweakId).ToList();
+
+    /// <summary>Match Undo to the actual records in one snapshot, in log order. The page
+    /// sorts by local time afterwards, which can disagree with log order after a clock change.</summary>
+    public IReadOnlyList<ChangeRecord> RestoreRecords(IReadOnlyList<ChangeRecord> history, TweakContext? context = null)
     {
-        var ctx = context ?? TweakContext.Detect();
-        var ids = new List<string>();
-        foreach (var r in _changeLog.RevertableChanges())
-            if (_catalog.ContainsKey(r.TweakId) && GetStatus(r.TweakId, ctx).State == TweakState.Applied)
-                ids.Add(r.TweakId);
-        return ids;
+        var records = new List<ChangeRecord>();
+        foreach (var r in ChangeLog.RevertableChanges(history))
+            if (_catalog.ContainsKey(r.TweakId) && GetStatus(r.TweakId, context ??= TweakContext.Detect()).State == TweakState.Applied)
+                records.Add(r);
+        return records;
     }
 }
 

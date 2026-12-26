@@ -189,10 +189,12 @@ public sealed class ChangeLog
     /// undo (a profile records one for every setting Windows or a policy had already set) nor
     /// takes that away after a real Apply.
     /// </summary>
-    public IReadOnlyList<ChangeRecord> RevertableChanges()
+    public IReadOnlyList<ChangeRecord> RevertableChanges() => RevertableChanges(ReadAll());
+
+    internal static IReadOnlyList<ChangeRecord> RevertableChanges(IReadOnlyList<ChangeRecord> history)
     {
         var latest = new Dictionary<string, ChangeRecord>();
-        foreach (var r in ReadAll())
+        foreach (var r in history)
         {
             bool alreadyOn = r.Action == ChangeAction.Apply
                              && r.PreviousState == nameof(Tweaks.TweakState.Applied)

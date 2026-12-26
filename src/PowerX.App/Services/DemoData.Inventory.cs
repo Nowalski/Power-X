@@ -2,6 +2,8 @@ using System.ServiceProcess;
 using PowerX.Core.Debloat;
 using PowerX.Core.Programs;
 using PowerX.Core.Services;
+using PowerX.Core.Transactions;
+using PowerX.Core.Tweaks;
 
 namespace PowerX.App.Services;
 
@@ -9,6 +11,36 @@ namespace PowerX.App.Services;
 /// nor offers to change it. The pages refuse every action on these rows.</summary>
 internal static partial class DemoData
 {
+    // Keep the sample history and the switches in agreement without reading the user's log.
+    public static IReadOnlyList<ChangeRecord> TweakHistory()
+    {
+        var now = DateTimeOffset.Now;
+        ChangeRecord Sample(string id, int minutes, bool restore = false) => new()
+        {
+            TweakId = id, TweakName = TweakCatalog.Default.First(t => t.Id == id).Name,
+            Action = restore ? ChangeAction.Revert : ChangeAction.Apply,
+            PreviousState = restore ? nameof(TweakState.Applied) : nameof(TweakState.Default),
+            ResultingState = restore ? nameof(TweakState.Default) : nameof(TweakState.Applied),
+            Success = true, Timestamp = now.AddMinutes(-minutes), WindowsBuild = 26200,
+            SessionId = minutes > 1440 ? "demo01" : "demo02",
+        };
+        return
+        [
+            Sample("taskbar.hide-widgets", 1620),
+            Sample("privacy.advertising-id", 1619),
+            Sample("taskbar.hide-widgets", 25, restore: true),
+            Sample("explorer.show-file-extensions", 23),
+        ];
+    }
+
+    public static IReadOnlyList<TweakStatus> TweakStates()
+    {
+        var history = TweakHistory();
+        return TweakCatalog.Default.Select(t => new TweakStatus(t,
+            history.LastOrDefault(r => r.TweakId == t.Id)?.Action == ChangeAction.Apply
+                ? TweakState.Applied : TweakState.Default, null)).ToList();
+    }
+
     public static IReadOnlyList<ServiceEntry> ServiceList()
     {
         static ServiceEntry S(string name, string display, bool running, ServiceStartMode2 mode, string description, bool core = false) => new()

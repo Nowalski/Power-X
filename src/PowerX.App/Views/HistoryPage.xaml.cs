@@ -35,8 +35,8 @@ public sealed partial class HistoryPage : Page
         {
             (newest, undoable) = await Task.Run(() =>
             {
-                var sorted = new ChangeLog().ReadAll().OrderByDescending(r => r.Timestamp).ToList();
-                return (sorted, UndoableRecords(sorted));
+                var history = DemoData.Active ? DemoData.TweakHistory() : new ChangeLog().ReadAll();
+                return (history.OrderByDescending(r => r.Timestamp).ToList(), UndoableRecords(history));
             });
         }
         catch (Exception ex)
@@ -110,17 +110,13 @@ public sealed partial class HistoryPage : Page
 
     /// <summary>The row that offers Undo for each tweak PowerX applied and that is still on: the
     /// latest one that turned it on. By reference, since two records can be equal.</summary>
-    private static HashSet<ChangeRecord> UndoableRecords(IReadOnlyList<ChangeRecord> newestFirst)
+    private static HashSet<ChangeRecord> UndoableRecords(IReadOnlyList<ChangeRecord> history)
     {
         var rows = new HashSet<ChangeRecord>(ReferenceEqualityComparer.Instance);
-        if (DemoData.Active) return rows;
+        if (DemoData.Active || history.Count == 0) return rows;
         try
         {
-            var left = new TweakEngine(TweakCatalog.Default).RestoreTargets().ToHashSet(StringComparer.Ordinal);
-            foreach (var r in newestFirst)
-                if (r is { Success: true, Action: ChangeAction.Apply } && r.PreviousState != r.ResultingState
-                    && left.Remove(r.TweakId))
-                    rows.Add(r);
+            rows.UnionWith(new TweakEngine(TweakCatalog.Default).RestoreRecords(history));
         }
         catch (Exception ex) { App.Log("History.Undoable", ex); }   // the list still shows
         return rows;
@@ -143,7 +139,7 @@ public sealed partial class HistoryPage : Page
         {
             if (!await Dialogs.ConfirmAsync("Undo this change?",
                     $"{def.Name} goes back to the Windows default.", "Undo", destructive: false, XamlRoot)) return;
-            result = await Task.Run(() => engine.Execute(id, ChangeAction.Revert));
+            result = await Task.Run(() => engine.Execute(id, ChangeAction.Revert, expectedState: TweakState.Applied));
         }
         catch (Exception ex)
         {

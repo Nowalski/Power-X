@@ -239,6 +239,18 @@ public class RestoreTargetsTests : IDisposable
     };
 
     [Fact]
+    public void Undo_belongs_to_the_exact_last_apply_in_log_order_even_after_a_clock_change()
+    {
+        var first = Rec("t.mine", PowerX.Core.Transactions.ChangeAction.Apply, "Applied");
+        var last = first with { Timestamp = first.Timestamp.AddMinutes(-10) };
+        var engine = new TweakEngine([Def("t.mine", TweakState.Applied)],
+            new PowerX.Core.Transactions.ChangeLog(Path.Combine(_dir, "empty.jsonl")));
+
+        var targets = engine.RestoreRecords([first, last], new TweakContext(26100, IsElevated: true, DryRun: true));
+        targets.Should().ContainSingle().Which.Should().BeSameAs(last);
+    }
+
+    [Fact]
     public void Restore_reverts_only_what_powerx_applied_and_is_still_on()
     {
         string path = Path.Combine(_dir, "change-history.jsonl");

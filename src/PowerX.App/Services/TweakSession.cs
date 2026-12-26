@@ -34,6 +34,7 @@ internal static class TweakSession
     /// </summary>
     public static Task<IReadOnlyList<TweakStatus>> DetectAsync()
     {
+        if (DemoData.Active) return Task.FromResult(DemoData.TweakStates());
         if (_detecting is { IsCompleted: false } running) return running;
         return _detecting = Task.Run(() => new TweakEngine(TweakCatalog.Default).GetAllStatus());
     }
