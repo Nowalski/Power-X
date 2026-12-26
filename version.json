@@ -1,10 +1,10 @@
 {
-  "version": "0.1.37",
-  "published": "2026-12-23",
-  "notes": "Bug fixes and polish: right figures after sleep, readable labels in the dark theme, and a clear word when Windows does not let PowerX read something.",
+  "version": "0.1.38",
+  "published": "2026-12-26",
+  "notes": "PowerX checks settings and processes again before making changes, scans startup entries more efficiently and makes it easier to explore storage with the keyboard.",
   "url": "https://github.com/Nowalski/Power-X/releases",
   "minimumWindowsBuild": 19041,
-  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.37/PowerX-Setup-0.1.37-win-x64.msi",
-  "installerSha256": "9fa2b209812e26f1ad5d85ceee48833cf6cc67259d23261f5932dc654213587a",
-  "installerBytes": 71684220
+  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.38/PowerX-Setup-0.1.38-win-x64.msi",
+  "installerSha256": "e6bb3c2c4fbd9ccbacf6ab5f48a6d15a26119ee34f7234de016a31d5293a6c3e",
+  "installerBytes": 71704700
 }
