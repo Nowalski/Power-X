@@ -17,6 +17,14 @@ public sealed partial class SecurityPage : Page
     {
         InitializeComponent();
         PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
+        // A result belongs to the exact input checked, including when the user picks
+        // another file before the lookup returns.
+        PathBox.TextChanged += (_, _) =>
+        {
+            _hashCts?.Cancel();
+            HashText.Visibility = Visibility.Collapsed;
+            Design.Show(HashResultBar, false);
+        };
         _onPage = true;
         _ = LoadAsync();
         _ = LoadAutostartAsync();
@@ -27,20 +35,27 @@ public sealed partial class SecurityPage : Page
     private async Task LoadAutostartAsync()
     {
         if (Services.DemoData.Active) return;
-        List<AutostartHijack> found;
+        AutostartHijackReport report;
         try
         {
-            found = await Task.Run(() => AutostartHijacks.Read().Findings
-                .Where(f => f.Severity != RecommendationImpact.Low).ToList());
+            report = await Task.Run(() => AutostartHijacks.Read());
         }
         catch (Exception ex)
         {
             App.Log("Security.Autostart", ex);
-            return;
+            report = new AutostartHijackReport { Errors = [ex.Message] };
         }
-        if (!_onPage || found.Count == 0) return;
+        if (!_onPage) return;
+        var found = report.Findings.Where(f => f.Severity != RecommendationImpact.Low).ToList();
+        if (found.Count == 0 && report.Errors.Count == 0) return;
 
         AutostartList.Children.Clear();
+        if (report.Errors.Count > 0)
+            AutostartList.Children.Add(new TextBlock
+            {
+                Text = "Could not check all autostart settings.\n" + string.Join("\n", report.Errors),
+                Style = (Style)AppResources.Get("MutedStyle"), TextWrapping = TextWrapping.Wrap,
+            });
         foreach (var f in found)
         {
             var row = new StackPanel { Spacing = 2 };
@@ -151,7 +166,7 @@ public sealed partial class SecurityPage : Page
         ScansText.Text = (status.LastQuickScan is { } q ? $"Last quick scan {q.LocalDateTime:g}" : "No quick scan recorded")
                        + (status.LastFullScan is { } f ? $"  ·  Last full scan {f.LocalDateTime:g}" : "");
 
-        RenderThreats(threats, known);
+        RenderThreats(threats);
     }
 
     /// <summary>One protection with its state in words, so the colour only repeats it.</summary>
@@ -163,7 +178,7 @@ public sealed partial class SecurityPage : Page
             null => Design.Chip(label + ": unknown"),
         });
 
-    private void RenderThreats(IReadOnlyList<DefenderThreat>? threats, bool known)
+    private void RenderThreats(IReadOnlyList<DefenderThreat>? threats)
     {
         ThreatList.Children.Clear();
         // Null: the history query failed, which is not the same as nothing recorded.
@@ -172,7 +187,7 @@ public sealed partial class SecurityPage : Page
             ThreatList.Children.Add(new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
-                Text = known && threats is not null
+                Text = threats is not null
                     ? "Nothing recorded. Anything Defender detects on this PC is listed here."
                     : "Defender's history could not be read.",
                 Style = (Style)AppResources.Get("MutedStyle"),
@@ -262,6 +277,7 @@ public sealed partial class SecurityPage : Page
 
     private void Browse_Click(object sender, RoutedEventArgs e)
     {
+        if (DemoData.RefuseChanges()) return;
         try
         {
             nint hwnd = App.Window is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : 0;
@@ -285,6 +301,7 @@ public sealed partial class SecurityPage : Page
 
     private async void Check_Click(object sender, RoutedEventArgs e)
     {
+        if (DemoData.RefuseChanges()) return;
         string input = PathBox.Text.Trim().Trim('"');
         if (input.Length == 0) return;
 
@@ -308,6 +325,7 @@ public sealed partial class SecurityPage : Page
                 HashText.Text = "Hashing the file…";
                 HashText.Visibility = Visibility.Visible;
                 sha256 = await HashLookup.Sha256FileAsync(input, cts.Token);
+                if (cts.IsCancellationRequested) return;
                 HashText.Text = "SHA-256  " + sha256;
                 hashed = true;
             }
@@ -334,6 +352,7 @@ public sealed partial class SecurityPage : Page
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            if (cts.IsCancellationRequested) return;
             App.Log("Security.HashCheck", ex);
             Show(InfoBarSeverity.Warning, "Could not check the file", ex.Message);
         }

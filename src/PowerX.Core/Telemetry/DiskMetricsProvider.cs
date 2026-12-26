@@ -90,29 +90,29 @@ public sealed class DiskMetricsProvider : IDisposable
         foreach (var (name, value) in idle)
         {
             if (ParseInstance(name) is not { } disk) continue;
-            double seconds = Of(latencySeconds, name);
+            double? seconds = Of(latencySeconds, name);
             list.Add(new DiskUsage
             {
                 Number = disk.Number,
                 Drives = disk.Drives,
                 ActivePercent = Active(value),
-                ReadBytesPerSec = Math.Max(0, Of(read, name)),
-                WriteBytesPerSec = Math.Max(0, Of(write, name)),
+                ReadBytesPerSec = Of(read, name),
+                WriteBytesPerSec = Of(write, name),
                 // Zero is what Windows reports when nothing was read or written: no measurement,
                 // not an instant answer.
                 ResponseMs = seconds > 0 ? seconds * 1000 : null,
-                QueueLength = Math.Max(0, Of(queue, name)),
+                QueueLength = Of(queue, name),
             });
         }
         list.Sort((a, b) => a.Number.CompareTo(b.Number));
         return list;
     }
 
-    private static double Of(IReadOnlyList<(string Name, double Value)> values, string name)
+    private static double? Of(IReadOnlyList<(string Name, double Value)> values, string name)
     {
         foreach (var (n, v) in values)
-            if (n == name) return v;
-        return 0;
+            if (n == name && v >= 0 && double.IsFinite(v)) return v;
+        return null;
     }
 
     /// <summary>Busy time from idle time. Windows' idle figure can land a little over 100.</summary>

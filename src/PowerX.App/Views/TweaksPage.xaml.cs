@@ -18,7 +18,7 @@ public sealed partial class TweaksPage : Page
     public TweaksPage()
     {
         InitializeComponent();
-        PageLayout.LeftCap(this, Root, 1320);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         BuildProfileStrip();   // the tweak list follows in OnNavigatedTo
         _ = ShowAccountNoticeAsync();
     }
@@ -227,6 +227,7 @@ public sealed partial class TweaksPage : Page
     private async void ProfileApply_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string profileId }) return;
+        if (DemoData.RefuseChanges()) return;
         var profile = Profiles.Get(profileId);
         if (profile is null) return;
 
@@ -298,7 +299,9 @@ public sealed partial class TweaksPage : Page
         {
             await Dialogs.InfoAsync(profile.Name, restore
                     ? "No tweak that PowerX applied is still on, so there is nothing to restore."
-                    : "Everything in this profile is already configured on this PC. No changes needed.", XamlRoot);
+                    : unavailable + unreadable > 0
+                        ? $"No changes to apply. {already} already configured, {unavailable} not applicable, {unreadable} could not be read."
+                        : "Everything in this profile is already configured on this PC. No changes needed.", XamlRoot);
             return;
         }
 
@@ -565,6 +568,8 @@ public sealed partial class TweaksPage : Page
         var action = sw.IsOn ? ChangeAction.Apply : ChangeAction.Revert;
 
         void Revert(bool on) { sw.Toggled -= Toggle_Toggled; sw.IsOn = on; sw.Toggled += Toggle_Toggled; }
+
+        if (DemoData.RefuseChanges()) { Revert(currentlyOn); return; }
 
         // Another change is running (a profile, or Settings' restore): this one waits its turn.
         string? before = _activeId;

@@ -1,5 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
 using System.Xml.Linq;
 using PowerX.Core.Processes;
 
@@ -17,7 +20,7 @@ namespace PowerX.Core.Startup;
 public static class StartupDelay
 {
     private const string TaskFolder = "PowerX";
-    private const int TASK_CREATE_OR_UPDATE = 6;
+    private const int TASK_CREATE = 2;
     private const int TASK_LOGON_INTERACTIVE_TOKEN = 3;
     private const int TASK_LOGON_GROUP = 4;
     internal const string UsersGroupSid = "S-1-5-32-545";   // BUILTIN\Users, whatever the UI language
@@ -32,22 +35,53 @@ public static class StartupDelay
 
     public static bool IsDelayed(StartupEntry e) => DelayTaskNames(e).Count > 0;
 
-    /// <summary>
-    /// The delay tasks in <c>\PowerX</c> that belong to this entry: the one under its own name,
-    /// and a task from an earlier version that named every entry's task after the entry alone
-    /// (see <see cref="LegacyTaskBelongsTo"/>).
-    /// </summary>
+    // Earlier releases shared a name across Run keys, then added suffixes for the machine
+    // keys. Both formats lost punctuation. Only undo an old task if its XML names this entry.
     private static List<string> DelayTaskNames(StartupEntry e)
+        => DelayTaskNames(e, ScheduledTasks.GetXml, UserRunHasValue, OtherViewCommand);
+
+    internal static List<string> DelayTaskNames(StartupEntry e, Func<string, string?> readXml,
+        Func<string, bool> userRunHasValue, Func<StartupEntry, string?> otherViewCommand)
     {
         var names = new List<string>();
-        string current = TaskNameFor(e), legacy = LegacyTaskNameFor(e);
-        if (current != legacy && ScheduledTasks.GetEnabled($@"\{TaskFolder}\{current}") is not null)
-            names.Add(current);
-        if (ScheduledTasks.GetXml($@"\{TaskFolder}\{legacy}") is { } xml
-            && LegacyTaskBelongsTo(e, xml, UserRunHasValue(e.Name))
-            && (!IsAllUsers(e) || LegacyTaskFitsView(e.Source, e.Command, OtherViewCommand(e), xml)))
-            names.Add(legacy);
+        if (!e.IsRun) return names;
+
+        string legacy = LegacyTaskNameFor(e);
+        string scoped = legacy + ScopeSuffix(e);
+        foreach (string name in new[] { TaskNameFor(e), scoped, legacy }.Distinct(StringComparer.Ordinal))
+        {
+            if (readXml($@"\{TaskFolder}\{name}") is not { } xml || !MatchesEntry(e, xml)) continue;
+            if (name == legacy &&
+                (!LegacyTaskBelongsTo(e, xml, userRunHasValue(e.Name)) ||
+                 (IsAllUsers(e) && !LegacyTaskFitsView(e.Source, e.Command, otherViewCommand(e), xml))))
+                continue;
+            names.Add(name);
+        }
         return names;
+    }
+
+    private static bool MatchesEntry(StartupEntry entry, string xml)
+    {
+        XNamespace ns = TaskNamespace;
+        XElement? task;
+        try { task = XDocument.Parse(xml).Root; }
+        catch (System.Xml.XmlException) { return false; }
+
+        var registration = task?.Element(ns + "RegistrationInfo");
+        string? description = registration?.Element(ns + "Description")?.Value;
+        // Every version since the first stored the original, unsanitized name in quotes.
+        // Use the last quote because the name itself may contain one.
+        if (registration?.Element(ns + "Author")?.Value != "PowerX" || description is null ||
+            !description.StartsWith($"Runs \"{entry.Name}\" ", StringComparison.OrdinalIgnoreCase) ||
+            description.LastIndexOf('"') != 6 + entry.Name.Length)
+            return false;
+
+        var principal = task?.Element(ns + "Principals")?.Element(ns + "Principal");
+        if (principal?.Element(ns + "GroupId") is not null) return IsAllUsers(entry);
+        string? user = principal?.Element(ns + "UserId")?.Value;
+        return !string.IsNullOrEmpty(user) &&
+            (user.Equals(CurrentUserId(), StringComparison.OrdinalIgnoreCase) ||
+             user.Equals($@"{Environment.UserDomainName}\{Environment.UserName}", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>The command of the same-named entry in the other machine Run key (64-bit for a
@@ -109,25 +143,28 @@ public static class StartupDelay
         if (!entry.Enabled)
             return ActionResult.Fail("This entry is switched off, so it does not start at sign-in. Switch it on first if you want it to start later.");
 
-        string exe = entry.ExecutablePath!;
-        string args = ArgumentsFrom(entry.Command);
-
-        bool allUsers = IsAllUsers(entry);
-        string xml = BuildTaskXml(new DelayTaskSpec(
-            EntryName: entry.Name,
-            Program: exe,
-            Arguments: args,
-            WorkingDirectory: SafeDirectoryName(exe),
-            Seconds: seconds,
-            AllUsers: allUsers,
-            UserId: allUsers ? null : $"{Environment.UserDomainName}\\{Environment.UserName}"));
-
         dynamic? svc = null;
         dynamic? root = null;
         dynamic? folder = null;
         dynamic? registered = null;
         try
         {
+            string exe = entry.ExecutablePath!;
+            string args = ArgumentsFrom(entry.Command);
+
+            bool allUsers = IsAllUsers(entry);
+            string xml = BuildTaskXml(new DelayTaskSpec(
+                EntryName: entry.Name,
+                Program: exe,
+                Arguments: args,
+                WorkingDirectory: SafeDirectoryName(exe),
+                Seconds: seconds,
+                AllUsers: allUsers,
+                UserId: allUsers ? null : $"{Environment.UserDomainName}\\{Environment.UserName}"));
+
+            if (IsDelayed(entry))
+                return ActionResult.Fail("This entry already has a delay. Remove it before adding another one.");
+
             var type = Type.GetTypeFromProgID("Schedule.Service");
             if (type is null) return ActionResult.Fail("Task Scheduler is not available.");
             svc = Activator.CreateInstance(type);
@@ -139,22 +176,22 @@ public static class StartupDelay
 
             // The principal (current user, or the Users group) comes from the XML; userId stays
             // null so the scheduler does not swap in the account that is registering the task.
-            // A task an earlier version made for this entry under its old shared name would
-            // start the program a second time; the new one replaces it.
-            var earlier = DelayTaskNames(entry).Where(n => n != TaskNameFor(entry)).ToList();
-
-            registered = folder.RegisterTask(TaskNameFor(entry), xml, TASK_CREATE_OR_UPDATE,
+            // Create only. Never overwrite a task added after the scan or one we could not read.
+            string taskName = TaskNameFor(entry);
+            registered = folder.RegisterTask(taskName, xml, TASK_CREATE,
                 null, null, LogonTypeFor(allUsers));
-
-            foreach (var old in earlier)
-                try { folder.DeleteTask(old, 0); } catch (Exception) { /* left as it was */ }
 
             // Disable the original entry (reversible).
             var disabled = StartupProvider.SetEnabled(entry, false);
             if (!disabled.Success)
             {
                 // roll the task back so we don't leave a double-launch
-                try { folder.DeleteTask(TaskNameFor(entry), 0); } catch { }
+                try { folder.DeleteTask(taskName, 0); }
+                catch (Exception ex) when (IsNotFound(ex)) { }
+                catch (Exception ex)
+                {
+                    return ActionResult.Fail($"Could not disable the original entry or remove the task {taskName}. The program may start twice. {ex.Message}");
+                }
                 return ActionResult.Fail("Created the delay task but could not disable the original entry: " + disabled.Message);
             }
 
@@ -168,17 +205,29 @@ public static class StartupDelay
     /// <summary>An entry every user gets at sign-in (HKLM Run, either registry view).</summary>
     internal static bool IsAllUsers(StartupEntry e) => e.Source is StartupSource.RunMachine or StartupSource.RunMachine32;
 
-    /// <summary>
-    /// The task's name inside <c>\PowerX</c>. A per-user entry keeps the name earlier versions
-    /// gave every task; an all-users entry gets its own, because an HKCU and an HKLM entry (or
-    /// the 64-bit and 32-bit HKLM views) with the same name shared one task: delaying the second
-    /// overwrote the first's task, and undoing either removed the delay of both.
-    /// </summary>
-    internal static string TaskNameFor(StartupEntry e) => e.Source switch
+    // Keep a readable label but identify a Run value by the whole case-insensitive name,
+    // including punctuation and spaces. Brackets cannot occur in an older sanitized name.
+    internal static string TaskNameFor(StartupEntry e)
     {
-        StartupSource.RunMachine => $"{LegacyTaskNameFor(e)} (all users)",
-        StartupSource.RunMachine32 => $"{LegacyTaskNameFor(e)} (all users, 32-bit)",
-        _ => LegacyTaskNameFor(e),
+        string scope = IsAllUsers(e) ? ScopeSuffix(e) : CurrentUserId();
+        string identity = $"{scope}\0{e.Name}".ToUpperInvariant();
+        string id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)).AsSpan(0, 8));
+        string label = Sanitize(e.Name[..Math.Min(e.Name.Length, 100)]);
+        return $"Delayed - {label}{ScopeSuffix(e)} [{id}]";
+    }
+
+    private static string CurrentUserId()
+    {
+        if (!OperatingSystem.IsWindows()) return Environment.UserName;
+        using var identity = WindowsIdentity.GetCurrent();
+        return identity.User?.Value ?? identity.Name;
+    }
+
+    private static string ScopeSuffix(StartupEntry e) => e.Source switch
+    {
+        StartupSource.RunMachine => " (all users)",
+        StartupSource.RunMachine32 => " (all users, 32-bit)",
+        _ => "",
     };
 
     /// <summary>The name earlier versions gave the delay task of any entry.</summary>
@@ -262,7 +311,7 @@ public static class StartupDelay
                         $"Runs \"{spec.EntryName}\" {spec.Seconds}s after sign-in"
                         + (spec.AllUsers ? " for every user" : "")
                         + ". Created by PowerX to reduce boot-time impact. "
-                        + "Delete this task (or use PowerX) to restore the original startup entry.")),
+                        + "Remove the delay in PowerX to restore the original startup entry.")),
                 new XElement(ns + "Triggers", trigger),
                 new XElement(ns + "Principals", principal),
                 new XElement(ns + "Settings",
@@ -294,7 +343,8 @@ public static class StartupDelay
             svc!.Connect();
 
             var names = DelayTaskNames(entry);
-            if (names.Count == 0) names.Add(TaskNameFor(entry));
+            if (names.Count == 0)
+                return ActionResult.Fail("Could not verify a delay task for this entry. Rescan before switching it on.");
             try
             {
                 folder = svc.GetFolder($"\\{TaskFolder}");
@@ -358,7 +408,7 @@ public static class StartupDelay
 
     private static string Sanitize(string name)
     {
-        Span<char> buf = stackalloc char[name.Length];
+        Span<char> buf = name.Length <= 256 ? stackalloc char[name.Length] : new char[name.Length];
         int n = 0;
         foreach (char c in name)
             buf[n++] = char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.' ? c : '_';

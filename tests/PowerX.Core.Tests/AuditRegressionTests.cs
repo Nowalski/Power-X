@@ -41,100 +41,128 @@ public class ChangeLogRotationTests
     }
 }
 
-public class StartupRunOnceTests
+// Keep even the Run and RunOnce integration tests inside a disposable, non-startup key.
+public sealed class StartupRunOnceTests : IDisposable
 {
+    private readonly string _path = $@"Software\PowerX.Tests\{Guid.NewGuid():N}";
+    private readonly RegistryKey _root;
+    private const string ValueName = "Sample";
+    private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+    private const string BackupKey = @"SOFTWARE\PowerX\RemovedRunOnce";
+
+    public StartupRunOnceTests() => _root = Registry.CurrentUser.CreateSubKey(_path);
+
+    public void Dispose()
+    {
+        _root.Dispose();
+        Registry.CurrentUser.DeleteSubKeyTree(_path);
+    }
+
+    private StartupEntry ReadEntry(string command, StartupSource source = StartupSource.RunUser,
+        RegistryValueKind kind = RegistryValueKind.String)
+    {
+        var subKey = StartupProvider.RegistryLocation(source)!.Value.SubKey;
+        using var key = _root.CreateSubKey(subKey);
+        key.SetValue(ValueName, command, kind);
+        var entries = new List<StartupEntry>();
+        StartupProvider.ReadRun(entries, _root, subKey, source, null, null);
+        return entries.Single();
+    }
+
     [Fact]
     public void RunOnce_cannot_be_toggled_but_can_be_removed_with_a_backup()
     {
-        const string runOnce = @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce";
-        string valueName = $"PowerXTest_{Guid.NewGuid():N}";
-        using (var k = Registry.CurrentUser.CreateSubKey(runOnce, writable: true))
-            k.SetValue(valueName, "C:\\Windows\\System32\\cmd.exe /c echo hi", RegistryValueKind.String);
+        var entry = ReadEntry("sample.exe /once", StartupSource.RunOnceUser);
+        StartupProvider.CanToggle(entry).Should().BeFalse();
+        StartupProvider.SetEnabled(entry, false).Success.Should().BeFalse();
 
-        try
-        {
-            var entry = new StartupEntry
-            {
-                Name = valueName, Command = "cmd.exe", Source = StartupSource.RunOnceUser, Enabled = true,
-            };
-
-            StartupProvider.CanToggle(entry).Should().BeFalse();
-            StartupProvider.SetEnabled(entry, false).Success.Should().BeFalse();
-
-            StartupProvider.CanRemove(entry).Should().BeTrue();
-            StartupProvider.Remove(entry).Success.Should().BeTrue();
-
-            using var check = Registry.CurrentUser.OpenSubKey(runOnce);
-            check!.GetValue(valueName).Should().BeNull("the RunOnce value should be deleted");
-
-            using var bak = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\PowerX\RemovedRunOnce");
-            bak!.GetValue($"HKCU\\{runOnce}\\{valueName}").Should().NotBeNull("the deleted value should be stashed for recovery");
-        }
-        finally
-        {
-            using var k = Registry.CurrentUser.OpenSubKey(runOnce, writable: true);
-            k?.DeleteValue(valueName, throwOnMissingValue: false);
-            using var bak = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\PowerX\RemovedRunOnce", writable: true);
-            bak?.DeleteValue($"HKCU\\{runOnce}\\{valueName}", throwOnMissingValue: false);
-        }
+        StartupProvider.CanRemove(entry).Should().BeTrue();
+        StartupProvider.Remove(entry, _root, _root).Success.Should().BeTrue();
+        using var check = _root.OpenSubKey(RunKey + "Once");
+        check!.GetValue(ValueName).Should().BeNull();
+        using var bak = _root.OpenSubKey(BackupKey);
+        bak!.GetValue($"HKCU\\{RunKey}Once\\{ValueName}").Should().Be(entry.Command);
     }
 
     [Fact]
     public void A_broken_Run_entry_is_flagged_and_can_be_removed()
     {
-        const string runKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-        string valueName = $"PowerXTest_{Guid.NewGuid():N}";
-        string missingPath = $@"C:\PowerXTestMissing\{Guid.NewGuid():N}\ghost.exe";
-        using (var k = Registry.CurrentUser.CreateSubKey(runKey, writable: true))
-            k.SetValue(valueName, $"\"{missingPath}\" --flag", RegistryValueKind.String);
+        var entry = ReadEntry($"\"{Path.GetTempPath()}{Guid.NewGuid():N}\\ghost.exe\" --flag");
+        entry.Broken.Should().BeTrue();
+        entry.ExecutablePath.Should().BeNull();
+        StartupProvider.CanRemove(entry).Should().BeTrue();
+        StartupProvider.Remove(entry, _root, _root).Success.Should().BeTrue();
 
-        try
+        using var check = _root.OpenSubKey(RunKey);
+        check!.GetValue(ValueName).Should().BeNull();
+        using var bak = _root.OpenSubKey(BackupKey);
+        bak!.GetValue($"HKCU\\{RunKey}\\{ValueName}").Should().Be(entry.Command);
+    }
+
+    [Fact]
+    public void A_removed_REG_EXPAND_SZ_Run_value_is_stashed_raw_with_its_type()
+    {
+        string raw = $@"""%SystemRoot%\PowerXTestMissing\{Guid.NewGuid():N}\ghost.exe"" --flag";
+        var entry = ReadEntry(raw, kind: RegistryValueKind.ExpandString);
+        entry.Broken.Should().BeTrue();
+        StartupProvider.Remove(entry, _root, _root).Success.Should().BeTrue();
+
+        using var bak = _root.OpenSubKey(BackupKey)!;
+        string backupName = $"HKCU\\{RunKey}\\{ValueName}";
+        bak.GetValueKind(backupName).Should().Be(RegistryValueKind.ExpandString);
+        bak.GetValue(backupName, null, RegistryValueOptions.DoNotExpandEnvironmentNames).Should().Be(raw);
+    }
+
+    [Fact]
+    public void Startup_respects_the_same_protected_tasks_as_Scheduled_tasks()
+    {
+        var entry = new StartupEntry
         {
-            var entry = StartupProvider.Enumerate().FirstOrDefault(e => e.Name == valueName);
-            entry.Should().NotBeNull();
-            entry!.Broken.Should().BeTrue();
-            entry.ExecutablePath.Should().BeNull();
+            Name = "Test task", Command = "", Enabled = true, Source = StartupSource.ScheduledTask,
+            TaskPath = @"\Microsoft\Windows\UpdateOrchestrator\PowerXTest",
+        };
+        StartupProvider.CanToggle(entry).Should().BeFalse();
+        StartupProvider.CanToggle(entry with { TaskPath = @"\ThirdParty\PowerXTest" }).Should().BeTrue();
+    }
 
-            StartupProvider.CanRemove(entry).Should().BeTrue();
-            StartupProvider.Remove(entry).Success.Should().BeTrue();
+    [Fact]
+    public void Removal_stops_if_the_backup_cannot_be_saved()
+    {
+        var entry = ReadEntry("old.exe", StartupSource.RunOnceMachine);
+        using var readOnlyUser = Registry.CurrentUser.OpenSubKey(_path, writable: false)!;
+        StartupProvider.Remove(entry, readOnlyUser, _root).Success.Should().BeFalse();
+        using var check = _root.OpenSubKey(RunKey + "Once");
+        check!.GetValue(ValueName).Should().Be("old.exe");
+    }
 
-            using var check = Registry.CurrentUser.OpenSubKey(runKey);
-            check!.GetValue(valueName).Should().BeNull("the broken Run value should be deleted");
+    [Fact]
+    public void A_replacement_command_is_not_deleted_after_a_scan()
+    {
+        var old = ReadEntry("old.exe", StartupSource.RunOnceUser);
+        ReadEntry("new.exe", StartupSource.RunOnceUser);
+        StartupProvider.Remove(old, _root, _root).Success.Should().BeFalse();
+        using var check = _root.OpenSubKey(RunKey + "Once");
+        check!.GetValue(ValueName).Should().Be("new.exe");
+    }
 
-            using var bak = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\PowerX\RemovedRunOnce");
-            bak!.GetValue($"HKCU\\{runKey}\\{valueName}").Should().NotBeNull("the deleted value should be stashed for recovery");
-        }
-        finally
-        {
-            using var k = Registry.CurrentUser.OpenSubKey(runKey, writable: true);
-            k?.DeleteValue(valueName, throwOnMissingValue: false);
-            using var bak = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\PowerX\RemovedRunOnce", writable: true);
-            bak?.DeleteValue($"HKCU\\{runKey}\\{valueName}", throwOnMissingValue: false);
-        }
+    [Fact]
+    public void A_reinstalled_program_keeps_its_entry()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.exe");
+        var old = ReadEntry($"\"{path}\"");
+        old.Broken.Should().BeTrue();
+        using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1, FileOptions.DeleteOnClose);
+        StartupProvider.Remove(old, _root, _root).Success.Should().BeFalse();
+        using var check = _root.OpenSubKey(RunKey);
+        check!.GetValue(ValueName).Should().Be(old.Command);
     }
 
     [Fact]
     public void A_bare_command_name_that_does_not_resolve_is_not_flagged_broken()
     {
-        const string runKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-        string valueName = $"PowerXTest_{Guid.NewGuid():N}";
-        using (var k = Registry.CurrentUser.CreateSubKey(runKey, writable: true))
-            k.SetValue(valueName, "rundll32.exe shell32.dll,SomeEntryPoint", RegistryValueKind.String);
-
-        try
-        {
-            var entry = StartupProvider.Enumerate().FirstOrDefault(e => e.Name == valueName);
-            entry.Should().NotBeNull();
-            // rundll32.exe is a bare command name (PowerX does not search PATH), so it does not
-            // resolve — but it also should not be flagged as a broken/removable entry.
-            entry!.Broken.Should().BeFalse();
-            StartupProvider.CanRemove(entry).Should().BeFalse();
-        }
-        finally
-        {
-            using var k = Registry.CurrentUser.OpenSubKey(runKey, writable: true);
-            k?.DeleteValue(valueName, throwOnMissingValue: false);
-        }
+        var entry = ReadEntry("rundll32.exe shell32.dll,SomeEntryPoint");
+        entry.Broken.Should().BeFalse();
+        StartupProvider.CanRemove(entry).Should().BeFalse();
     }
 }
 

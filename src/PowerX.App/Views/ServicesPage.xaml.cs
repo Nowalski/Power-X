@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.ServiceProcess;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using PowerX.Core.Services;
@@ -14,6 +13,7 @@ public sealed partial class ServicesPage : Page
     private string _filter = "";
     private int _show;
     private bool _loaded;
+    private int _loadId;
 
     public ServicesPage()
     {
@@ -25,7 +25,8 @@ public sealed partial class ServicesPage : Page
 
     private async Task LoadAsync()
     {
-        RefreshButton.IsEnabled = false;
+        int id = ++_loadId;
+        RefreshButton.IsEnabled = ExportButton.IsEnabled = false;
         IReadOnlyList<ServiceEntry> entries;
         try
         {
@@ -34,12 +35,28 @@ public sealed partial class ServicesPage : Page
         catch (Exception ex)
         {
             App.Log("Services.Enumerate", ex);
+            if (id != _loadId) return;
+            _loaded = false;
+            _all.Clear();
+            _view.Clear();
+            EmptyText.Visibility = Visibility.Collapsed;
             Summary.Text = "Could not read services: " + ex.Message;
             return;
         }
-        finally { RefreshButton.IsEnabled = true; }
-        _all = entries.Select(e => new ServiceVm { Entry = e }).ToList();
-        Summary.Text = $"{_all.Count} service{Fmt.S(_all.Count)} · {_all.Count(s => s.IsRunning)} running";
+        finally { if (id == _loadId) RefreshButton.IsEnabled = true; }
+        if (id != _loadId) return;
+        // Reuse rows so a refresh keeps the scroll position and any action still in progress.
+        var existing = _all.ToDictionary(vm => vm.Name, StringComparer.OrdinalIgnoreCase);
+        _all = entries.Select(entry =>
+        {
+            if (!existing.TryGetValue(entry.Name, out var vm)) return new ServiceVm { Entry = entry };
+            vm.Refresh(entry);
+            return vm;
+        }).ToList();
+        int unknown = _all.Count(s => s.Entry.Status is null);
+        Summary.Text = $"{_all.Count} service{Fmt.S(_all.Count)} · {_all.Count(s => s.IsRunning)} running"
+            + (unknown > 0 ? $" · {unknown} with unknown status" : "");
+        ExportButton.IsEnabled = true;
         _loaded = true;
         Render();
     }
@@ -78,7 +95,7 @@ public sealed partial class ServicesPage : Page
         shown = _show switch
         {
             1 => shown.Where(s => s.IsRunning),
-            2 => shown.Where(s => !s.IsRunning),
+            2 => shown.Where(s => s.Entry.IsStopped),
             3 => shown.Where(s => s.Entry.StartMode is ServiceStartMode2.Automatic or ServiceStartMode2.AutomaticDelayed),
             _ => shown,
         };
@@ -88,10 +105,7 @@ public sealed partial class ServicesPage : Page
                 s.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 s.Description.Contains(_filter, StringComparison.OrdinalIgnoreCase));
 
-        _view.Clear();
-        // No cap: a virtualizing ListView (in a star row). Windows 11 has well over 300 services
-        // and the 500 it used to stop at could hide the end of "All" without a word.
-        foreach (var vm in shown) _view.Add(vm);
+        Services.ListSync.Sync(_view, shown.ToList());
 
         EmptyText.Text = Fmt.NoMatch("services", _filter, _all.Count, null, _show != 0 ? "choose All" : null);
         EmptyText.Visibility = _view.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -112,7 +126,7 @@ public sealed partial class ServicesPage : Page
 
     private async void StartStop_Click(object sender, RoutedEventArgs e)
     {
-        if (Vm(sender) is not { } vm || vm.Busy || await RefusedInDemo()) return;
+        if (Vm(sender) is not { } vm || !vm.RowEnabled || await RefusedInDemo()) return;
         bool starting = !vm.IsRunning;
 
         // The row's button is off while the service starts or stops, and a control that is
@@ -143,7 +157,7 @@ public sealed partial class ServicesPage : Page
 
     private async void Restart_Click(object sender, RoutedEventArgs e)
     {
-        if (Vm(sender) is not { } vm || vm.Busy || await RefusedInDemo()) return;
+        if (Vm(sender) is not { } vm || !vm.RowEnabled || await RefusedInDemo()) return;
         if (!await ConfirmStop(vm, restart: true)) return;
         await Run(vm, () => CoreServices.Restart(vm.Name), "restart");
     }
@@ -172,6 +186,7 @@ public sealed partial class ServicesPage : Page
 
     private void OpenMsc_Click(object sender, RoutedEventArgs e)
     {
+        if (Services.DemoData.RefuseChanges()) return;
         try { Services.SystemTools.OpenConsole("services.msc"); }
         catch (Exception ex) { App.Log("services.msc", ex); }
     }
@@ -183,20 +198,16 @@ public sealed partial class ServicesPage : Page
         try
         {
             result = await Task.Run(op);
-            // Re-read every row, not only this one: stopping a service stops the services that
-            // depend on it too, and those rows went on saying Running.
-            var fresh = (await Task.Run(() => CoreServices.Enumerate()))
-                .ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
-            foreach (var row in _all)
-                if (fresh.TryGetValue(row.Name, out var entry)) row.Refresh(entry);
         }
         catch (Exception ex)
         {
             App.Log("Services.Run", ex);
             result = PowerX.Core.Processes.ActionResult.Fail(ex.Message);
         }
+        // A failed re-read must not change a successful action into a failed one. Reapply
+        // the filter, too, since stopping this service may have stopped its dependents.
+        try { await LoadAsync(); }
         finally { vm.SetBusy(false); }
-        Summary.Text = $"{_all.Count} service{Fmt.S(_all.Count)} · {_all.Count(s => s.IsRunning)} running";
 
         if (!result.Success)
             await Services.Dialogs.InfoAsync($"Could not {verb} the service", result.Message ?? "Unknown error.", XamlRoot);

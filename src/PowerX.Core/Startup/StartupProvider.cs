@@ -135,7 +135,10 @@ public static class StartupProvider
     }
 
     /// <summary>True when <see cref="SetEnabled"/> can actually change this entry's state.</summary>
-    public static bool CanToggle(StartupEntry entry) => !entry.IsRunOnce;
+    public static bool CanToggle(StartupEntry entry) => !entry.IsRunOnce &&
+        (entry.Source != StartupSource.ScheduledTask ||
+         (!string.IsNullOrWhiteSpace(entry.TaskPath) &&
+          ScheduledTaskCatalog.StanceFor(entry.TaskPath, out _) != TaskStance.KeepSystem));
 
     /// <summary>
     /// True when <see cref="Remove"/> can delete this entry: a RunOnce value (which can't be
@@ -184,13 +187,16 @@ public static class StartupProvider
     /// under HKCU\SOFTWARE\PowerX\RemovedRunOnce first so it can be put back by hand.
     /// </summary>
     public static ActionResult Remove(StartupEntry entry)
+        => Remove(entry, Registry.CurrentUser, Registry.LocalMachine);
+
+    internal static ActionResult Remove(StartupEntry entry, RegistryKey user, RegistryKey machineRoot)
     {
         if (!CanRemove(entry) || RegistryLocation(entry.Source) is not { } location)
             return ActionResult.Fail("This entry can't be removed here. Use the On/Off switch instead.");
         var (machine, subKey) = location;
         try
         {
-            var root = machine ? Registry.LocalMachine : Registry.CurrentUser;
+            var root = machine ? machineRoot : user;
             using var key = root.OpenSubKey(subKey, writable: true);
             if (key is null) return ActionResult.Ok;   // key not present, nothing to remove
 
@@ -201,15 +207,23 @@ public static class StartupProvider
             if (current is null) return ActionResult.Ok;   // already gone
             var kind = key.GetValueKind(entry.Name);
 
-            // stash for manual recovery (best-effort, always in HKCU)
+            // A repair or reinstall can replace a broken entry while its confirmation is open.
+            // Compare the expanded command the user saw, but back up the original raw value.
+            if (key.GetValue(entry.Name) is not string command || command != entry.Command ||
+                (entry.IsRun && !ResolveExe(command, entry.Source == StartupSource.RunMachine32).Broken))
+                return ActionResult.Fail("This startup entry changed or is no longer missing its program. Rescan and check it again.");
+
             try
             {
-                using var bak = Registry.CurrentUser.CreateSubKey(RemovedBackup, writable: true);
+                using var bak = user.CreateSubKey(RemovedBackup, writable: true);
                 string hive = machine ? "HKLM" : "HKCU";
                 var (backupValue, backupKind) = BackupOf(current, kind);
                 bak.SetValue($"{hive}\\{subKey}\\{entry.Name}", backupValue, backupKind);
             }
-            catch (Exception) { /* backup is a courtesy, not a requirement */ }
+            catch (Exception ex)
+            {
+                return ActionResult.Fail("The entry was left in place because its backup could not be saved. " + ex.Message);
+            }
 
             key.DeleteValue(entry.Name, throwOnMissingValue: false);
             return ActionResult.Ok;
@@ -228,9 +242,11 @@ public static class StartupProvider
     public static ActionResult SetEnabled(StartupEntry entry, bool enabled)
     {
         if (entry.Source == StartupSource.ScheduledTask)
-            return entry.TaskPath is not null
-                ? ScheduledTasks.SetEnabled(entry.TaskPath, enabled)
-                : ActionResult.Fail("Missing task path.");
+        {
+            if (string.IsNullOrWhiteSpace(entry.TaskPath)) return ActionResult.Fail("Missing task path.");
+            if (!CanToggle(entry)) return ActionResult.Fail("Windows needs this task. PowerX leaves it unchanged.");
+            return ScheduledTasks.SetEnabled(entry.TaskPath, enabled);
+        }
 
         // RunOnce is not governed by StartupApproved — Windows runs the entry once at the next
         // start regardless. Writing a "disabled" marker here would be a silent no-op, so refuse.
@@ -276,7 +292,7 @@ public static class StartupProvider
 
     // ---------------------------------------------------------------- internals
 
-    private static void ReadRun(List<StartupEntry> list, RegistryKey hive, string subKey, StartupSource source,
+    internal static void ReadRun(List<StartupEntry> list, RegistryKey hive, string subKey, StartupSource source,
         string? approvedKey, RegistryKey? approvedHive)
     {
         using var key = hive.OpenSubKey(subKey);

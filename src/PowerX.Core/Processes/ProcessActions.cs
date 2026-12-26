@@ -119,10 +119,16 @@ public static class ProcessActions
         // confirmation, a child could exit and its ID go to an unrelated program, which was then
         // ended in its place.
         var started = StartTimes(snapshot);
+        // An unidentified parent also makes its descendants ambiguous. Check the whole tree
+        // before ending any child, rather than falling back to an unchecked PID.
+        if (order.Any(p => started.GetValueOrDefault(p) <= 0)) return ActionResult.Fail(UnknownIdentity);
+        var root = StartTimeOf(pid);
+        if (root is null) return ActionResult.Fail(UnknownIdentity);
+        if (!SameProcess(started[pid], root)) return ActionResult.Fail(Replaced);
         var failures = 0;
         foreach (var p in order)
         {
-            var r = started.TryGetValue(p, out long fileTime) ? EndTask(p, fileTime) : EndTask(p);
+            var r = EndTask(p, started[p]);
             if (!Ended(r)) failures++;
         }
         return failures == 0 ? ActionResult.Ok : ActionResult.Fail(failures == 1 ? "1 process could not be ended" : $"{failures} processes could not be ended");
@@ -303,7 +309,11 @@ public static class ProcessActions
     }
 
     /// <summary>The process is still the one whose start time was read earlier.</summary>
-    internal static bool SameProcess(long? startedThen, long? startedNow) => startedThen == startedNow;
+    internal static bool SameProcess(long? startedThen, long? startedNow) =>
+        startedThen is > 0 && startedThen == startedNow;
+
+    internal const string UnknownIdentity =
+        "PowerX could not verify a process's start time. Nothing was changed.";
 
     /// <summary>
     /// End the process, but only if it is still the one that started at
@@ -315,25 +325,31 @@ public static class ProcessActions
     /// </para>
     /// </summary>
     public static ActionResult EndTask(int pid, long? startedAt) =>
-        WithHandle(pid, ProcessNative.PROCESS_TERMINATE | ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION, h =>
-        {
-            if (!SameProcess(startedAt, CreationTime(h))) return ActionResult.Fail(Replaced);
-            return ProcessNative.TerminateProcess(h, 0) ? ActionResult.Ok : ActionResult.Fail(Win32("End task"));
-        });
+        WithSameProcess(pid, startedAt, ProcessNative.PROCESS_TERMINATE, h =>
+            ProcessNative.TerminateProcess(h, 0) ? ActionResult.Ok : ActionResult.Fail(Win32("End task")), Replaced);
 
     /// <summary>As <see cref="EndTaskTree"/>, after checking the root is still the process the
     /// user picked (see <see cref="EndTask(int, long?)"/>).</summary>
-    public static ActionResult EndTaskTree(int pid, ProcessSnapshot snapshot, long? startedAt) =>
-        SameProcess(startedAt, StartTimeOf(pid)) ? EndTaskTree(pid, snapshot) : ActionResult.Fail(Replaced);
+    public static ActionResult EndTaskTree(int pid, ProcessSnapshot snapshot, long? startedAt)
+    {
+        var root = snapshot.Processes.FirstOrDefault(p => p.Pid == pid)?.StartTime?.ToFileTime();
+        if (startedAt is not > 0 || root is not > 0) return ActionResult.Fail(UnknownIdentity);
+        return SameProcess(startedAt, root) ? EndTaskTree(pid, snapshot) : ActionResult.Fail(Replaced);
+    }
 
     internal const string ReplacedUnchanged =
         "That process has already ended, and Windows has given its process ID to another program, so nothing was changed.";
 
     /// <summary><see cref="WithHandle"/>, but only when the process is still the one that started
     /// at <paramref name="startedAt"/>. The check and the action use the same handle.</summary>
-    private static ActionResult WithSameProcess(int pid, long? startedAt, uint access, Func<nint, ActionResult> body) =>
+    private static ActionResult WithSameProcess(int pid, long? startedAt, uint access, Func<nint, ActionResult> body,
+        string replaced = ReplacedUnchanged) =>
         WithHandle(pid, access | ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION, h =>
-            SameProcess(startedAt, CreationTime(h)) ? body(h) : ActionResult.Fail(ReplacedUnchanged));
+        {
+            long? now = CreationTime(h);
+            if (startedAt is not > 0 || now is not > 0) return ActionResult.Fail(UnknownIdentity);
+            return SameProcess(startedAt, now) ? body(h) : ActionResult.Fail(replaced);
+        });
 
     private static ActionResult WithHandle(int pid, uint access, Func<nint, ActionResult> body)
     {

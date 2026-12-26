@@ -12,17 +12,17 @@
                     <ctl:InfoButton Title="What this is"
                                     Body="PowerX is not an antivirus. Microsoft Defender, or the antivirus you have installed, is your protection. This page shows Defender's own status, the threats it has already caught, and lets you start a Defender scan. The hash check asks an open, public database whether a file is a known, catalogued file. It sends only the file's SHA-256, over HTTPS, and only when you click." />
                 </StackPanel>
-                <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Reading Defender status…" />
+                <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Reading Defender status…" TextWrapping="Wrap" />
             </StackPanel>
 
             <InfoBar x:Name="UnprotectedBar" Severity="Error" IsOpen="False" Visibility="Collapsed" IsClosable="False"
                      Title="No active antivirus"
                      Message="This machine has no real-time antivirus running. Turn Microsoft Defender or another antivirus back on." />
 
-            <!-- Only on screen when something was found: what Health check's "Open Security" refers to -->
+            <!-- Show both findings and gaps in the autostart checks. -->
             <Border x:Name="AutostartCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="Unusual autostart settings" Style="{StaticResource SectionHeaderStyle}" />
+                    <TextBlock Text="Autostart checks" Style="{StaticResource SectionHeaderStyle}" />
                     <Border Style="{StaticResource CardDividerStyle}" />
                     <TextBlock Style="{StaticResource MutedStyle}" FontSize="12" TextWrapping="Wrap"
                                Text="Registry values that make Windows start or load something besides its own files. Malware uses them, and so do some legitimate tools. PowerX only reports them and never changes them." />

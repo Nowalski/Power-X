@@ -41,7 +41,7 @@ public sealed partial class HomePage : Page
         _ = LoadRecommendationsAsync();
         BuildCustomize();
         ApplyCardVisibility();
-        PageLayout.LeftCap(this, Root, 1480);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         // Not in demo mode, which exists for screenshots of a typical day, not a first launch.
         Design.Show(WelcomeBar, !AppSettings.Current.WelcomeDone && !DemoData.Active);
         Design.CollapseOnClose(WelcomeBar);
@@ -234,6 +234,7 @@ public sealed partial class HomePage : Page
         var btn = new Button { Content = label };
         btn.Click += async (_, _) =>
         {
+            if (DemoData.RefuseChanges()) return;
             // Disabled before the confirmation, so a double-click cannot open two dialogs or run
             // the action twice.
             btn.IsEnabled = false;

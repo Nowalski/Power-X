@@ -12,14 +12,15 @@ public sealed record DiskUsage
     /// <summary>Share of the time the disk had at least one request to work on, 0..100.</summary>
     public required double ActivePercent { get; init; }
 
-    public required double ReadBytesPerSec { get; init; }
-    public required double WriteBytesPerSec { get; init; }
+    // A particular counter can be missing even when the disk's idle time is available.
+    public required double? ReadBytesPerSec { get; init; }
+    public required double? WriteBytesPerSec { get; init; }
 
     /// <summary>Average time one read or write took. Null when there was none to measure.</summary>
     public required double? ResponseMs { get; init; }
 
     /// <summary>Requests waiting or being worked on at the moment of the sample.</summary>
-    public required double QueueLength { get; init; }
+    public required double? QueueLength { get; init; }
 
     public string Name => Drives.Length > 0 ? $"Disk {Number} ({Drives})" : $"Disk {Number}";
 }
@@ -30,6 +31,19 @@ public sealed record DiskMetrics(IReadOnlyList<DiskUsage> Disks, DateTimeOffset 
     /// makes a PC feel slow, whatever the others do.</summary>
     public double ActivePercent => Disks.Count == 0 ? 0 : Disks.Max(d => d.ActivePercent);
 
-    public double ReadBytesPerSec => Disks.Sum(d => d.ReadBytesPerSec);
-    public double WriteBytesPerSec => Disks.Sum(d => d.WriteBytesPerSec);
+    // Enumerable.Sum skips nulls, which would pass off a partial reading as the total.
+    public double? ReadBytesPerSec => Total(d => d.ReadBytesPerSec);
+    public double? WriteBytesPerSec => Total(d => d.WriteBytesPerSec);
+
+    private double? Total(Func<DiskUsage, double?> counter)
+    {
+        if (Disks.Count == 0) return null;
+        double sum = 0;
+        foreach (var disk in Disks)
+        {
+            if (counter(disk) is not { } rate) return null;
+            sum += rate;
+        }
+        return sum;
+    }
 }

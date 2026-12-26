@@ -17,6 +17,10 @@ public static partial class SafeFile
     private const uint FILE_APPEND_DATA = 0x0004;
     private const uint FILE_READ_ATTRIBUTES = 0x0080;
     private const uint SYNCHRONIZE = 0x00100000;
+    private const uint DELETE = 0x00010000;
+    private const uint OPEN_EXISTING = 3;
+    private const uint FILE_SHARE_WRITE = 0x2;
+    private const uint FILE_SHARE_DELETE = 0x4;
     private const uint GENERIC_WRITE = 0x40000000;
     private const uint FILE_SHARE_READ = 0x1;
     private const uint CREATE_NEW = 1;
@@ -85,6 +89,29 @@ public static partial class SafeFile
                 try { File.Delete(tmp); } catch (Exception) { }
                 throw;
             }
+        }
+    }
+
+    /// <summary>Replace an export without writing into an existing file or following a link at
+    /// the destination. On failure leave the previous file in place and discard the temporary copy.</summary>
+    public static void ReplaceText(string path, string text)
+    {
+        string target = Path.GetFullPath(path);
+        string tmp = WriteNewTemp(target, text);
+        try { File.Move(tmp, target, overwrite: true); }
+        catch (Exception ex)
+        {
+            try { File.Delete(tmp); } catch (Exception) { }
+            // MoveFileEx can return access denied when a spreadsheet is open. Check for a
+            // sharing violation on the destination itself without modifying or following it.
+            if (ex is UnauthorizedAccessException)
+            {
+                using var probe = CreateFile(target, DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    0, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, 0);
+                if (probe.IsInvalid && Marshal.GetLastPInvokeError() == 32) // ERROR_SHARING_VIOLATION
+                    throw new IOException("The destination file is in use.", unchecked((int)0x80070020));
+            }
+            throw;
         }
     }
 

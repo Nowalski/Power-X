@@ -17,6 +17,7 @@ internal static class CsvExport
     public static async Task SaveAsync(string page, string suggestedName, string dialogTitle,
                                        IReadOnlyList<string> header, Func<IEnumerable<IReadOnlyList<string>>> rows)
     {
+        if (DemoData.RefuseChanges()) return;
         string? path;
         try
         {
@@ -48,7 +49,8 @@ internal static class CsvExport
         sb.AppendLine(string.Join(',', header.Select(Quote)));
         foreach (var row in rows)
             sb.AppendLine(string.Join(',', row.Select(Quote)));
-        File.WriteAllText(path, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        // Keep the UTF-8 signature for Excel even though SafeFile writes plain UTF-8.
+        SafeFile.ReplaceText(path, "\uFEFF" + sb);
     }
 
     private static string Quote(string s)

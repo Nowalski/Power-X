@@ -17,7 +17,7 @@ public sealed record ScheduledTaskInfo
     public string Triggers { get; init; } = "";
     public DateTimeOffset? LastRun { get; init; }
     public DateTimeOffset? NextRun { get; init; }
-    public int LastResult { get; init; }
+    public int? LastResult { get; init; }
 
     /// <summary>Curated stance, filled in from <see cref="ScheduledTaskCatalog"/>.</summary>
     public TaskStance Stance { get; init; } = TaskStance.Unreviewed;
@@ -134,7 +134,7 @@ public static class TaskInventory
             Triggers = parsed?.Triggers ?? "",
             LastRun = Dt(SafeGet(() => task.LastRunTime)),
             NextRun = Dt(SafeGet(() => task.NextRunTime)),
-            LastResult = (int)(SafeGet(() => task.LastTaskResult) ?? 0),
+            LastResult = SafeGet(() => task.LastTaskResult) as int?,
         };
     }
 

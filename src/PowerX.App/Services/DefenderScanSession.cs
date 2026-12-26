@@ -38,7 +38,7 @@ internal static class DefenderScanSession
     /// <summary>Start a scan unless one is already running.</summary>
     public static async void Start(bool full)
     {
-        if (Running) return;
+        if (Running || DemoData.RefuseChanges()) return;
         Running = true;
         Full = full;
         Log.Clear();

@@ -31,7 +31,7 @@ public sealed partial class ReliabilityPage : Page
     public ReliabilityPage()
     {
         InitializeComponent();
-        PageLayout.LeftCap(this, Root, PageLayout.ListCap);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         StabilityChart.Accent = Color.FromArgb(0xFF, 0x3A, 0xA0, 0x55);
         Design.Show(RebootBar, false);
         SizeChanged += (_, e) => FitLists(e.NewSize.Width);

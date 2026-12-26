@@ -45,11 +45,19 @@ public sealed class ServiceVm : INotifyPropertyChanged
             : $"{Entry.Name}  ·  Start type: {Entry.StartModeText}";
     public bool IsRunning => Entry.Status == ServiceControllerStatus.Running;
     public bool IsCritical => Entry.IsCritical;
-    public string StartStopLabel => IsRunning ? "Stop" : "Start";
+    public string StartStopLabel => Entry.Status switch
+    {
+        null => "—",
+        ServiceControllerStatus.Running => "Stop",
+        ServiceControllerStatus.Paused => "Resume",
+        _ => "Start",
+    };
 
     /// <summary>Screen-reader names and tooltips for the row's buttons, naming the service: a
     /// list of 300 buttons all called "Stop" says nothing about which one has the focus.</summary>
-    public string StartStopName => $"{StartStopLabel} {DisplayName}";
+    public string StartStopName => Entry.Status is null
+        ? $"Status unknown for {DisplayName}. Refresh to check again."
+        : $"{StartStopLabel} {DisplayName}";
     public string RestartName => $"Restart {DisplayName}";
     public string MoreActionsName => $"More actions for {DisplayName}";
 
@@ -57,6 +65,7 @@ public sealed class ServiceVm : INotifyPropertyChanged
 
     public void Refresh(ServiceEntry fresh)
     {
+        if (Entry == fresh) return;
         Entry = fresh;
         RaiseAll();
     }
@@ -68,11 +77,11 @@ public sealed class ServiceVm : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RowEnabled)));
     }
 
-    public bool RowEnabled => !Busy;
+    public bool RowEnabled => !Busy && Entry.Status.HasValue;
 
     private void RaiseAll()
     {
-        foreach (var p in new[] { nameof(StatusText), nameof(StatusChip), nameof(StartModeText), nameof(NameAndStartMode), nameof(IsRunning), nameof(StartStopLabel), nameof(StartStopName), nameof(Description), nameof(DescriptionLine), nameof(DescriptionTip) })
+        foreach (var p in new[] { nameof(DisplayName), nameof(StatusText), nameof(StatusChip), nameof(StartModeText), nameof(NameAndStartMode), nameof(IsRunning), nameof(RowEnabled), nameof(StartStopLabel), nameof(StartStopName), nameof(RestartName), nameof(MoreActionsName), nameof(Description), nameof(DescriptionLine), nameof(DescriptionTip) })
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p));
     }
 }

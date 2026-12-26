@@ -275,8 +275,9 @@ public sealed partial class TasksPage : Page
     /// <summary>The documented SCHED_S_* results are informational successes, so they are spelled
     /// out; 0 is a clean run and needs no note at all; anything else really is a failure and keeps
     /// its code so it can be looked up.</summary>
-    private static string ResultNote(int lastResult) => lastResult switch
+    private static string ResultNote(int? lastResult) => lastResult switch
     {
+        null => " (result unavailable)",
         0 => "",
         0x00041300 => " (ready)",
         0x00041301 => " (still running)",

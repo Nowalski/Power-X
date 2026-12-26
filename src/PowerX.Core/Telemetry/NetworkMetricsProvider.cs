@@ -65,12 +65,17 @@ public sealed class NetworkMetricsProvider
 
             var nics = Interfaces();
             var infos = _info;
+            int unreadActive = 0;
             for (int k = 0; k < nics.Length; k++)
             {
                 var nic = nics[k];
                 IPInterfaceStatistics stats;
                 try { stats = nic.GetIPStatistics(); }
-                catch (NetworkInformationException) { continue; }
+                catch (NetworkInformationException)
+                {
+                    if (nic.OperationalStatus == OperationalStatus.Up) unreadActive++;
+                    continue;
+                }
 
                 long rx = stats.BytesReceived, tx = stats.BytesSent;
                 double rxRate = 0, txRate = 0;
@@ -104,15 +109,26 @@ public sealed class NetworkMetricsProvider
             }
 
             _prev = next;
-            return ProviderResult<NetworkMetrics>.Ok(new NetworkMetrics(
-                list.OrderByDescending(i => i.IsUp).ThenByDescending(i => i.ReceiveBytesPerSec + i.SendBytesPerSec).ToList(),
-                now));
+            return Snapshot(list, list.Count == 0 ? nics.Length : list.Count + unreadActive, now);
         }
         catch (Exception ex)
         {
             _log.LogWarning(ex, "Network sample failed");
             return ProviderResult<NetworkMetrics>.NotAvailable(ex.Message);
         }
+    }
+
+    internal static ProviderResult<NetworkMetrics> Snapshot(
+        List<NetworkInterfaceMetrics> interfaces, int expected, DateTimeOffset now)
+    {
+        if (expected > 0 && interfaces.Count == 0)
+            return ProviderResult<NetworkMetrics>.NotAvailable("Windows did not report network traffic.");
+        // A throughput sort swapped entire adapter cards whenever the busiest one changed.
+        var ordered = interfaces.OrderByDescending(i => i.IsUp).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var metrics = new NetworkMetrics(ordered, now);
+        return interfaces.Count < expected
+            ? ProviderResult<NetworkMetrics>.Approximate(metrics, "Some network adapters could not be read.")
+            : ProviderResult<NetworkMetrics>.Ok(metrics);
     }
 
     /// <summary>

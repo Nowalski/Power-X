@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Input;
 using PowerX.Core.Diagnostics.Storage;
 
 namespace PowerX.App.Controls;
@@ -15,12 +16,19 @@ public sealed record TreemapItem(string Label, string Detail, double Value, Brus
 /// to its value, drawn on a Canvas. Big rectangles carry their name and size; every one has a
 /// tooltip, and clicking one raises <see cref="ItemInvoked"/>. One level only: the Storage
 /// explorer redraws it for the folder you drill into, so it stays cheap and readable.
-/// The list under it is the keyboard and screen-reader path to the same items.
+/// Tab enters the map once. Arrow keys move among actionable blocks, Enter or Space opens one.
 /// </summary>
 public sealed class Treemap : Grid
 {
     private const double Gap = 2;
-    private readonly Canvas _canvas = new();
+    private readonly Canvas _canvas = new()
+    {
+        TabFocusNavigation = KeyboardNavigationMode.Once,
+        XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled,
+    };
+
+    internal bool HasKeyboardFocus => _canvas.Children.OfType<Button>()
+        .Any(button => button.FocusState == FocusState.Keyboard);
     private IReadOnlyList<TreemapItem> _items = [];
 
     public event EventHandler<TreemapItem>? ItemInvoked;
@@ -39,6 +47,7 @@ public sealed class Treemap : Grid
 
     private void Render()
     {
+        var focused = _canvas.Children.OfType<Button>().FirstOrDefault(b => b.FocusState == FocusState.Keyboard)?.Tag;
         _canvas.Children.Clear();
         double w = ActualWidth, h = ActualHeight;
         if (w <= 0 || h <= 0 || _items.Count == 0) return;
@@ -63,8 +72,6 @@ public sealed class Treemap : Grid
                 BorderThickness = new Thickness(2),
                 BorderBrush = clear,
             };
-            Canvas.SetLeft(cell, r.X);
-            Canvas.SetTop(cell, r.Y);
             if (cell.Width >= 64 && cell.Height >= 34)
             {
                 var label = new StackPanel { Padding = new Thickness(6, 3, 4, 2), Spacing = 0 };
@@ -81,16 +88,28 @@ public sealed class Treemap : Grid
                     });
                 cell.Child = label;
             }
-            ToolTipService.SetToolTip(cell, item.Tooltip ?? $"{item.Label}\n{item.Detail}");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cell, $"{item.Label}, {item.Detail}");
-            // The ring says "this can be opened": not on a block that only shows.
+            FrameworkElement block = cell;
             if (item.Tag is not null)
             {
-                cell.PointerEntered += (_, _) => cell.BorderBrush = white;
-                cell.PointerExited += (_, _) => cell.BorderBrush = clear;
-                cell.Tapped += (_, _) => ItemInvoked?.Invoke(this, item);
+                // Use a real button for keyboard activation and the UI Automation Invoke pattern.
+                // The cell still paints the whole surface, including under the pointer.
+                var button = new Button
+                {
+                    Content = cell, Tag = item, Padding = new Thickness(0), BorderThickness = new Thickness(0),
+                    MinWidth = 0, MinHeight = 0, Background = clear, FocusVisualMargin = new Thickness(-2),
+                };
+                button.PointerEntered += (_, _) => cell.BorderBrush = white;
+                button.PointerExited += (_, _) => cell.BorderBrush = clear;
+                button.Click += (_, _) => ItemInvoked?.Invoke(this, item);
+                block = button;
             }
-            _canvas.Children.Add(cell);
+            Canvas.SetLeft(block, r.X);
+            Canvas.SetTop(block, r.Y);
+            ToolTipService.SetToolTip(block, item.Tooltip ?? $"{item.Label}\n{item.Detail}");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(block, $"{item.Label}, {item.Detail}");
+            _canvas.Children.Add(block);
+            if (ReferenceEquals(focused, item) && block is Button replacement)
+                replacement.Focus(FocusState.Keyboard);
         }
     }
 

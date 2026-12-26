@@ -105,7 +105,7 @@ public sealed partial class MainWindow
         ("Programs", "programs", "uninstall installed apps"), ("Firewall", "firewall", "rules ports"),
         ("Security", "security", "defender antivirus"), ("Tools", "tools", "power plan windows update restore point battery file in use locked"),
         ("Cleanup", "cleanup", "disk temp cache free space winsxs junk"), ("Storage explorer", "storage", "disk space large files"),
-        ("Repair", "repair", "sfc dism chkdsk fix memory test"), ("Settings", "settings", "preferences theme"),
+        ("Repair", "repair", "diagnostics sfc dism chkdsk fix memory test"), ("Settings", "settings", "preferences theme"),
     ];
 
     private List<PaletteCommand> BuildCommands()
@@ -122,6 +122,7 @@ public sealed partial class MainWindow
         void Act(string key, string title, Func<PowerX.Core.Processes.ActionResult> run, string keywords = "") =>
             list.Add(new("act:" + key, title, "Action", async () =>
             {
+                if (DemoData.RefuseChanges()) return;
                 var r = await Task.Run(run);
                 if (!r.Success) await Toast($"{title} failed", r.Message);
             }, keywords) { Glyph = bolt });
@@ -130,6 +131,7 @@ public sealed partial class MainWindow
         Act("dns", "Flush DNS cache", QuickActionsCore.FlushDns, "network");
         list.Add(new("act:recycle", "Empty Recycle Bin", "Action", async () =>
         {
+            if (DemoData.RefuseChanges()) return;
             if (!await Confirm("Empty Recycle Bin?", "Everything in the Recycle Bin is deleted permanently.", "Empty")) return;
             var r = await Task.Run(QuickActionsCore.EmptyRecycleBin);
             if (!r.Success) await Toast("Empty Recycle Bin failed", r.Message);
@@ -165,6 +167,7 @@ public sealed partial class MainWindow
             bool on = applied;
             list.Add(new("tweak:" + def.Id, $"{(on ? "Revert" : "Apply")} tweak: {def.Name}", "Tweak", async () =>
             {
+                if (DemoData.RefuseChanges()) return;
                 // The label was decided when the list was built; the tweak may have been changed
                 // on the Tweaks page since. Act on its state now (a pinned button on Home runs this
                 // too), so "Apply" never re-applies an applied tweak.

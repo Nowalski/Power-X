@@ -104,7 +104,7 @@ internal static class StatusCommand
         {
             foreach (var du in disks.Disks)
                 live.AddRow(Markup.Escape(du.Name), Format.Heat(du.ActivePercent),
-                    Markup.Escape($"read {Format.Rate(du.ReadBytesPerSec)} · write {Format.Rate(du.WriteBytesPerSec)}"
+                    Markup.Escape($"read {DiskRate(du.ReadBytesPerSec)} · write {DiskRate(du.WriteBytesPerSec)}"
                         + (du.ResponseMs is { } ms ? $" · {ms:0.0} ms" : "")));
         }
         else
@@ -125,7 +125,10 @@ internal static class StatusCommand
 
         if (n.HasValue)
         {
-            foreach (var iface in n.Value!.Interfaces.Where(i => i.IsUp).Take(3))
+            if (n.Quality == ProviderQuality.Approximate)
+                live.AddRow("Network", "[yellow]partial[/]", Markup.Escape(n.Detail ?? ""));
+            foreach (var iface in n.Value!.Interfaces.Where(i => i.IsUp)
+                         .OrderByDescending(i => i.ReceiveBytesPerSec + i.SendBytesPerSec).Take(3))
                 live.AddRow(Markup.Escape($"Net: {iface.Name}"), "",
                     Markup.Escape($"↓ {Format.Rate(iface.ReceiveBytesPerSec)}  ↑ {Format.Rate(iface.SendBytesPerSec)}  · {iface.Type} {(iface.LinkSpeedBps > 0 ? $"{iface.LinkSpeedBps / 1_000_000} Mbps" : "")}"));
         }
@@ -137,5 +140,7 @@ internal static class StatusCommand
 
         AnsiConsole.Write(new Panel(live).Header("[teal]Live[/]").Border(BoxBorder.None));
         return 0;
+
+        static string DiskRate(double? value) => value is { } rate ? Format.Rate(rate) : "unavailable";
     }
 }

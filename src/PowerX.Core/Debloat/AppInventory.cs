@@ -1,9 +1,12 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using PowerX.Core.Processes;
 using Windows.Management.Deployment;
 
 namespace PowerX.Core.Debloat;
+
+/// <summary>Removal for existing accounts can succeed even when Windows keeps the app
+/// for future accounts. In that case Removed is true and Message explains the remaining work.</summary>
+public sealed record AppRemovalResult(bool Removed, string? Message = null);
 
 public sealed record InstalledApp
 {
@@ -19,6 +22,7 @@ public sealed record InstalledApp
     /// <summary>The catalog's take on this package, if we have curated it.</summary>
     public DebloatEntry? Catalog { get; init; }
 
+    public bool CanRemove => !NonRemovable && !IsFramework && Class != RemovalClass.KeepSystem;
     public string Category => Catalog?.Category ?? "Other installed";
     public RemovalClass Class => Catalog?.Class ?? RemovalClass.Advanced;
 }
@@ -67,33 +71,41 @@ public sealed class AppInventory
             .ToList();
     }
 
-    /// <summary>
-    /// Remove one package. When <paramref name="allUsers"/> is set (and PowerX is elevated) this
-    /// also removes it for every account and deprovisions it so it does not return for new users —
-    /// the equivalent of DISM /Remove-ProvisionedAppxPackage.
-    /// </summary>
-    public async Task<ActionResult> RemoveAsync(string packageFullName, string packageFamilyName, bool allUsers = true)
+    /// <summary>Remove for existing accounts, then prevent installation for new accounts.</summary>
+    public Task<AppRemovalResult> RemoveAsync(InstalledApp app)
+    {
+        if (!app.CanRemove || string.IsNullOrWhiteSpace(app.PackageFullName) || string.IsNullOrWhiteSpace(app.PackageFamilyName))
+            return Task.FromResult(new AppRemovalResult(false, "This package cannot be removed."));
+
+        return RemoveAsync(
+            async () => Error(await _pm.RemovePackageAsync(app.PackageFullName, RemovalOptions.RemoveForAllUsers).AsTask()),
+            async () => Error(await _pm.DeprovisionPackageForAllUsersAsync(app.PackageFamilyName).AsTask()), _log);
+
+        static string? Error(DeploymentResult result) => result.ExtendedErrorCode is { } error
+            ? FriendlyError(error.HResult, result.ErrorText) : null;
+    }
+
+    internal static async Task<AppRemovalResult> RemoveAsync(Func<Task<string?>> remove, Func<Task<string?>> deprovision, ILogger? log = null)
     {
         try
         {
-            var options = allUsers ? RemovalOptions.RemoveForAllUsers : RemovalOptions.None;
-            var result = await _pm.RemovePackageAsync(packageFullName, options).AsTask();
-
-            if (result.ExtendedErrorCode is not null)
-                return ActionResult.Fail(FriendlyError(result.ExtendedErrorCode.HResult, result.ErrorText));
-
-            if (allUsers && !string.IsNullOrEmpty(packageFamilyName))
-            {
-                try { await _pm.DeprovisionPackageForAllUsersAsync(packageFamilyName).AsTask(); }
-                catch (Exception ex) { _log.LogInformation(ex, "Deprovision {Fam} skipped", packageFamilyName); }
-            }
-            return ActionResult.Ok;
+            if (await remove() is { } error) return new(false, error);
         }
         catch (Exception ex)
         {
-            _log.LogWarning(ex, "Remove {Pkg} failed", packageFullName);
-            return ActionResult.Fail(FriendlyError(ex.HResult, ex.Message));
+            log?.LogWarning(ex, "Package removal failed");
+            return new(false, FriendlyError(ex.HResult, ex.Message));
         }
+
+        string? problem;
+        try { problem = await deprovision(); }
+        catch (Exception ex)
+        {
+            log?.LogWarning(ex, "Package deprovisioning failed");
+            problem = ex.Message;
+        }
+        return new(true, problem is null ? null
+            : $"Removed for existing accounts. Windows may still install this app for new accounts. {problem}");
     }
 
     private static string FriendlyError(int hresult, string fallback) => (uint)hresult == 0x80073CFA

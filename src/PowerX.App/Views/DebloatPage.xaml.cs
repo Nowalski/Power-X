@@ -53,7 +53,13 @@ public sealed partial class DebloatPage : Page
         Summary.Text = "Scanning installed apps…";
         SetBusy(true, scanning: true);
 
-        List<PowerX.Core.Debloat.InstalledApp> installed;
+        // If navigation evicted the original page, don't show a stale snapshot mid-removal.
+        if (DebloatSession.Current is { IsCompleted: false } running)
+        {
+            Summary.Text = "Waiting for app removal to finish…";
+            await running;
+        }
+        List<InstalledApp> installed;
         try
         {
             installed = DemoData.Active ? DemoData.Apps().ToList()
@@ -190,7 +196,7 @@ public sealed partial class DebloatPage : Page
             return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Child = text };
 
         var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center, IsEnabled = vm.CanRemove && !_busy };
-        remove.Click += async (_, _) => await RemoveOne(vm);
+        remove.Click += async (_, _) => await RemoveApps([vm]);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, $"Remove {vm.DisplayName}");
         ToolTipService.SetToolTip(remove, $"Remove {vm.DisplayName}");
         _rowControls.Add((vm, check, remove));
@@ -209,84 +215,43 @@ public sealed partial class DebloatPage : Page
         return new Border { Style = (Style)AppResources.Get("CardStyle"), Padding = new Thickness(14, 10, 14, 10), Child = grid };
     }
 
-    /// <summary>The demo rows carry real package names: removing one would remove it from this PC.</summary>
-    private async Task<bool> RefusedInDemo()
-    {
-        if (!DemoData.Active) return false;
-        await Services.Dialogs.InfoAsync("Demo mode", "These apps are sample data, so nothing was removed.", XamlRoot);
-        return true;
-    }
+    private async void RemoveSelected_Click(object sender, RoutedEventArgs e) =>
+        await RemoveApps(_apps.Where(a => a.Selected && a.CanRemove).ToList());
 
-    private async Task RemoveOne(AppVm vm)
+    private async Task RemoveApps(IReadOnlyList<AppVm> picked)
     {
-        if (_busy || await RefusedInDemo()) return;
-        // Off before the question is asked, so a double click cannot ask twice.
+        if (_busy || picked.Count == 0 || DemoData.RefuseChanges()) return;
         SetBusy(true);
         try
         {
-            if (!await Confirm([vm])) return;
-            vm.Removing = true;
-            SelectionText.Text = $"Removing {vm.DisplayName}…";
-            PowerX.Core.Processes.ActionResult result;
-            try { result = await _inventory.RemoveAsync(vm.App.PackageFullName, vm.App.PackageFamilyName); }
-            finally { vm.Removing = false; }
-
-            if (result.Success)
+            if (!await Confirm(picked)) return;
+            if (DebloatSession.Running) return;
+            var results = await DebloatSession.RunAsync(_inventory, picked.Select(a => a.App).ToList(),
+                text => SelectionText.Text = text);
+            var issues = new List<string>();
+            int removed = 0;
+            foreach (var (vm, result) in picked.Zip(results))
             {
-                _apps.Remove(vm);
-                UpdateSummary();
-                Render();
+                if (result.Removed) { _apps.Remove(vm); removed++; }
+                if (result.Message is { } message) issues.Add($"{vm.DisplayName}: {message}");
             }
-            else
+            UpdateSummary();
+            Render();
+            if (issues.Count > 0 || picked.Count > 1)
             {
-                await Error(vm.DisplayName, result.Message);
+                int failed = picked.Count - removed;
+                string title = issues.Count == 0 ? "Removal complete"
+                    : removed == 0 ? "Nothing was removed" : "Removal finished with warnings";
+                await Dialogs.InfoAsync(title, $"{removed} removed, {failed} failed."
+                    + (issues.Count > 0 ? "\n\n" + string.Join("\n\n", issues) : ""));
             }
         }
         catch (Exception ex)
         {
             App.Log("Debloat.Remove", ex);
-            await Error(vm.DisplayName, ex.Message);
+            await Dialogs.InfoAsync("Removal interrupted", "Rescan to see which apps remain. " + ex.Message);
         }
         finally { SetBusy(false); }
-    }
-
-    private async void RemoveSelected_Click(object sender, RoutedEventArgs e)
-    {
-        if (_busy) return;
-        var picked = _apps.Where(a => a.Selected && a.CanRemove).ToList();
-        if (picked.Count == 0 || await RefusedInDemo()) return;
-
-        SetBusy(true);
-        int ok = 0, failed = 0;
-        var errors = new List<string>();
-        try
-        {
-            if (!await Confirm(picked)) return;
-            foreach (var vm in picked)
-            {
-                vm.Removing = true;
-                SelectionText.Text = $"Removing {vm.DisplayName} ({ok + failed + 1} of {picked.Count})…";
-                try
-                {
-                    var r = await _inventory.RemoveAsync(vm.App.PackageFullName, vm.App.PackageFamilyName);
-                    if (r.Success) { _apps.Remove(vm); ok++; }
-                    else { failed++; errors.Add($"{vm.DisplayName}: {r.Message}"); }
-                }
-                catch (Exception ex)
-                {
-                    App.Log("Debloat.RemoveSelected", ex);
-                    failed++; errors.Add($"{vm.DisplayName}: {ex.Message}");
-                }
-                finally { vm.Removing = false; }
-            }
-            UpdateSummary();
-            Render();
-        }
-        finally { SetBusy(false); }
-
-        if (ok + failed > 0)
-            await Services.Dialogs.InfoAsync(failed == 0 ? "Removal complete" : ok == 0 ? "Nothing was removed" : "Some apps were not removed",
-                $"{ok} removed" + (failed > 0 ? $", {failed} failed:\n\n{string.Join('\n', errors)}" : "."), XamlRoot);
     }
 
     private void UpdateSelection()
@@ -309,7 +274,4 @@ public sealed partial class DebloatPage : Page
         return await Services.Dialogs.ConfirmAsync(apps.Count == 1 ? "Remove app" : "Remove apps",
             body, "Remove", destructive: true, XamlRoot);
     }
-
-    private Task Error(string name, string? message) =>
-        Services.Dialogs.InfoAsync($"Could not remove {name}", message ?? "Unknown error.", XamlRoot);
 }

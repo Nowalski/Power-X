@@ -39,11 +39,7 @@ public sealed class AppVm : INotifyPropertyChanged
         _ => "Reinstallable from the Store",
     };
 
-    // Curated non-"Keep" entries are removable (we run elevated and remove for all users +
-    // deprovision). Un-catalogued packages fall back to the system-signature check.
-    public bool CanRemove => App.Catalog is not null
-        ? App.Catalog.Class != RemovalClass.KeepSystem
-        : !App.NonRemovable;
+    public bool CanRemove => App.CanRemove;
 
     private bool _selected;
     public bool Selected
@@ -51,15 +47,6 @@ public sealed class AppVm : INotifyPropertyChanged
         get => _selected;
         set { if (_selected == value) return; _selected = value; Raise(nameof(Selected)); }
     }
-
-    private bool _removing;
-    public bool Removing
-    {
-        get => _removing;
-        set { if (_removing == value) return; _removing = value; Raise(nameof(Removing)); Raise(nameof(RowEnabled)); }
-    }
-
-    public bool RowEnabled => !_removing;
 
     private static string Shorten(string publisher)
     {

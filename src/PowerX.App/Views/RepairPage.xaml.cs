@@ -73,6 +73,7 @@ public sealed partial class RepairPage : Page
 
     private async void MemStart_Click(object sender, RoutedEventArgs e)
     {
+        if (DemoData.RefuseChanges()) return;
         if (_memCts is not null)
         {
             // The second click of a double click on Start lands on the button that now says
@@ -360,7 +361,7 @@ public sealed partial class RepairPage : Page
 
     private async void Recommended_Click(object sender, RoutedEventArgs e)
     {
-        if (RepairSession.Running || _confirming) return;
+        if (RepairSession.Running || _confirming || DemoData.RefuseChanges()) return;
         // Matched by title, so a rename would otherwise throw straight out of an async void
         // handler and take the app down. RepairJobCatalogTests pins both titles.
         var dism = CommandRunner.Jobs.FirstOrDefault(j => j.Title.Contains("RestoreHealth", StringComparison.Ordinal));
@@ -375,7 +376,7 @@ public sealed partial class RepairPage : Page
 
     private async Task RunJob(CommandRunner.Job job)
     {
-        if (RepairSession.Running || _confirming) return;
+        if (RepairSession.Running || _confirming || DemoData.RefuseChanges()) return;
         if (job.Destructive)
         {
             // Every Run button goes off before the question is asked, so a double click cannot

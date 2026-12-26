@@ -46,22 +46,14 @@ internal static class PageLayout
     }
 
     /// <summary>
-    /// The cap for list pages (Processes, Services, Programs and the like) and Repair. Without one
-    /// a maximized window on an ultrawide monitor stretched every row to about 3000 px, with the
-    /// name at the far left and its buttons at the far right, and Repair's console to an empty
-    /// box over 1700 px wide. The same as Home's cap, the widest of the dashboard pages.
-    /// </summary>
-    public const double ListCap = 1480;
-
-    /// <summary>
     /// <see cref="LeftCap"/> for a page whose content is a Grid filling the page, with its list
     /// scrolling inside it rather than the whole page scrolling. No gutter here: such a Grid has
     /// a 16 px (<see cref="ScrollGutter"/>) last column that only its list spans, with the list
     /// padded out of it, so its rows end where a scrolling page's content does and the list's
     /// scrollbar sits in that column.
     /// </summary>
-    public static void CapListPage(Page page, double cap = ListCap)
+    public static void CapListPage(Page page)
     {
-        if (page.Content is FrameworkElement root) LeftCap(page, root, cap, gutter: 0);
+        if (page.Content is FrameworkElement root) LeftCap(page, root, ContentWidth + ScrollGutter, gutter: 0);
     }
 }

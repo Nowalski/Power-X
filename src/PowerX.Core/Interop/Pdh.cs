@@ -36,6 +36,12 @@ internal static partial class Pdh
     internal const int CounterValueItemSize = 24;
     internal const int ItemDoubleOffset = 16;
 
+    // PdhMsg.h lists two successful item states. The status of the array call alone cannot
+    // tell us whether each instance has a valid reading.
+    private const uint PDH_CSTATUS_VALID_DATA = 0, PDH_CSTATUS_NEW_DATA = 1;
+    internal static bool HasReading(uint status, double value) =>
+        status is PDH_CSTATUS_VALID_DATA or PDH_CSTATUS_NEW_DATA && double.IsFinite(value);
+
     /// <summary>One PDH sample cycle over a wildcard counter → (instanceName, value) pairs.</summary>
     internal static IReadOnlyList<(string Name, double Value)> ReadArray(nint counter)
     {
@@ -60,7 +66,7 @@ internal static partial class Pdh
                     uint cstatus = *(uint*)(item + 8);
                     double value = *(double*)(item + ItemDoubleOffset);
                     string name = namePtr != 0 ? Marshal.PtrToStringUni(namePtr) ?? "" : "";
-                    if (cstatus == 0) result.Add((name, value));
+                    if (HasReading(cstatus, value)) result.Add((name, value));
                 }
             }
             return result;

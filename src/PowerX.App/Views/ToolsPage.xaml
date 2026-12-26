@@ -8,7 +8,7 @@
             <StackPanel Style="{StaticResource PageHeaderStyle}">
                 <TextBlock Text="Tools" Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                           Text="What is using a file, power plans, Windows Update, battery health, sleep and wake, disks, restore points, environment variables and shortcuts to the Windows consoles you would otherwise dig for. Disk cleanup is on the Cleanup page." />
+                           Text="Find files in use, manage power and updates, and open Windows tools." />
             </StackPanel>
 
             <InfoBar x:Name="RebootBar" IsOpen="False" IsClosable="False" Severity="Warning"
@@ -22,73 +22,108 @@
                 </StackPanel>
             </InfoBar>
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="12">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="What is using this file?" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
-                        <ctl:InfoButton Title="Files in use"
-                                        Body="When Windows says a file or folder is open in another program and cannot be deleted, renamed or ejected, this finds which program it is. It asks Windows' own Restart Manager, the part that installers use for the same question. Looking changes nothing. For a folder it asks about the files in it, up to 5,000." />
+            <Grid ColumnSpacing="16" SizeChanged="CardPair_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="What is using this file?" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
+                            <ctl:InfoButton Title="Files in use"
+                                            Body="When Windows says a file or folder is open in another program and cannot be deleted, renamed or ejected, this finds which program it is. It asks Windows' own Restart Manager, the part that installers use for the same question. Looking changes nothing. For a folder it asks about the files in it, up to 5,000." />
+                        </StackPanel>
+                        <Border Style="{StaticResource CardDividerStyle}" />
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="UsePath" AutomationProperties.Name="Path of the file or folder" PlaceholderText="Path of a file or folder"
+                                     KeyDown="UsePath_KeyDown" />
+                            <Button Grid.Column="1" Content="Find" Click="UseFind_Click" />
+                            <Button Grid.Column="2" Content="Choose file" Click="UseFile_Click" />
+                            <Button Grid.Column="3" Content="Choose folder" Click="UseFolder_Click" />
+                        </Grid>
+                        <TextBlock x:Name="UseStatus" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                   Text="Find out which program keeps a file or folder from being deleted, moved or renamed." />
+                        <StackPanel x:Name="UseRows" Spacing="8" Visibility="Collapsed" />
                     </StackPanel>
-                    <Border Style="{StaticResource CardDividerStyle}" />
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Name="UsePath" AutomationProperties.Name="Path of the file or folder" PlaceholderText="Path of a file or folder"
-                                 KeyDown="UsePath_KeyDown" />
-                        <Button Grid.Column="1" Content="Find" Click="UseFind_Click" />
-                        <Button Grid.Column="2" Content="Choose file" Click="UseFile_Click" />
-                        <Button Grid.Column="3" Content="Choose folder" Click="UseFolder_Click" />
-                    </Grid>
-                    <TextBlock x:Name="UseStatus" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
-                               Text="Find out which program keeps a file or folder from being deleted, moved or renamed." />
-                    <StackPanel x:Name="UseRows" Spacing="8" Visibility="Collapsed" />
-                </StackPanel>
-            </Border>
+                </Border>
+                <Border Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,0" Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="System protection" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
+                            <ctl:InfoButton Title="Restore points"
+                                            Body="A restore point is a snapshot of system files, drivers, the registry and installed programs. It does not include your documents. If a change breaks Windows you can roll back to one. Make one before a batch of tweaks or a driver update. Windows does the rollback itself, and it needs a restart." />
+                        </StackPanel>
+                        <Border Style="{StaticResource CardDividerStyle}" />
+                        <TextBlock x:Name="RestoreStatus" TextWrapping="Wrap" Style="{StaticResource MutedStyle}" Text="Checking…" />
+                        <ctl:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                            <Button x:Name="CreateRpButton" Content="Create restore point" Click="CreateRp_Click" />
+                            <Button Content="View restore points" Click="ListRp_Click" />
+                            <Button Content="Open System Restore" Click="OpenRp_Click" />
+                        </ctl:WrapPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="12">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Power plan" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
-                        <ctl:InfoButton Title="Power plans"
-                                        Body="A power plan controls how hard Windows works to lower CPU frequency and park cores when idle. Balanced is right for almost everyone. High and Ultimate performance keep clocks high and cut some idle latency. That is worth a few percent in latency-sensitive work, costs battery on a laptop, and does nothing measurable for FPS in most games. Power saver caps performance to stretch battery life." />
+            <Grid ColumnSpacing="16" SizeChanged="CardPair_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Power plan" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
+                            <ctl:InfoButton Title="Power plans"
+                                            Body="A power plan controls how hard Windows works to lower CPU frequency and park cores when idle. Balanced is right for almost everyone. High and Ultimate performance keep clocks high and cut some idle latency. That is worth a few percent in latency-sensitive work, costs battery on a laptop, and does nothing measurable for FPS in most games. Power saver caps performance to stretch battery life." />
+                        </StackPanel>
+                        <Border Style="{StaticResource CardDividerStyle}" />
+                        <TextBlock x:Name="PowerCurrent" Style="{StaticResource MutedStyle}" Text="Reading the power plans…" TextWrapping="Wrap" />
+                        <!-- Toggle buttons so the plan in use looks chosen; RefreshPowerAsync sets which. -->
+                        <ctl:WrapPanel x:Name="PlanRow" HorizontalSpacing="8" VerticalSpacing="8">
+                            <ToggleButton x:Name="BalancedPlan" Content="Balanced" Click="Balanced_Click" />
+                            <ToggleButton x:Name="HighPerfPlan" Content="High performance" Click="HighPerf_Click" />
+                            <ToggleButton x:Name="UltimatePlan" Content="Ultimate performance" Click="Ultimate_Click" />
+                            <ToggleButton x:Name="SaverPlan" Content="Power saver" Click="Saver_Click" />
+                        </ctl:WrapPanel>
+                        <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                   Text="High and Ultimate performance can use more power and shorten battery life." />
                     </StackPanel>
-                    <Border Style="{StaticResource CardDividerStyle}" />
-                    <TextBlock x:Name="PowerCurrent" Style="{StaticResource MutedStyle}" Text="Reading the power plans…" TextWrapping="Wrap" />
-                    <!-- Toggle buttons so the plan in use looks chosen; RefreshPowerAsync sets which. -->
-                    <ctl:WrapPanel x:Name="PlanRow" HorizontalSpacing="8" VerticalSpacing="8">
-                        <ToggleButton x:Name="BalancedPlan" Content="Balanced" Click="Balanced_Click" />
-                        <ToggleButton x:Name="HighPerfPlan" Content="High performance" Click="HighPerf_Click" />
-                        <ToggleButton x:Name="UltimatePlan" Content="Ultimate performance" Click="Ultimate_Click" />
-                        <ToggleButton x:Name="SaverPlan" Content="Power saver" Click="Saver_Click" />
-                    </ctl:WrapPanel>
-                    <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                               Text="High and Ultimate keep the CPU at higher clocks and cut some power-saving latency. Marginal on desktops, worse battery on laptops, and not a magic FPS switch." />
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="12">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="Windows Update" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
-                        <!-- active, paused or disabled: a Design.Chip set in code -->
-                        <ContentPresenter x:Name="WuState" VerticalAlignment="Center" />
+                </Border>
+                <Border Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,0" Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Windows Update" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
+                            <!-- active, paused or disabled: a Design.Chip set in code -->
+                            <ContentPresenter x:Name="WuState" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Border Style="{StaticResource CardDividerStyle}" />
+                        <TextBlock x:Name="WuStatus" Style="{StaticResource MutedStyle}" Text="Checking…" TextWrapping="Wrap" />
+                        <ctl:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                            <Button Content="Pause 7 days" Tag="7" Click="WuPause_Click" />
+                            <Button Content="Pause 35 days (max)" Tag="35" Click="WuPause_Click" />
+                            <Button x:Name="WuDisableButton" Content="Disable completely" Click="WuDisable_Click" />
+                            <Button x:Name="WuRestoreButton" Content="Restore defaults" Click="WuRestore_Click" />
+                        </ctl:WrapPanel>
+                        <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
+                                   Text="Disabling updates also stops security patches. Choose Restore defaults to turn updates back on." />
                     </StackPanel>
-                    <Border Style="{StaticResource CardDividerStyle}" />
-                    <TextBlock x:Name="WuStatus" Style="{StaticResource MutedStyle}" Text="Checking…" TextWrapping="Wrap" />
-                    <ctl:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                        <Button Content="Pause 7 days" Tag="7" Click="WuPause_Click" />
-                        <Button Content="Pause 35 days (max)" Tag="35" Click="WuPause_Click" />
-                        <Button x:Name="WuDisableButton" Content="Disable completely" Click="WuDisable_Click" />
-                        <Button x:Name="WuRestoreButton" Content="Restore defaults" Click="WuRestore_Click" />
-                    </ctl:WrapPanel>
-                    <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
-                               Text="Disable completely stops the update services, tasks and policy, so the machine stops getting security patches. It is a security trade-off. Restore defaults undoes it. Windows caps Pause at 35 days." />
-                </StackPanel>
-            </Border>
+                </Border>
+            </Grid>
 
             <Border x:Name="BatteryCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
                 <StackPanel Spacing="12">
@@ -172,61 +207,53 @@
                 </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="12">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="System protection" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
-                        <ctl:InfoButton Title="Restore points"
-                                        Body="A restore point is a snapshot of system files, drivers, the registry and installed programs. It does not include your documents. If a change breaks Windows you can roll back to one. Make one before a batch of tweaks or a driver update. Windows does the rollback itself, and it needs a restart." />
-                    </StackPanel>
-                    <Border Style="{StaticResource CardDividerStyle}" />
-                    <TextBlock x:Name="RestoreStatus" Style="{StaticResource MutedStyle}" Text="Checking…" />
-                    <ctl:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                        <Button x:Name="CreateRpButton" Content="Create restore point" Click="CreateRp_Click" />
-                        <Button Content="View restore points" Click="ListRp_Click" />
-                        <Button Content="Open System Restore" Click="OpenRp_Click" />
-                    </ctl:WrapPanel>
-                </StackPanel>
-            </Border>
+            <Grid ColumnSpacing="16" SizeChanged="CardPair_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Grid.ColumnSpan="2" Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="System shortcuts" Style="{StaticResource SectionHeaderStyle}" Margin="0" />
+                        <Border Style="{StaticResource CardDividerStyle}" />
 
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="System shortcuts" Style="{StaticResource SectionHeaderStyle}" Margin="0" />
-                    <Border Style="{StaticResource CardDividerStyle}" />
-
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Files &amp; folders" Style="{StaticResource MutedStyle}" />
-                        <ctl:WrapPanel x:Name="ShortcutRow1" HorizontalSpacing="8" VerticalSpacing="8" />
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Files &amp; folders" Style="{StaticResource MutedStyle}" />
+                            <ctl:WrapPanel x:Name="ShortcutRow1" HorizontalSpacing="8" VerticalSpacing="8" />
+                        </StackPanel>
+                        <Border Style="{StaticResource RowDividerStyle}" />
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Diagnostics" Style="{StaticResource MutedStyle}" />
+                            <ctl:WrapPanel x:Name="ShortcutRow2" HorizontalSpacing="8" VerticalSpacing="8" />
+                        </StackPanel>
+                        <Border Style="{StaticResource RowDividerStyle}" />
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Management consoles" Style="{StaticResource MutedStyle}" />
+                            <ctl:WrapPanel x:Name="ShortcutRow3" HorizontalSpacing="8" VerticalSpacing="8" />
+                        </StackPanel>
+                        <Border Style="{StaticResource RowDividerStyle}" />
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Settings pages" Style="{StaticResource MutedStyle}" />
+                            <ctl:WrapPanel x:Name="ShortcutRow4" HorizontalSpacing="8" VerticalSpacing="8" />
+                        </StackPanel>
                     </StackPanel>
-                    <Border Style="{StaticResource RowDividerStyle}" />
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Diagnostics" Style="{StaticResource MutedStyle}" />
-                        <ctl:WrapPanel x:Name="ShortcutRow2" HorizontalSpacing="8" VerticalSpacing="8" />
+                </Border>
+                <Border Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,0" Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Learn" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
+                            <ctl:InfoButton Title="About these notes"
+                                            Body="Short, vendor-neutral explanations of the settings PowerX can change, so you can decide for yourself. No affiliate links, no scare tactics." />
+                        </StackPanel>
+                        <Border Style="{StaticResource CardDividerStyle}" />
+                        <StackPanel x:Name="LearnList" Spacing="12" />
                     </StackPanel>
-                    <Border Style="{StaticResource RowDividerStyle}" />
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Management consoles" Style="{StaticResource MutedStyle}" />
-                        <ctl:WrapPanel x:Name="ShortcutRow3" HorizontalSpacing="8" VerticalSpacing="8" />
-                    </StackPanel>
-                    <Border Style="{StaticResource RowDividerStyle}" />
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Settings pages" Style="{StaticResource MutedStyle}" />
-                        <ctl:WrapPanel x:Name="ShortcutRow4" HorizontalSpacing="8" VerticalSpacing="8" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="12">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="Learn" Style="{StaticResource SectionHeaderStyle}" Margin="0" VerticalAlignment="Center" />
-                        <ctl:InfoButton Title="About these notes"
-                                        Body="Short, vendor-neutral explanations of the settings PowerX can change, so you can decide for yourself. No affiliate links, no scare tactics." />
-                    </StackPanel>
-                    <Border Style="{StaticResource CardDividerStyle}" />
-                    <StackPanel x:Name="LearnList" Spacing="12" />
-                </StackPanel>
-            </Border>
+                </Border>
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </Page>

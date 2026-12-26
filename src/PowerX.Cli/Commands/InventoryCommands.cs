@@ -117,7 +117,7 @@ internal static class FirewallCommand
         {
             AnsiConsole.MarkupLine($"\n[yellow]{review.Count} broad inbound-allow rule{(review.Count == 1 ? "" : "s")} worth a look:[/]");
             foreach (var r in review)
-                AnsiConsole.MarkupLine($"  [grey]-[/] {Markup.Escape(r.Name)}  ({Markup.Escape(r.Protocol)} {Markup.Escape(r.LocalPorts)})");
+                AnsiConsole.MarkupLine($"  [grey]-[/] {Markup.Escape(r.DisplayName)}  ({Markup.Escape(r.Protocol)} {Markup.Escape(r.LocalPorts)})");
         }
 
         if (!a.Has("--all"))
@@ -127,11 +127,12 @@ internal static class FirewallCommand
         }
 
         var table = new Table().Border(TableBorder.Rounded);
-        table.AddColumn("Dir"); table.AddColumn("Action"); table.AddColumn("Name"); table.AddColumn("Program");
+        table.AddColumn("Dir"); table.AddColumn("Action"); table.AddColumn("Enabled"); table.AddColumn("Name"); table.AddColumn("Program");
         foreach (var r in rules)   // --all means all: this stopped at 400 without saying so
             table.AddRow(r.Direction == FwDirection.In ? "in" : "out",
                 r.Action == FwAction.Allow ? "allow" : "block",
-                Markup.Escape(r.Name.Length > 40 ? r.Name[..39] + "…" : r.Name),
+                r.Enabled ? "yes" : "no",
+                Markup.Escape(r.DisplayName.Length > 40 ? r.DisplayName[..39] + "…" : r.DisplayName),
                 Markup.Escape(string.IsNullOrEmpty(r.Program) ? "-" : System.IO.Path.GetFileName(r.Program)));
         AnsiConsole.Write(table);
         return 0;
@@ -193,8 +194,7 @@ internal static class ConfigCommand
             var bundle = ConfigBundleService.Export();
             try
             {
-                if (a.Positionals.Count > 0) File.WriteAllText(path, ConfigBundleService.ToJson(bundle));
-                else DefaultFile.Write(path, ConfigBundleService.ToJson(bundle));
+                SafeFile.ReplaceText(path, ConfigBundleService.ToJson(bundle));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -215,6 +215,8 @@ internal static class ConfigCommand
             if (bundle is null) { Cli.Err.MarkupLineInterpolated($"[red]Not a PowerX setup file:[/] {file}"); return ExitCodes.Failed; }
 
             var plan = ConfigBundleService.Plan(bundle, []);
+            if (bundle.RemovedApps.Count > 0)
+                AnsiConsole.MarkupLine("[yellow]Only tweaks are imported. Review app removals on the Debloat page in PowerX.[/]");
             // Tweaks that lower a security protection or are hard to undo are never applied by a
             // plain --apply: a setup file can come from anyone, so they need their own flag.
             bool includeRisky = a.Has("--include-security-tradeoffs");

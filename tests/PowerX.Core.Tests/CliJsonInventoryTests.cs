@@ -62,13 +62,15 @@ public sealed class CliJsonInventoryTests : IDisposable
     public void Tasks_json_keeps_nulls_and_stance()
     {
         var t = new ScheduledTaskInfo { Path = @"\Microsoft\Windows\X\Y", Name = "Y", Folder = @"\Microsoft\Windows\X", Enabled = true, LastRun = T, LastResult = -2147024894, Stance = TaskStance.Telemetry, StanceNote = "note" };
-        using var doc = JsonDocument.Parse(CliJson.Tasks([t]));
+        using var doc = JsonDocument.Parse(CliJson.Tasks([t, t with { LastResult = null }, t with { LastResult = 0 }]));
         var o = doc.RootElement.GetProperty("tasks")[0];
         o.GetProperty("path").GetString().Should().Be(@"\Microsoft\Windows\X\Y");
         o.GetProperty("stance").GetString().Should().Be("telemetry");
         o.GetProperty("lastRun").GetDateTimeOffset().Should().Be(T);
         o.GetProperty("nextRun").ValueKind.Should().Be(JsonValueKind.Null);
         o.GetProperty("lastResult").GetInt32().Should().Be(-2147024894);
+        doc.RootElement.GetProperty("tasks")[1].GetProperty("lastResult").ValueKind.Should().Be(JsonValueKind.Null);
+        doc.RootElement.GetProperty("tasks")[2].GetProperty("lastResult").GetInt32().Should().Be(0);
     }
 
     [Fact]

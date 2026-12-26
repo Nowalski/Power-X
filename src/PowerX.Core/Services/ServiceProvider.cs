@@ -14,7 +14,7 @@ public sealed record ServiceEntry
     public required string Name { get; init; }
     public required string DisplayName { get; init; }
     public string Description { get; init; } = "";
-    public required ServiceControllerStatus Status { get; init; }
+    public required ServiceControllerStatus? Status { get; init; }
     public required ServiceStartMode2 StartMode { get; init; }
     public required bool CanStop { get; init; }
     public string Account { get; init; } = "";
@@ -28,8 +28,12 @@ public sealed record ServiceEntry
         ServiceControllerStatus.Paused => "Paused",
         ServiceControllerStatus.StartPending => "Starting…",
         ServiceControllerStatus.StopPending => "Stopping…",
-        _ => Status.ToString(),
+        ServiceControllerStatus.PausePending => "Pausing…",
+        ServiceControllerStatus.ContinuePending => "Resuming…",
+        _ => "Unknown",
     };
+
+    public bool IsStopped => Status == ServiceControllerStatus.Stopped;
 
     public string StartModeText => StartMode switch
     {
@@ -79,7 +83,7 @@ public static class ServiceProvider
                     Name = sc.ServiceName,
                     DisplayName = sc.DisplayName,
                     Description = description,
-                    Status = SafeStatus(sc),
+                    Status = SafeStatus(() => sc.Status),
                     StartMode = mode,
                     CanStop = SafeCanStop(sc),
                     Account = account,
@@ -158,24 +162,34 @@ public static class ServiceProvider
             return ActionResult.Fail("This service is disabled, so it could not be started again after stopping it. Change its start type first.");
 
         var dependents = RunningDependents(name);
-        var stop = Stop(name);
-        if (!stop.Success && !stop.Message!.Contains("already", StringComparison.OrdinalIgnoreCase))
+        return FinishRestart(Stop(name), dependents, () =>
         {
-            // Its dependents were stopped first; a service that then refused to stop must not
-            // leave them down.
-            foreach (var dependent in dependents) Start(dependent);
-            return stop;
-        }
-        Thread.Sleep(500);
-        var start = Start(name);
-        if (!start.Success) return start;
+            Thread.Sleep(500);
+            return Start(name);
+        }, Start);
+    }
 
+    internal static ActionResult FinishRestart(ActionResult stopped, IReadOnlyList<string> dependents,
+        Func<ActionResult> start, Func<string, ActionResult> startDependent)
+    {
+        // Stop already succeeds for a stopped service. A failure is a failure in every
+        // language, even if its message happens to contain the word "already".
+        if (stopped.Success)
+        {
+            var started = start();
+            if (!started.Success)
+                return ActionResult.Fail($"The service stopped but could not start again. {started.Message}"
+                    + (dependents.Count == 0 ? "" : $" These dependent services were not restarted: {string.Join(", ", dependents)}."));
+        }
+
+        // Windows stops dependents first, so try to restore them even if the service
+        // itself refused to stop. Keep the original failure visible as well.
         var failed = new List<string>();
         foreach (var dependent in dependents)
-            if (!Start(dependent).Success) failed.Add(dependent);
-        return failed.Count == 0
-            ? ActionResult.Ok
-            : ActionResult.Fail($"The service restarted, but these services that depend on it did not start again: {string.Join(", ", failed)}.");
+            if (!startDependent(dependent).Success) failed.Add(dependent);
+        if (failed.Count == 0) return stopped;
+        string outcome = stopped.Success ? "The service restarted." : $"The service could not stop. {stopped.Message}";
+        return ActionResult.Fail($"{outcome} These dependent services could not be restarted: {string.Join(", ", failed)}.");
     }
 
     private static bool IsDisabled(string name)
@@ -436,10 +450,10 @@ public static class ServiceProvider
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int SHLoadIndirectString(string source, System.Text.StringBuilder outBuf, int cchOutBuf, nint reserved);
 
-    private static ServiceControllerStatus SafeStatus(ServiceController sc)
+    internal static ServiceControllerStatus? SafeStatus(Func<ServiceControllerStatus> read)
     {
-        try { return sc.Status; }
-        catch { return ServiceControllerStatus.Stopped; }
+        try { return read(); }
+        catch (Exception) { return null; }
     }
 
     private static bool SafeCanStop(ServiceController sc)

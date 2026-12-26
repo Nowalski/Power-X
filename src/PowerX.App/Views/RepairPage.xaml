@@ -125,7 +125,7 @@
 
         <StackPanel Grid.Row="0" Style="{StaticResource PageHeaderStyle}">
             <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="Repair &amp; diagnostics" Style="{StaticResource PageTitleStyle}" />
+                <TextBlock Text="Repair" Style="{StaticResource PageTitleStyle}" />
                 <ctl:InfoButton Title="How to repair Windows"
                                 Body="Corruption usually clears up by running DISM /RestoreHealth (rebuilds the component store from Windows Update) then SFC /scannow (repairs protected system files from the now-healthy store). The Run recommended repair button does both in order. Everything here is a standard Microsoft tool, and the output is shown live." />
             </StackPanel>
@@ -159,7 +159,7 @@
         </Border>
 
         <!-- The job list keeps its share in a narrow window but stops growing at a width where a
-             card reads comfortably; the console takes the rest, up to the page cap (ListCap, set
+             card reads comfortably; the console takes the rest, up to the page cap (set
              in code). No column spacing: the job list's PageScrollStyle already keeps 16 px clear
              on its right for the scrollbar. -->
         <Grid Grid.Row="2" MinHeight="220">

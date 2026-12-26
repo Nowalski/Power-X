@@ -51,7 +51,7 @@ public sealed partial class ProcessesPage
 
     private void RenderMap(ProcessSnapshot snap, bool force)
     {
-        if (!force && (_pointerOverMap || System.Diagnostics.Stopwatch.GetElapsedTime(_mapDrawnAt) < MapEvery)) return;
+        if (!force && (_pointerOverMap || Map.HasKeyboardFocus || System.Diagnostics.Stopwatch.GetElapsedTime(_mapDrawnAt) < MapEvery)) return;
         _mapDrawnAt = System.Diagnostics.Stopwatch.GetTimestamp();
         Take(snap);
         UpdateSummary(snap);
@@ -67,8 +67,8 @@ public sealed partial class ProcessesPage
             // An empty map under "this is what the rest is busy with" read as a failure.
             ? idleText + "No program is using enough to draw."
             : memory
-            ? "Each area is the memory a program has to itself. Click one for its details."
-            : idleText + "This is what the rest is busy with. Click an area for its details.";
+            ? "Each area is the memory a program has to itself. Select a program for details."
+            : idleText + "This is what the rest is busy with. Select a program for details.";
         double largest = blocks.Where(b => b.Kind == ProcessMapKind.Program).Select(b => b.Value).DefaultIfEmpty(0).Max();
         Map.SetItems(blocks.Select(b => Block(b, snap, memory, largest)).ToList());
     }

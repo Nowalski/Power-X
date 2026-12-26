@@ -20,7 +20,7 @@
 
         <StackPanel Grid.Row="0" Style="{StaticResource PageHeaderStyle}">
             <TextBlock Text="Services" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Loading…" />
+            <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Loading…" TextWrapping="Wrap" />
         </StackPanel>
 
         <Grid Grid.Row="1" ColumnSpacing="10">
@@ -66,7 +66,7 @@
                                 <!-- ShrinkRow, not a horizontal StackPanel: a long display name trims with an
                                      ellipsis at narrow widths instead of pushing the status chip off the card. -->
                                 <ctl:ShrinkRow Spacing="8">
-                                    <TextBlock Text="{x:Bind DisplayName}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"
+                                    <TextBlock Text="{x:Bind DisplayName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DisplayName, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"
                                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                ctl:ShrinkRow.ShrinkOrder="1" ctl:ShrinkRow.ShrinkMin="80" />
                                     <!-- Design.Chip labels, made in the view model: the one label style of the app. -->
@@ -87,12 +87,13 @@
                                     AutomationProperties.Name="{x:Bind StartStopName, Mode=OneWay}"
                                     ToolTipService.ToolTip="{x:Bind StartStopName, Mode=OneWay}" />
                             <Button Grid.Column="2" VerticalAlignment="Center" Padding="8,5" Tag="{x:Bind Name}"
-                                    AutomationProperties.Name="{x:Bind MoreActionsName}" ToolTipService.ToolTip="More">
+                                    AutomationProperties.Name="{x:Bind MoreActionsName, Mode=OneWay}" ToolTipService.ToolTip="More">
                                 <FontIcon Glyph="&#xE712;" FontSize="14" />
                                 <Button.Flyout>
                                     <MenuFlyout>
                                         <MenuFlyoutItem Text="Restart" Tag="{x:Bind Name}" Click="Restart_Click"
-                                                        AutomationProperties.Name="{x:Bind RestartName}" />
+                                                        IsEnabled="{x:Bind RowEnabled, Mode=OneWay}"
+                                                        AutomationProperties.Name="{x:Bind RestartName, Mode=OneWay}" />
                                         <MenuFlyoutSeparator />
                                         <MenuFlyoutItem Text="Start type: Automatic" Tag="{x:Bind Name}" Click="ModeAuto_Click" />
                                         <MenuFlyoutItem Text="Start type: Automatic (delayed)" Tag="{x:Bind Name}" Click="ModeDelayed_Click" />

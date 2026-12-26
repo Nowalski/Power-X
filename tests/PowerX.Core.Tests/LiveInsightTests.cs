@@ -64,7 +64,10 @@ public class LiveInsightTests
         var r = provider.Sample();
         if (r.Value is not { } m) { r.Detail.Should().NotBeNullOrEmpty(); return; }
         m.Disks.Should().NotBeEmpty();
-        m.Disks.Should().OnlyContain(d => d.ActivePercent >= 0 && d.ActivePercent <= 100 && d.ReadBytesPerSec >= 0 && d.QueueLength >= 0);
+        m.Disks.Should().OnlyContain(d => d.ActivePercent >= 0 && d.ActivePercent <= 100 &&
+            (d.ReadBytesPerSec == null || d.ReadBytesPerSec >= 0) &&
+            (d.WriteBytesPerSec == null || d.WriteBytesPerSec >= 0) &&
+            (d.QueueLength == null || d.QueueLength >= 0));
     }
 
     // ---- activity history

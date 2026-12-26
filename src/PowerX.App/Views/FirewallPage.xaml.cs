@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using PowerX.Core.Diagnostics;
@@ -17,6 +18,7 @@ public sealed record FirewallVm(string Name, string FullName, string Detail, str
 public sealed partial class FirewallPage : Page
 {
     private IReadOnlyList<FirewallRule> _all = [];
+    private readonly ObservableCollection<FirewallVm> _rows = [];
     private string _filter = "";
     private int _dir;
     private bool _reviewOnly;
@@ -29,6 +31,7 @@ public sealed partial class FirewallPage : Page
     {
         InitializeComponent();
         PageLayout.CapListPage(this);
+        List.ItemsSource = _rows;
         _ = LoadAsync();
     }
 
@@ -38,6 +41,7 @@ public sealed partial class FirewallPage : Page
 
     private void OpenFw_Click(object sender, RoutedEventArgs e)
     {
+        if (DemoData.RefuseChanges()) return;
         try { SystemTools.OpenConsole("wf.msc"); }
         catch (Exception ex) { App.Log("Firewall.Open", ex); }
     }
@@ -46,12 +50,12 @@ public sealed partial class FirewallPage : Page
     // in a dialog by CsvExport, not swallowed here.
     private async void Export_Click(object sender, RoutedEventArgs e) =>
         await Services.CsvExport.SaveAsync("Firewall", "powerx-firewall-rules.csv", "Save the firewall rules",
-            ["Name", "Direction", "Action", "Enabled", "Program", "Protocol", "LocalPorts", "RemotePorts", "Profiles", "WorthReviewing"],
+            ["Name", "Direction", "Action", "Enabled", "Program", "Protocol", "LocalPorts", "RemotePorts", "Profiles", "WorthReviewing", "DisplayName", "Group"],
             () => _all.Select(r => (IReadOnlyList<string>)[
                 r.Name, r.Direction.ToString(), r.Action.ToString(), r.Enabled ? "yes" : "no",
                 r.Program, r.Protocol, r.LocalPorts, r.RemotePorts,
                 string.Join('/', new[] { r.Domain ? "domain" : null, r.Private ? "private" : null, r.Public ? "public" : null }.Where(x => x != null)),
-                r.WorthReviewing ? "yes" : "no",
+                r.WorthReviewing ? "yes" : "no", r.DisplayName, r.DisplayGroup,
             ]));
 
     /// <summary>The page is cached, so without this it kept the rules it read on the first visit
@@ -114,8 +118,8 @@ public sealed partial class FirewallPage : Page
         Summary.Text = _unavailable
             ? "Could not read the firewall rules. Try Refresh. (" + _problem + ")"
             : $"{_all.Count} rule{Fmt.S(_all.Count)}, {_all.Count(r => r.Enabled)} enabled."
-              + (review > 0 ? $" {review} let{(review == 1 ? "s" : "")} any program in and {(review == 1 ? "is" : "are")} worth a look." : "")
-              + " PowerX shows rules but never changes them."
+              + (review > 0 ? $" {review} broad inbound rule{Fmt.S(review)} worth a look." : "")
+              + " Read-only."
               + (_problem is null ? "" : " " + _problem);
 
         IEnumerable<FirewallRule> shown = _all;
@@ -127,10 +131,12 @@ public sealed partial class FirewallPage : Page
             shown = shown.Where(r =>
                 (port > 0 && r.NamesPort(port)) ||
                 r.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
+                r.DisplayName.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 r.Program.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
                 // A program-less rule's row reads "service: <name>"; that name must be findable.
                 r.Service.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
-                r.Grouping.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+                r.Grouping.Contains(_filter, StringComparison.OrdinalIgnoreCase) ||
+                r.DisplayGroup.Contains(_filter, StringComparison.OrdinalIgnoreCase));
 
         // No cap: the list is a virtualizing ListView, and a stock Windows 11 install already has
         // several hundred rules. The 600 it used to stop at hid the rest from "All" without a word.
@@ -158,9 +164,12 @@ public sealed partial class FirewallPage : Page
             string detail = string.Join("  ·  ", new[] { prog, protocol, ports, networks }.Where(x => !string.IsNullOrEmpty(x)));
             string effect = (r.Action == FwAction.Allow ? "Allows " : "Blocks ") + (r.Direction == FwDirection.In ? "inbound" : "outbound");
 
-            return new FirewallVm(ShownName(r.Name), r.Name, detail, effect, r.WorthReviewing, r.Enabled);
+            string tip = r.DisplayName;
+            if (r.DisplayName != r.Name) tip += "\n" + r.Name;
+            if (!string.IsNullOrWhiteSpace(r.DisplayGroup)) tip += "\nGroup: " + ShownName(r.DisplayGroup);
+            return new FirewallVm(ShownName(r.DisplayName), tip, detail, effect, r.WorthReviewing, r.Enabled);
         }).ToList();
-        List.ItemsSource = rows;
+        ListSync.Sync(_rows, rows);
 
         EmptyText.Text = _unavailable ? "No rules to show." : Fmt.NoMatch("rules", _filter, _all.Count, "No firewall rules were found.",
             _dir != 0 ? "choose All directions" : null, _reviewOnly ? "turn off Worth a look" : null);

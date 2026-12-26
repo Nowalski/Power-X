@@ -21,7 +21,25 @@ public class EndTreeIdentityTests
         var snap = new ProcessSnapshot([P(100, DateTimeOffset.FromFileTime(fileTime)), P(200, null)], DateTimeOffset.Now, 2, 2);
         var map = ProcessActions.StartTimes(snap);
         map.Should().ContainKey(100).WhoseValue.Should().Be(fileTime);
-        map.Should().NotContainKey(200, "a process with no start time is ended without the check, as before");
+        map.Should().NotContainKey(200, "a process with no start time cannot be identified");
+    }
+
+    [Fact]
+    public void Two_missing_start_times_do_not_establish_identity()
+    {
+        ProcessActions.SameProcess(null, null).Should().BeFalse();
+        ProcessActions.SameProcess(0, 0).Should().BeFalse();
+        ProcessActions.Ended(ActionResult.Fail(ProcessActions.UnknownIdentity)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_unidentified_child_stops_the_whole_tree_before_any_action()
+    {
+        // Impossible PIDs, even if a regression were to bypass the preflight check.
+        var parent = P(int.MaxValue, DateTimeOffset.UnixEpoch);
+        var child = P(int.MaxValue - 1, null) with { ParentPid = parent.Pid };
+        var snapshot = new ProcessSnapshot([parent, child], DateTimeOffset.Now, 2, 2);
+        ProcessActions.EndTaskTree(parent.Pid, snapshot).Message.Should().Be(ProcessActions.UnknownIdentity);
     }
 
     [Fact]

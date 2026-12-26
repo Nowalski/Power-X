@@ -189,7 +189,7 @@ public sealed partial class ProcessesPage : Page
     /// <summary>The start time as the snapshot on screen saw it. Asking Windows now would give
     /// the start time of whatever has the PID by now: with the list frozen, a process that had
     /// exited and whose ID was taken over was ended in the old one's place.</summary>
-    private static long? StartedAt(ProcessInfo p) => p.StartTime?.ToFileTime() ?? ProcessActions.StartTimeOf(p.Pid);
+    private static long? StartedAt(ProcessInfo p) => p.StartTime?.ToFileTime();
 
     private MenuFlyout _rowMenu = null!;
 
@@ -315,6 +315,11 @@ public sealed partial class ProcessesPage : Page
 
     private void UpdateSummary(ProcessSnapshot snap)
     {
+        if (snap.Processes.Count == 0)
+        {
+            Summary.Text = "Windows did not report any processes.";
+            return;
+        }
         string state = FreezeButton.IsChecked == true ? " · frozen"
             : HoldOrder ? " · order held while you use the list" : "";
         Summary.Text = $"{snap.TotalProcesses:N0} processes · {snap.TotalThreads:N0} threads{state}";
@@ -337,8 +342,9 @@ public sealed partial class ProcessesPage : Page
         double cpu = hub.LastCpu?.Value?.TotalUsagePercent ?? double.NaN;
         double mem = hub.LastMemory?.Value?.UsedPercent ?? double.NaN;
         double gpu = hub.LastGpu?.Value?.UtilizationPercent ?? double.NaN;
-        double disk = hub.LastDisk?.Value is { } d ? d.ReadBytesPerSec + d.WriteBytesPerSec : double.NaN;
-        double net = hub.LastNetwork?.Value is { } n ? n.TotalReceiveBytesPerSec + n.TotalSendBytesPerSec : double.NaN;
+        double disk = hub.LastDisk?.Value is { } d ? (d.ReadBytesPerSec + d.WriteBytesPerSec) ?? double.NaN : double.NaN;
+        double net = hub.LastNetwork is { Quality: ProviderQuality.Reliable, Value: { } n }
+            ? n.TotalReceiveBytesPerSec + n.TotalSendBytesPerSec : double.NaN;
 
         CpuTile.Text = Percent(cpu);
         MemTile.Text = Percent(mem);
@@ -349,7 +355,8 @@ public sealed partial class ProcessesPage : Page
         CpuTile.Chart.SetData(hub.CpuHistory.ToArray(SparkSamples), 100);
         MemTile.Chart.SetData(hub.MemHistory.ToArray(SparkSamples), 100);
         GpuTile.Chart.SetData(hub.GpuHistory.ToArray(SparkSamples), 100);
-        SetRates(DiskTile, hub.DiskReadHistory, hub.DiskWriteHistory, 1024 * 1024);
+        var rates = hub.DiskThroughputHistory.ToArray(SparkSamples);
+        DiskTile.Chart.SetData(rates, Math.Max(1024 * 1024, rates.DefaultIfEmpty(0).Max() * 1.15));
         SetRates(NetTile, hub.NetDownHistory, hub.NetUpHistory, 64 * 1024);
 
         // The column header totals, as in Task Manager: what the whole machine is using. I/O is the
@@ -359,8 +366,8 @@ public sealed partial class ProcessesPage : Page
         _totals["cpu"].Text = CpuTile.Text;
         _totals["mem"].Text = MemTile.Text;
         _totals["gpu"].Text = GpuTile.Text;
-        _totals["io"].Text = Fmt.Rate(io);
-        _totals["thr"].Text = snap.TotalThreads.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+        _totals["io"].Text = snap.Processes.Count == 0 ? "—" : Fmt.Rate(io);
+        _totals["thr"].Text = snap.Processes.Count == 0 ? "—" : snap.TotalThreads.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
         _totals["cpu"].Foreground = TotalBrush(cpu);
         _totals["mem"].Foreground = TotalBrush(mem);
 
@@ -501,7 +508,8 @@ public sealed partial class ProcessesPage : Page
 
         // A filter that matches nothing must not leave a blank list.
         bool none = shown.Count == 0 && filter.Length > 0;
-        if (none) EmptyText.Text = Fmt.NoMatch("processes", filter, snap.Processes.Count(p => p.Pid > 0));
+        if (none) EmptyText.Text = snap.Processes.Count == 0 ? "Process list unavailable."
+            : Fmt.NoMatch("processes", filter, snap.Processes.Count(p => p.Pid > 0));
         EmptyText.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
 
         _lineByKey.Clear();
@@ -1229,10 +1237,9 @@ public sealed partial class ProcessesPage : Page
                 + "makes Windows stop or restart immediately. Unsaved work in every open program is lost.", "End tree")
             : await Confirm($"End {row.Name} and its child processes?", "Unsaved work will be lost.", "End tree");
         if (!ok) return;
-        // The dialog may have been open for a while: work out the tree again from the newest
-        // snapshot, so children that exited (and whose PIDs were reused) are not included.
-        var fresh = TelemetryHub.Instance.LastProcesses ?? snap;
-        Report(ProcessActions.EndTaskTree(row.Pid, fresh, row.StartedAt), "End process tree");
+        // Only the tree checked for critical processes was confirmed. Core rechecks the start
+        // time of each member, so a newly arrived process never takes an old one's place.
+        Report(ProcessActions.EndTaskTree(row.Pid, snap, row.StartedAt), "End process tree");
     }
 
     private async void Suspend_Click(object sender, RoutedEventArgs e)
@@ -1265,6 +1272,7 @@ public sealed partial class ProcessesPage : Page
 
     private void OpenLocation_Click(object sender, RoutedEventArgs e)
     {
+        if (DemoData.RefuseChanges()) return;
         if (_menuTarget is not { } r) return;
         Report(ProcessActions.OpenFileLocation(PathFor(r)), "Open file location");
     }
@@ -1284,7 +1292,7 @@ public sealed partial class ProcessesPage : Page
     { if (_menuTarget is { } r) Copy(r.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
 
     private void Search_Click(object sender, RoutedEventArgs e)
-    { if (_menuTarget is { } r) Report(ProcessActions.SearchOnline(r.Name), "Search the web"); }
+    { if (_menuTarget is { } r && !DemoData.RefuseChanges()) Report(ProcessActions.SearchOnline(r.Name), "Search the web"); }
 
     private async void Props_Click(object sender, RoutedEventArgs e)
     { if (_menuTarget is { } r) await ShowDetails(r); }

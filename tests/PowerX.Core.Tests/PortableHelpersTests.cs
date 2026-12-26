@@ -87,7 +87,8 @@ public class PortableHelpersTests
     {
         var e = new StartupEntry { Name = name, Command = "x.exe", Source = StartupSource.RunUser, Enabled = true };
         string path = StartupDelay.TaskPathFor(e);
-        path.Should().Be(expected);
+        path.Should().StartWith(expected + " [").And.EndWith("]");
+        (@"\PowerX\" + StartupDelay.LegacyTaskNameFor(e)).Should().Be(expected);
         path[@"\PowerX\".Length..].Should().NotContain(@"\").And.NotContain("/");
     }
 

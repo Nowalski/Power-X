@@ -64,7 +64,7 @@ public sealed class AppSettings
 
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 
-    public static AppSettings Current { get; private set; } = Load();
+    public static AppSettings Current { get; private set; } = DemoData.Active ? new() : Load();
 
     private static AppSettings Load()
     {
@@ -98,6 +98,7 @@ public sealed class AppSettings
 
     public void Save()
     {
+        if (DemoData.Active) { Current = this; return; }
         try
         {
             // Written elevated into a folder the user owns: only after checking it is still a

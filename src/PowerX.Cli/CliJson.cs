@@ -288,7 +288,8 @@ internal static class CliJson
             w.WriteString("triggers", t.Triggers);
             DateOrNull(w, "lastRun", t.LastRun);
             DateOrNull(w, "nextRun", t.NextRun);
-            w.WriteNumber("lastResult", t.LastResult);
+            if (t.LastResult is { } result) w.WriteNumber("lastResult", result);
+            else w.WriteNull("lastResult");
             w.WriteString("stance", Camel(t.Stance.ToString()));
             StringOrNull(w, "stanceNote", t.StanceNote);
             w.WriteEndObject();

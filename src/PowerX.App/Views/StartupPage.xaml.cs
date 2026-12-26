@@ -12,7 +12,7 @@ public sealed partial class StartupPage : Page
     private IReadOnlyList<BootItem> _bootItems = [];
 
     /// <summary>The entries whose start PowerX delays, by <see cref="Key"/>. Read with the list, off
-    /// the UI thread: each entry costs one or two Task Scheduler connections, and asking while the
+    /// the UI thread: each entry costs several Task Scheduler queries, and asking while the
     /// rows were built meant all of them again on every letter typed in the search box.</summary>
     private HashSet<string> _delayed = [];
 
@@ -285,7 +285,9 @@ public sealed partial class StartupPage : Page
         if (!canToggle)
             text.Children.Add(new TextBlock
             {
-                Text = "Runs once at the next sign-in. It cannot be disabled, only removed from the More menu.",
+                Text = entry.IsRunOnce
+                    ? "Runs once at the next sign-in. It cannot be disabled, only removed from the More menu."
+                    : "Windows needs this task. PowerX leaves it unchanged.",
                 FontSize = 11, TextWrapping = TextWrapping.Wrap,
                 Foreground = AppResources.Brush("TextFillColorTertiaryBrush"),
             });

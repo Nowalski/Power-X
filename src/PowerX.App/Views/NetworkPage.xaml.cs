@@ -151,7 +151,7 @@ public sealed partial class NetworkPage : Page
 
     private async Task RunDiag(Func<CancellationToken, Task> op)
     {
-        if (_diagCts is not null) return;
+        if (_diagCts is not null || DemoData.RefuseChanges()) return;
         if (string.IsNullOrWhiteSpace(DiagHost.Text))
         {
             DiagHint.Text = "Enter a host name or IP address first.";
@@ -195,25 +195,30 @@ public sealed partial class NetworkPage : Page
 
     private void OnTick(object? sender, EventArgs e)
     {
-        if (TelemetryHub.Instance.LastNetwork?.Value is not { } net)
+        var hub = TelemetryHub.Instance;
+        // Connection tables and the per-process trace do not depend on the adapter counters.
+        RefreshProcNet();
+        bool refresh = _tick++ % 3 == 0;
+        if (refresh) _ = RefreshConnectionsAsync();
+        if (hub.LastNetwork?.Value is not { } net)
         {
-            if (TelemetryHub.Instance.LastNetwork is not null) DownValue.Text = UpValue.Text = "n/a";
+            DownValue.Text = UpValue.Text = "n/a";
+            Range.SetStatsText("Network traffic is unavailable. PowerX keeps trying.");
+            Interfaces.Visibility = Visibility.Collapsed;
             return;
         }
 
-        DownValue.Text = Fmt.Rate(net.TotalReceiveBytesPerSec);
-        UpValue.Text = Fmt.Rate(net.TotalSendBytesPerSec);
+        bool partial = hub.LastNetwork.Quality == ProviderQuality.Approximate;
+        DownValue.Text = partial ? "—" : Fmt.Rate(net.TotalReceiveBytesPerSec);
+        UpValue.Text = partial ? "—" : Fmt.Rate(net.TotalSendBytesPerSec);
         DrawCharts();
-        var hub = TelemetryHub.Instance;
-        Range.SetStatsText(hub.NetDownSession.Count == 0 ? "" :
+        Range.SetStatsText(partial ? hub.LastNetwork.Detail ?? "Partial reading" :
+            hub.NetDownSession.Count == 0 ? "" :
             $"Since {ChartMath.SinceText(hub.NetDownSession.Since, DateTimeOffset.Now)}   down avg {Fmt.Rate(hub.NetDownSession.Mean)}, peak {Fmt.Rate(hub.NetDownSession.Max)}"
             + $"  ·  up avg {Fmt.Rate(hub.NetUpSession.Mean)}, peak {Fmt.Rate(hub.NetUpSession.Max)}");
 
-        RefreshProcNet();
-
-        if (_tick++ % 3 != 0) return;
-        RebuildInterfaces(net);
-        _ = RefreshConnectionsAsync();
+        if (refresh || Interfaces.Visibility == Visibility.Collapsed) RebuildInterfaces(net);
+        Interfaces.Visibility = Visibility.Visible;
     }
 
     private ProcessSnapshot? _namesFrom;
@@ -291,7 +296,13 @@ public sealed partial class NetworkPage : Page
                 conns = await Task.Run(() => ConnectionProvider.Enumerate(names));
             }
             if (!_onPage) return;
+            if (conns.Count == 0)
+            {
+                ConnectionsUnavailable();
+                return;
+            }
             _connections = conns;
+            CopyConnButton.IsEnabled = true;
 
             var s = ConnectionProvider.Summarize(conns);
             ConnSummary.Text = $"{s.Total} connection{Fmt.S(s.Total)}  ·  {s.Established} established  ·  {s.Listening} listening"
@@ -305,10 +316,10 @@ public sealed partial class NetworkPage : Page
         catch (Exception ex)
         {
             // The next refresh tries again; until one works, do not stay on "Scanning…".
-            if (_connections.Count == 0 && _onPage && ConnSummary.Text != ConnFailed)
+            if (_onPage && ConnSummary.Text != ConnFailed)
             {
                 App.Log("Network.Connections", ex);
-                ConnSummary.Text = ListenSummary.Text = ConnFailed;
+                ConnectionsUnavailable();
             }
         }
         finally
@@ -318,6 +329,16 @@ public sealed partial class NetworkPage : Page
     }
 
     private const string ConnFailed = "Could not read the connections. PowerX keeps trying.";
+
+    private void ConnectionsUnavailable()
+    {
+        _connections = [];
+        _listen.Clear();
+        _conns.Clear();
+        CopyConnButton.IsEnabled = false;
+        ConnEmpty.Visibility = Visibility.Collapsed;
+        ConnSummary.Text = ListenSummary.Text = ConnFailed;
+    }
 
     private void RenderListening()
     {
@@ -362,6 +383,11 @@ public sealed partial class NetworkPage : Page
 
     private void Resolve_Toggled(object sender, RoutedEventArgs e)
     {
+        if (ResolveToggle.IsChecked == true && DemoData.RefuseChanges())
+        {
+            ResolveToggle.IsChecked = false;
+            return;
+        }
         _resolve = ResolveToggle.IsChecked == true;
         _resolveCts?.Cancel();
         if (_resolve) StartResolving();
@@ -458,11 +484,17 @@ public sealed partial class NetworkPage : Page
         AdaptersRefresh.IsEnabled = false;
         try
         {
-            var adapters = DemoData.Active
-                ? [new NetworkAdapterState { Id = "demo", Name = "Ethernet", Description = "Demo adapter", Enabled = true }]
+            var result = DemoData.Active
+                ? ProviderResult<IReadOnlyList<NetworkAdapterState>>.Ok(
+                    [new NetworkAdapterState { Id = "demo", Name = "Ethernet", Description = "Demo adapter", Enabled = true }])
                 : await Task.Run(NetworkAdapterControl.List);
             if (!_onPage) return;
-            RenderAdapters(adapters);
+            if (result.Value is { } adapters) RenderAdapters(adapters);
+            else
+            {
+                AdapterRows.Children.Clear();
+                AdaptersSummary.Text = "Could not read the network adapters. Choose Refresh to try again.";
+            }
         }
         catch (Exception ex)
         {
@@ -479,9 +511,11 @@ public sealed partial class NetworkPage : Page
     private void RenderAdapters(IReadOnlyList<NetworkAdapterState> adapters)
     {
         AdapterRows.Children.Clear();
-        int disabled = adapters.Count(a => !a.Enabled);
+        int disabled = adapters.Count(a => a.Enabled == false);
+        int unknown = adapters.Count(a => a.Enabled is null);
         AdaptersSummary.Text = adapters.Count == 0
             ? "No adapters found."
+            : unknown > 0 ? $"{adapters.Count} adapter{Fmt.S(adapters.Count)}, {disabled} disabled, {unknown} unknown."
             : disabled == 0
                 ? (adapters.Count == 1 ? "1 adapter, enabled." : $"{adapters.Count} adapters, all enabled.")
                 : $"{adapters.Count} adapter{Fmt.S(adapters.Count)}, {disabled} disabled.";
@@ -499,20 +533,25 @@ public sealed partial class NetworkPage : Page
 
             // MinWidth 0, as on the other list pages: the default 154 px left an empty gap between
             // the label and the card edge. On and Off share one cell, so the switches still line up.
-            var toggle = new ToggleSwitch
-            {
-                IsOn = a.Enabled, OnContent = "Enabled", OffContent = "Disabled",
-                VerticalAlignment = VerticalAlignment.Center, Tag = a, MinWidth = 0,
-            };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, a.Name);
-            toggle.Toggled += AdapterToggle_Toggled;
-
             var grid = new Grid { ColumnSpacing = 10 };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(toggle, 1);
             grid.Children.Add(text);
-            grid.Children.Add(toggle);
+            FrameworkElement state;
+            if (a.Enabled is { } enabled)
+            {
+                var toggle = new ToggleSwitch
+                {
+                    IsOn = enabled, OnContent = "Enabled", OffContent = "Disabled",
+                    VerticalAlignment = VerticalAlignment.Center, Tag = a, MinWidth = 0,
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, a.Name);
+                toggle.Toggled += AdapterToggle_Toggled;
+                state = toggle;
+            }
+            else state = Design.Chip("Unknown");
+            Grid.SetColumn(state, 1);
+            grid.Children.Add(state);
 
             AdapterRows.Children.Add(new Border
             {
@@ -523,8 +562,9 @@ public sealed partial class NetworkPage : Page
 
     private async void AdapterToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (sender is not ToggleSwitch { Tag: NetworkAdapterState a } sw) return;
-        if (sw.IsOn == a.Enabled) return;
+        if (sender is not ToggleSwitch { Tag: NetworkAdapterState a } sw || a.Enabled is not { } enabled) return;
+        if (sw.IsOn == enabled) return;
+        if (DemoData.RefuseChanges()) { sw.IsOn = enabled; return; }
 
         bool focused = sw.FocusState != FocusState.Unfocused;
         // Off before the question, so flicking the switch again cannot open a second one.
@@ -549,15 +589,13 @@ public sealed partial class NetworkPage : Page
         ActionResult result;
         try
         {
-            result = DemoData.Active
-                ? ActionResult.Ok
-                : await Task.Run(() => NetworkAdapterControl.SetEnabled(a.Id, on));
+            result = await Task.Run(() => NetworkAdapterControl.SetEnabled(a.Id, on));
         }
         catch (Exception ex) { result = ActionResult.Fail(ex.Message); }
         sw.IsEnabled = true;
         if (!result.Success)
         {
-            sw.Toggled -= AdapterToggle_Toggled; sw.IsOn = a.Enabled; sw.Toggled += AdapterToggle_Toggled;
+            sw.Toggled -= AdapterToggle_Toggled; sw.IsOn = enabled; sw.Toggled += AdapterToggle_Toggled;
             await Dialogs.InfoAsync("Could not change this adapter", result.Message ?? "Unknown error.", XamlRoot);
             return;
         }

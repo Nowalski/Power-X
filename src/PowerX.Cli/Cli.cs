@@ -2,21 +2,6 @@ using Spectre.Console;
 
 namespace PowerX.Cli;
 
-/// <summary>A file PowerX names itself, in a folder any program of the user can write to.</summary>
-internal static class DefaultFile
-{
-    /// <summary>
-    /// Write to a new file and move it into place, so a link planted at the predictable name is
-    /// replaced rather than followed by this (often elevated) process.
-    /// </summary>
-    public static void Write(string path, string text)
-    {
-        string tmp = PowerX.Core.Diagnostics.SafeFile.WriteNewTemp(path, text);
-        try { File.Move(tmp, path, overwrite: true); }
-        finally { File.Delete(tmp); }   // nothing there after a successful move
-    }
-}
-
 /// <summary>Console helpers shared by the commands.</summary>
 internal static class Cli
 {

@@ -65,12 +65,14 @@ public sealed partial class DiskPage : Page
         Gauge.Value = m.ActivePercent;
         Gauge.ValueText = $"{m.ActivePercent:0}%";
         Sub.Text = m.Disks.Count > 1 ? "busiest: " + m.Disks.MaxBy(d => d.ActivePercent)!.Name : "";
-        ReadValue.Text = Fmt.Rate(m.ReadBytesPerSec);
-        WriteValue.Text = Fmt.Rate(m.WriteBytesPerSec);
+        ReadValue.Text = Rate(m.ReadBytesPerSec);
+        WriteValue.Text = Rate(m.WriteBytesPerSec);
         Range.SetStats(hub.DiskSession, v => $"{v:0}%");
-        DrawCharts();
         RenderDisks(m);
+        DrawCharts();
     }
+
+    private static string Rate(double? value) => value is { } rate ? Fmt.Rate(rate) : "—";
 
     private void DrawCharts()
     {
@@ -83,6 +85,9 @@ public sealed partial class DiskPage : Page
         ReadSpark.MaxLabel = WriteSpark.MaxLabel = Fmt.Rate(max);
         Draw(ReadSpark, hub.DiskReadHistory, hub.DiskReadHour, max);
         Draw(WriteSpark, hub.DiskWriteHistory, hub.DiskWriteHour, max);
+        foreach (var (number, card) in _cards)
+            if (hub.DiskActivity.For(number) is { } history)
+                Draw(card.Chart, history.Recent, history.Hour, 100);
     }
 
     private static void Draw(AreaChart chart, MetricRing recent, BucketedRing hour, double max)
@@ -118,15 +123,10 @@ public sealed partial class DiskPage : Page
                 : "";
             string[] values =
             [
-                $"{d.ActivePercent:0}%", Fmt.Rate(d.ReadBytesPerSec), Fmt.Rate(d.WriteBytesPerSec),
-                d.ResponseMs is { } ms ? $"{ms:0.0} ms" : "—", $"{d.QueueLength:0}",
+                $"{d.ActivePercent:0}%", Rate(d.ReadBytesPerSec), Rate(d.WriteBytesPerSec),
+                d.ResponseMs is { } ms ? $"{ms:0.0} ms" : "—", d.QueueLength is { } queue ? $"{queue:0}" : "—",
             ];
             for (int i = 0; i < values.Length; i++) card.Values[i].Text = values[i];
-            if (TelemetryHub.Instance.DiskHistoryOf(d.Number) is { } history)
-            {
-                card.Chart.HoverAge = history.SecondsBack;
-                card.Chart.SetData(history.ToArray(), 100);
-            }
         }
     }
 

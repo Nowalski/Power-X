@@ -729,7 +729,7 @@ public sealed partial class StoragePage : Page
                 $"{Fmt.Bytes((ulong)c.Size)} \u00B7 {Percent(c.Size, parentSize)}",
                 c.Size,
                 Fill(c.IsDirectory ? null : c.Category),
-                c,
+                c.IsDirectory ? c : null,
                 ItemTooltip(tree, c)))));
         }
 

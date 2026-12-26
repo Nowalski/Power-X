@@ -30,15 +30,13 @@ internal static class ReportCommand
             return 0;
         }
 
-        bool defaultName = outPath is null;
         outPath ??= Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
             $"PowerX-report-{DateTime.Now:yyyy-MM-dd-HHmm}.md");
 
         try
         {
-            if (defaultName) DefaultFile.Write(outPath, md);
-            else File.WriteAllText(outPath, md);
+            SafeFile.ReplaceText(outPath, md);
         }
         catch (Exception ex)
         {

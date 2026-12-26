@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using PowerX.Core.Services;
 using PowerX.Core.Telemetry;
 
 namespace PowerX.Core.Diagnostics;
@@ -13,8 +14,8 @@ public sealed record FirewallProfileState(bool DomainOn, bool PrivateOn, bool Pu
     /// not a reading.</summary>
     public bool Known { get; init; } = true;
 
-    public bool AllOn => DomainOn && PrivateOn && PublicOn;
-    public bool AnyOff => !DomainOn || !PrivateOn || !PublicOn;
+    public bool AllOn => Known && DomainOn && PrivateOn && PublicOn;
+    public bool AnyOff => Known && (!DomainOn || !PrivateOn || !PublicOn);
 }
 
 public sealed record FirewallRule
@@ -32,6 +33,8 @@ public sealed record FirewallRule
     public bool Private { get; init; }
     public bool Public { get; init; }
     public string Grouping { get; init; } = "";
+    public string DisplayName { get => field ?? Name; init; }
+    public string DisplayGroup { get => field ?? Grouping; init; }
 
     /// <summary>App-scoped rules carry an owner SID or an app-container package id. They are created
     /// by an app for one user's sandbox and are normal — not an admin-configured open port.</summary>
@@ -120,24 +123,30 @@ public static class FirewallRules
             {
                 try
                 {
-                    int profiles = SafeInt(() => r.Profiles);
+                    // Required fields must be readable. A failed COM getter used to turn into
+                    // an inbound, disabled or blocking rule without reporting a gap.
+                    int profiles = (int)r.Profiles;
+                    string name = SafeStr(() => r.Name);
+                    string group = SafeStr(() => r.Grouping);
                     result.Add(new FirewallRule
                     {
-                        Name = SafeStr(() => r.Name),
+                        Name = name,
+                        DisplayName = ResolveLabel(name),
+                        Grouping = group,
+                        DisplayGroup = ResolveLabel(group),
                         Program = SafeStr(() => r.ApplicationName),
-                        Service = SafeStr(() => r.serviceName),
+                        Service = SafeStr(() => r.ServiceName),
                         AppContainer = !string.IsNullOrEmpty(SafeStr(() => r.LocalAppPackageId)),
                         Owner = SafeStr(() => r.LocalUserOwner),
-                        Direction = SafeInt(() => r.Direction) == 2 ? FwDirection.Out : FwDirection.In,
-                        Action = SafeInt(() => r.Action) == 1 ? FwAction.Allow : FwAction.Block,
-                        Enabled = SafeBool(() => r.Enabled),
+                        Direction = DirectionOf((int)r.Direction),
+                        Action = ActionOf((int)r.Action),
+                        Enabled = (bool)r.Enabled,
                         LocalPorts = SafeStr(() => r.LocalPorts),
                         RemotePorts = SafeStr(() => r.RemotePorts),
-                        Protocol = ProtocolName(SafeInt(() => r.Protocol)),
+                        Protocol = ProtocolName((int)r.Protocol),
                         Domain = (profiles & 1) != 0 || profiles == int.MaxValue,
                         Private = (profiles & 2) != 0 || profiles == int.MaxValue,
                         Public = (profiles & 4) != 0 || profiles == int.MaxValue,
-                        Grouping = SafeStr(() => r.Grouping),
                     });
                 }
                 catch (Exception) { unread++; }
@@ -150,7 +159,7 @@ public static class FirewallRules
         IReadOnlyList<FirewallRule> sorted = result
             .OrderByDescending(r => r.WorthReviewing)
             .ThenBy(r => r.Direction)
-            .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();
         return Reading(sorted, unread, failure);
     }
@@ -165,14 +174,40 @@ public static class FirewallRules
         return ProviderResult<IReadOnlyList<FirewallRule>>.Ok(rules);
     }
 
+    // Never ask the shell to load an arbitrary DLL path from a rule. Rebuild the
+    // reference from the system directory and a numeric Windows resource ID only.
+    internal static string ResolveLabel(string raw, Func<string, string?>? resolve = null)
+    {
+        const string prefix = "@FirewallAPI.dll,-";
+        if (!raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+            !ushort.TryParse(raw.AsSpan(prefix.Length), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var id) || id == 0)
+            return raw;
+        string source = $@"@{Environment.SystemDirectory}\FirewallAPI.dll,-{id}";
+        string? text = resolve is null ? ServiceProvider.ResolveIndirect(source) : resolve(source);
+        return string.IsNullOrWhiteSpace(text) ? raw : text;
+    }
+
+    internal static FwDirection DirectionOf(int value) => value switch
+    {
+        1 => FwDirection.In,
+        2 => FwDirection.Out,
+        _ => throw new InvalidDataException("Unknown firewall rule direction."),
+    };
+
+    internal static FwAction ActionOf(int value) => value switch
+    {
+        0 => FwAction.Block,
+        1 => FwAction.Allow,
+        _ => throw new InvalidDataException("Unknown firewall rule action."),
+    };
+
     private static string ProtocolName(int p) => p switch
     {
         6 => "TCP", 17 => "UDP", 1 => "ICMPv4", 58 => "ICMPv6", 256 => "any", _ => p > 0 ? p.ToString() : "any",
     };
 
     private static string SafeStr(Func<object?> f) { try { return f()?.ToString() ?? ""; } catch { return ""; } }
-    private static int SafeInt(Func<object?> f) { try { return Convert.ToInt32(f()); } catch { return 0; } }
-    private static bool SafeBool(Func<object?> f) { try { return f() is bool b && b; } catch { return false; } }
 
     private static void Release(object? com)
     {

@@ -13,6 +13,7 @@ public class FileSaveErrorsTests
     [Fact]
     public void A_file_held_open_without_sharing_reads_as_open_in_another_program()
     {
+        if (!OperatingSystem.IsWindows()) return;
         string dir = Path.Combine(Path.GetTempPath(), "powerx-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, "locked.csv");
@@ -21,7 +22,10 @@ public class FileSaveErrorsTests
         {
             Exception? caught;
             using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                caught = Record.Exception(() => File.WriteAllText(path, "x"));
+                caught = Record.Exception(() => SafeFile.ReplaceText(path, "x"));
+
+            Directory.GetFiles(dir).Should().Equal(path);
+            File.ReadAllText(path).Should().Be("a,b\n");
 
             caught.Should().BeAssignableTo<IOException>();
             FileSaveErrors.IsFileInUse(caught!).Should().BeTrue();
@@ -29,6 +33,28 @@ public class FileSaveErrorsTests
                 "Could not save the CSV: the file is open in another program (Excel?). Close it and try again.");
         }
         finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW",
+        CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+    private static extern bool CreateHardLink(string name, string existing, nint security);
+
+    [Fact]
+    public void An_export_replaces_the_name_without_writing_to_another_hard_link()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var dir = Directory.CreateTempSubdirectory("powerx-test-");
+        try
+        {
+            string original = Path.Combine(dir.FullName, "original.txt");
+            string export = Path.Combine(dir.FullName, "export.csv");
+            File.WriteAllText(original, "original");
+            CreateHardLink(export, original, 0).Should().BeTrue();
+            SafeFile.ReplaceText(export, "\uFEFFa,b");
+            File.ReadAllText(original).Should().Be("original");
+            File.ReadAllBytes(export).Should().Equal(new byte[] { 0xef, 0xbb, 0xbf, 97, 44, 98 });
+        }
+        finally { dir.Delete(recursive: true); }
     }
 
     [Fact]

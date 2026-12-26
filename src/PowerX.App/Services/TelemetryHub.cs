@@ -69,6 +69,9 @@ public sealed class TelemetryHub
     public MetricRing DiskHistory { get; } = new(HistoryCapacity);
     public MetricRing DiskReadHistory { get; } = new(HistoryCapacity);
     public MetricRing DiskWriteHistory { get; } = new(HistoryCapacity);
+    // The Processes tile needs a paired total. Missing reads or writes can put the two rings
+    // above out of step, so adding them by index would mix different samples.
+    public MetricRing DiskThroughputHistory { get; } = new(HistoryCapacity);
     public MetricRing NetDownHistory { get; } = new(HistoryCapacity);
     public MetricRing NetUpHistory { get; } = new(HistoryCapacity);
 
@@ -99,9 +102,7 @@ public sealed class TelemetryHub
     public ActivityHistory Activity { get; } = new(HourBuckets, HourBucket);
 
     // Active time per physical disk, by its number, for the Disk page's cards.
-    private readonly Dictionary<long, MetricRing> _diskHistory = [];
-    private readonly Dictionary<long, int> _diskMissing = [];   // samples in a row without that disk
-    public MetricRing? DiskHistoryOf(int number) => _diskHistory.GetValueOrDefault(number);
+    public DiskActivityHistory DiskActivity { get; } = new(HistoryCapacity, HourBuckets, HourBucket);
 
     /// <summary>Start the session statistics over. Runs on the UI thread, like Commit.</summary>
     public void ResetSession()
@@ -186,10 +187,8 @@ public sealed class TelemetryHub
             foreach (var au in g.Adapters)
                 Entry(_gpuAdapterHistory, au.Luid, () => new MetricRing(HistoryCapacity)).Add(au.UtilizationPercent, atMs);
             var d = DemoData.Disk(t);
-            DiskHistory.Add(d.ActivePercent, atMs);
-            DiskReadHistory.Add(d.ReadBytesPerSec, atMs);
-            DiskWriteHistory.Add(d.WriteBytesPerSec, atMs);
-            foreach (var u in d.Disks) Entry(_diskHistory, u.Number, () => new MetricRing(HistoryCapacity)).Add(u.ActivePercent, atMs);
+            AddRecentDisk(d, atMs);
+            foreach (var disk in d.Disks) DiskActivity.Track(disk.Number).Recent.Add(disk.ActivePercent, atMs);
             var n = DemoData.Network(t);
             NetDownHistory.Add(n.TotalReceiveBytesPerSec, atMs);
             NetUpHistory.Add(n.TotalSendBytesPerSec, atMs);
@@ -206,14 +205,30 @@ public sealed class TelemetryHub
             foreach (var au in g.Adapters)
                 Entry(_gpuAdapterHour, au.Luid, () => new BucketedRing(HourBuckets, HourBucket)).Add(au.UtilizationPercent, at);
             var d = DemoData.Disk(t);
-            DiskHour.Add(d.ActivePercent, at);
-            DiskReadHour.Add(d.ReadBytesPerSec, at);
-            DiskWriteHour.Add(d.WriteBytesPerSec, at);
+            AddDiskHour(d, at);
+            foreach (var disk in d.Disks) DiskActivity.Track(disk.Number).Hour.Add(disk.ActivePercent, at);
             if (t % 10 == 0) Activity.Add(DemoData.Processes(t) with { Timestamp = DateTimeOffset.Now.AddSeconds(t) }, at);
             var n = DemoData.Network(t);
             NetDownHour.Add(n.TotalReceiveBytesPerSec, at);
             NetUpHour.Add(n.TotalSendBytesPerSec, at);
         }
+    }
+
+    private void AddRecentDisk(DiskMetrics disk, long atMs)
+    {
+        DiskHistory.Add(disk.ActivePercent, atMs);
+        var read = disk.ReadBytesPerSec;
+        var write = disk.WriteBytesPerSec;
+        if (read is { } r) DiskReadHistory.Add(r, atMs);
+        if (write is { } w) DiskWriteHistory.Add(w, atMs);
+        if (read + write is { } total) DiskThroughputHistory.Add(total, atMs);
+    }
+
+    private void AddDiskHour(DiskMetrics disk, long at)
+    {
+        DiskHour.Add(disk.ActivePercent, at);
+        if (disk.ReadBytesPerSec is { } read) DiskReadHour.Add(read, at);
+        if (disk.WriteBytesPerSec is { } write) DiskWriteHour.Add(write, at);
     }
 
     /// <summary>Stop sampling and release the GPU PDH query. Called when the main window closes.</summary>
@@ -399,23 +414,12 @@ public sealed class TelemetryHub
         Activity.Add(proc, at);
         if (disk.Value is { } d)
         {
-            DiskHistory.Add(d.ActivePercent, atMs); DiskReadHistory.Add(d.ReadBytesPerSec, atMs); DiskWriteHistory.Add(d.WriteBytesPerSec, atMs);
-            DiskHour.Add(d.ActivePercent, at); DiskReadHour.Add(d.ReadBytesPerSec, at); DiskWriteHour.Add(d.WriteBytesPerSec, at);
+            AddRecentDisk(d, atMs);
+            AddDiskHour(d, at);
+            DiskActivity.Add(d.Disks, atMs);
             DiskSession.Add(d.ActivePercent);
-            foreach (var u in d.Disks) Entry(_diskHistory, u.Number, () => new MetricRing(HistoryCapacity)).Add(u.ActivePercent, atMs);
-            // Windows gives an unplugged disk's number to the next one plugged in, which then opened
-            // on the other's chart. A disk that is only missing for a moment keeps its own.
-            foreach (long number in _diskHistory.Keys.ToList())
-            {
-                if (d.Disks.Any(u => u.Number == number)) _diskMissing.Remove(number);
-                else if ((_diskMissing[number] = _diskMissing.GetValueOrDefault(number) + 1) >= 3)
-                {
-                    _diskHistory.Remove(number);
-                    _diskMissing.Remove(number);
-                }
-            }
         }
-        if (net.Value is { } n)
+        if (net is { Quality: ProviderQuality.Reliable, Value: { } n })
         {
             NetDownHistory.Add(n.TotalReceiveBytesPerSec, atMs);
             NetUpHistory.Add(n.TotalSendBytesPerSec, atMs);

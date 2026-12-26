@@ -177,6 +177,7 @@ public static class ConfigBundleService
             StringComparer.OrdinalIgnoreCase);
         var toRemove = new List<BundlePlanItem>();
         var notPresent = new List<BundlePlanItem>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var frag in bundle.RemovedApps.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(frag)) continue;
@@ -185,13 +186,22 @@ public static class ConfigBundleService
                 warnings.Add($"App \"{frag}\" is not a removable entry in PowerX's debloat list and was skipped.");
                 continue;
             }
-            var match = installedApps.FirstOrDefault(a =>
-                a.PackageFamilyName.Contains(frag, StringComparison.OrdinalIgnoreCase));
-            if (match is null)
+            bool present = false;
+            foreach (var app in installedApps)
+            {
+                if (!app.PackageFamilyName.Contains(frag, StringComparison.OrdinalIgnoreCase)) continue;
+                present = true;
+                if (!seen.Add(app.PackageFamilyName)) continue;
+                if (app.NonRemovable || DebloatCatalog.Match(app.PackageFamilyName)?.Class == RemovalClass.KeepSystem)
+                {
+                    warnings.Add($"{app.DisplayName} is protected and was skipped.");
+                    continue;
+                }
+                toRemove.Add(new BundlePlanItem(app.PackageFamilyName, app.DisplayName,
+                    "Review on the Debloat page. Importing a setup does not remove apps.", true));
+            }
+            if (!present)
                 notPresent.Add(new BundlePlanItem(frag, frag, "Not installed on this PC.", false));
-            else
-                toRemove.Add(new BundlePlanItem(match.PackageFamilyName, match.DisplayName,
-                    "Installed here; import can remove it.", true));
         }
 
         return new BundlePlan(toApply, already, toRemove, notPresent, warnings) { RiskyTweaks = risky };
@@ -219,4 +229,4 @@ public static class ConfigBundleService
 
 /// <summary>Minimal installed-app shape the planner needs, so Core's Transactions layer does not
 /// take a dependency on the Appx runtime.</summary>
-public sealed record InstalledAppLite(string DisplayName, string PackageFamilyName);
+public sealed record InstalledAppLite(string DisplayName, string PackageFamilyName, bool NonRemovable = false);

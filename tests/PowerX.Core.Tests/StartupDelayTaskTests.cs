@@ -1,6 +1,5 @@
 using System.Xml.Linq;
 using FluentAssertions;
-using Microsoft.Win32;
 using PowerX.Core.Startup;
 using Xunit;
 
@@ -9,8 +8,7 @@ namespace PowerX.Core.Tests;
 /// <summary>
 /// The start-up delay task for an all-users (HKLM Run) entry used to be registered for the admin
 /// who added the delay, so the program stopped starting for everyone else. These check the task
-/// definition itself, built without the real Task Scheduler, and that a removed REG_EXPAND_SZ Run
-/// value is stashed raw and with its type.
+/// definition itself, built without the real Task Scheduler.
 /// </summary>
 public class StartupDelayTaskTests
 {
@@ -100,14 +98,66 @@ public class StartupDelayTaskTests
     }
 
     [Fact]
-    public void The_task_name_is_the_one_earlier_versions_used_so_their_tasks_are_still_found()
+    public void Both_generations_of_older_tasks_are_still_found()
     {
-        // A per-user entry keeps the "\PowerX\Delayed - <name>" form older versions registered;
-        // an all-users one is found under that legacy name too (see LegacyTaskBelongsTo).
-        var e = new StartupEntry { Name = "Contoso Sync", Command = "x.exe", Source = StartupSource.RunUser, Enabled = true };
-        StartupDelay.TaskNameFor(e).Should().Be("Delayed - Contoso Sync");
-        StartupDelay.TaskPathFor(e).Should().Be(@"\PowerX\Delayed - Contoso Sync");
-        StartupDelay.LegacyTaskNameFor(e with { Source = StartupSource.RunMachine }).Should().Be("Delayed - Contoso Sync");
+        var e = new StartupEntry { Name = "Contoso Sync", Command = "x.exe", Source = StartupSource.RunMachine32, Enabled = false };
+        var names = StartupDelay.DelayTaskNames(e, path => path switch
+        {
+            @"\PowerX\Delayed - Contoso Sync" or @"\PowerX\Delayed - Contoso Sync (all users, 32-bit)" => LegacyXml(true),
+            _ => null,
+        }, _ => false, _ => null);
+        names.Should().BeEquivalentTo("Delayed - Contoso Sync", "Delayed - Contoso Sync (all users, 32-bit)");
+    }
+
+    [Theory]
+    [InlineData(StartupSource.RunMachine)]
+    [InlineData(StartupSource.RunMachine32)]
+    [InlineData(StartupSource.RunUser)]
+    public void Names_that_clean_up_the_same_get_distinct_tasks_and_only_the_original_claims_an_old_task(StartupSource source)
+    {
+        var a = new StartupEntry { Name = "Sync:A", Command = "x.exe", Source = source, Enabled = false };
+        var b = a with { Name = "Sync?A" };
+        StartupDelay.LegacyTaskNameFor(a).Should().Be(StartupDelay.LegacyTaskNameFor(b));
+        StartupDelay.TaskPathFor(a).Should().NotBeEquivalentTo(StartupDelay.TaskPathFor(b));
+        StartupDelay.TaskPathFor(a).Should().BeEquivalentTo(StartupDelay.TaskPathFor(a with { Name = "sync:a" }));
+
+        var spec = Spec(StartupDelay.IsAllUsers(a)) with { EntryName = a.Name };
+        if (!spec.AllUsers) spec = spec with { UserId = $@"{Environment.UserDomainName}\{Environment.UserName}" };
+        string xml = StartupDelay.BuildTaskXml(spec);
+        string? Read(string path) => path == @"\PowerX\Delayed - Sync_A" ? xml : null;
+        StartupDelay.DelayTaskNames(a, Read, _ => true, _ => null).Should().Equal("Delayed - Sync_A");
+        StartupDelay.DelayTaskNames(b, Read, _ => true, _ => null).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_long_name_keeps_its_identity_past_the_display_limit()
+    {
+        var e = new StartupEntry { Name = new string('X', 300), Command = "x.exe", Source = StartupSource.RunMachine, Enabled = false };
+        string path = StartupDelay.TaskPathFor(e);
+        path.Length.Should().BeLessThan(260);
+        path.Should().NotBe(StartupDelay.TaskPathFor(e with { Name = e.Name + "1" }));
+        string xml = StartupDelay.BuildTaskXml(Spec(true) with { EntryName = e.Name });
+        StartupDelay.DelayTaskNames(e, p => p == path ? xml : null, _ => false, _ => null)
+            .Should().Equal(StartupDelay.TaskNameFor(e));
+    }
+
+    [Fact]
+    public void Malformed_tasks_and_other_users_tasks_are_not_claimed()
+    {
+        var e = new StartupEntry { Name = "Contoso Sync", Command = "x.exe", Source = StartupSource.RunUser, Enabled = false };
+        string other = StartupDelay.BuildTaskXml(Spec(false) with { UserId = $@"PC\{Guid.NewGuid():N}" });
+        foreach (string xml in new[] { "<broken", "<Task/>", other, LegacyXml(true) })
+            StartupDelay.DelayTaskNames(e, _ => xml, _ => true, _ => null).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_full_shortcut_buffer_is_never_treated_as_a_complete_path()
+    {
+        string path = @"C:\" + new string('x', 180) + @"\" + new string('y', 120) + ".exe";
+        Interop.ShellLink.CompleteTarget(path[..259], () => path).Should().Be(path);
+        Interop.ShellLink.CompleteTarget(path[..259], () => null).Should().BeNull();
+        Interop.ShellLink.CompleteTarget("", () => path).Should().Be(path);
+        Interop.ShellLink.CompleteTarget(@"C:\ok.exe", () => null).Should().Be(@"C:\ok.exe");
     }
 
     [Fact]
@@ -144,35 +194,5 @@ public class StartupDelayTaskTests
         string xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n" + LegacyXml(allUsers: true);
         var e = new StartupEntry { Name = "x", Command = "x.exe", Source = StartupSource.RunMachine, Enabled = true };
         StartupDelay.LegacyTaskBelongsTo(e, xml, userRunHasName: true).Should().BeTrue();
-    }
-
-    [Fact]
-    public void A_removed_REG_EXPAND_SZ_Run_value_is_stashed_raw_with_its_type()
-    {
-        const string runKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-        const string backupKey = @"SOFTWARE\PowerX\RemovedRunOnce";
-        string valueName = $"PowerXTest_{Guid.NewGuid():N}";
-        string raw = $@"""%SystemRoot%\PowerXTestMissing\{Guid.NewGuid():N}\ghost.exe"" --flag";
-        string backupName = $"HKCU\\{runKey}\\{valueName}";
-        using (var k = Registry.CurrentUser.CreateSubKey(runKey, writable: true))
-            k.SetValue(valueName, raw, RegistryValueKind.ExpandString);
-
-        try
-        {
-            var entry = StartupProvider.Enumerate().First(e => e.Name == valueName);
-            entry.Broken.Should().BeTrue();
-            StartupProvider.Remove(entry).Success.Should().BeTrue();
-
-            using var bak = Registry.CurrentUser.OpenSubKey(backupKey)!;
-            bak.GetValueKind(backupName).Should().Be(RegistryValueKind.ExpandString);
-            bak.GetValue(backupName, null, RegistryValueOptions.DoNotExpandEnvironmentNames).Should().Be(raw);
-        }
-        finally
-        {
-            using var k = Registry.CurrentUser.OpenSubKey(runKey, writable: true);
-            k?.DeleteValue(valueName, throwOnMissingValue: false);
-            using var bak = Registry.CurrentUser.OpenSubKey(backupKey, writable: true);
-            bak?.DeleteValue(backupName, throwOnMissingValue: false);
-        }
     }
 }

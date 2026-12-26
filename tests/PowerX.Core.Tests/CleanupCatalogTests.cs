@@ -110,11 +110,11 @@ public sealed class CleanupCatalogTests : IDisposable
     [Fact]
     public void App_targets_are_absent_when_the_app_is_not_installed()
     {
-        var ids = CleanupScanner.BuildTargets(_m.Env()).Select(t => t.Id).ToList();
+        var ids = CleanupScanner.BuildTargets(_m.DriveEnv()).Select(t => t.Id).ToList();
         ids.Should().NotContain(["teams-cache", "discord-cache", "slack-cache", "spotify-cache", "zoom-cache", "vscode-cache",
             "steam-cache", "epic-cache", "gpu-installers", "npm-cache", "yarn-cache", "pip-cache", "nuget-cache", "gradle-cache",
             "cargo-cache", "go-cache", "pnpm-store", "upgrade-leftovers", "windows-old", "old-downloads"]);
-        // hibernation and pagefile come from the real system drive, not the fake profile, so they are not checked here.
+        ids.Should().NotContain(["hibernation", "pagefile"]);
         ids.Should().Contain(["user-temp", "windows-temp", "recycle-bin", "system-restore", "winsxs"]);
     }
 

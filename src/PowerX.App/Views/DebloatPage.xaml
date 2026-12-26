@@ -20,7 +20,7 @@
 
         <StackPanel Grid.Row="0" Style="{StaticResource PageHeaderStyle}">
             <TextBlock Text="Debloat" Style="{StaticResource PageTitleStyle}" />
-            <TextBlock x:Name="Summary" Style="{StaticResource MutedStyle}" Text="Scanning installed apps…" />
+            <TextBlock x:Name="Summary" TextWrapping="Wrap" Style="{StaticResource MutedStyle}" Text="Scanning installed apps…" />
         </StackPanel>
 
         <Grid Grid.Row="1" ColumnSpacing="10">
@@ -38,7 +38,7 @@
             <StackPanel Spacing="6" Padding="0,0,0,12">
                 <!-- AppInventory.RemoveAsync removes for every account and deprovisions, so say so here. -->
                 <InfoBar IsOpen="True" Severity="Informational" IsClosable="False"
-                         Message="Removing an app removes it for every account on this PC and stops Windows installing it for new ones. Most can be reinstalled from the Microsoft Store. Nothing is selected by default." />
+                         Message="Removal affects every account on this PC. PowerX also asks Windows to leave the app out of new accounts. Most apps can be reinstalled from the Microsoft Store." />
                 <StackPanel x:Name="Sections" Spacing="6" />
             </StackPanel>
         </ScrollViewer>
@@ -51,7 +51,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="SelectionText" VerticalAlignment="Center"
+                <TextBlock x:Name="SelectionText" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" VerticalAlignment="Center"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Nothing selected" />
                 <Button x:Name="RemoveSelected" Grid.Column="1" Content="Remove selected"
                         Style="{StaticResource AccentButtonStyle}" IsEnabled="False" Click="RemoveSelected_Click" />

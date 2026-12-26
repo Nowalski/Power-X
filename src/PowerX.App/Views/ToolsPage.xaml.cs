@@ -21,10 +21,25 @@ public sealed partial class ToolsPage : Page
     public ToolsPage()
     {
         InitializeComponent();
-        PageLayout.LeftCap(this, Root, 1420);
+        PageLayout.LeftCap(this, Root, PageLayout.ContentWidth);
         BuildShortcuts();
         BuildLearn();
         _ = InitAsync();
+    }
+
+    // Give each card at least 560 effective pixels. Use the actual content width so
+    // opening the navigation pane and changing display scaling both reflow the pairs.
+    private void CardPair_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var grid = (Grid)sender;
+        var second = (Border)grid.Children[1];
+        bool wide = e.NewSize.Width >= 2 * 560 + grid.ColumnSpacing;
+        if ((Grid.GetColumn(second) == 1) == wide) return;
+        Grid.SetColumnSpan((Border)grid.Children[0], wide ? 1 : 2);
+        Grid.SetColumnSpan(second, wide ? 1 : 2);
+        Grid.SetColumn(second, wide ? 1 : 0);
+        Grid.SetRow(second, wide ? 0 : 1);
+        second.Margin = wide ? new Thickness(0) : new Thickness(0, 16, 0, 0);
     }
 
     private async Task InitAsync()
@@ -139,6 +154,7 @@ public sealed partial class ToolsPage : Page
 
     private async void BatteryReport_Click(object sender, RoutedEventArgs e)
     {
+        if (DemoData.RefuseChanges()) return;
         var button = sender as Button;
         if (button is not null) button.IsEnabled = false;
         try
@@ -258,7 +274,7 @@ public sealed partial class ToolsPage : Page
         if (!report.TimersRead)
             timers.Children.Add(MutedLine("Windows did not list the wake timers."));
         else if (report.WakeTimers.Count == 0)
-            timers.Children.Add(MutedLine("No wake timers are set. No scheduled task will wake this PC."));
+            timers.Children.Add(MutedLine("Windows reported no active wake timers."));
         foreach (var t in report.WakeTimers)
             timers.Children.Add(SleepRow(
                 t.TaskPath is { } task ? $"Scheduled task {task}" : t.DisplayName,
@@ -279,7 +295,7 @@ public sealed partial class ToolsPage : Page
         if (!report.WakesRead)
             wakes.Children.Add(MutedLine("The wake history could not be read."));
         else if (report.RecentWakes.Count == 0)
-            wakes.Children.Add(MutedLine($"This PC has not slept or hibernated in the last {SleepDays} days."));
+            wakes.Children.Add(MutedLine($"No wake events were recorded in the last {SleepDays} days."));
         foreach (var w in report.RecentWakes)
         {
             string source = w.TaskPath is { } task ? $"Scheduled task {task}" : w.Source ?? "Source not recorded by Windows";
@@ -509,6 +525,7 @@ public sealed partial class ToolsPage : Page
 
     private async Task OpenRestoreUi()
     {
+        if (DemoData.RefuseChanges()) return;
         var r = SystemRestore.OpenRestoreUi();
         if (!r.Success) await Info("Could not open System Restore", r.Message);
     }
@@ -648,7 +665,7 @@ public sealed partial class ToolsPage : Page
         void Add(Panel row, string label, Action act)
         {
             var b = new Button { Content = label };
-            b.Click += (_, _) => { try { act(); } catch (Exception ex) { App.Log("shortcut", ex); _ = Info("Could not open this", ex.Message); } };
+            b.Click += (_, _) => { if (DemoData.RefuseChanges()) return; try { act(); } catch (Exception ex) { App.Log("shortcut", ex); _ = Info("Could not open this", ex.Message); } };
             row.Children.Add(b);
         }
 
@@ -900,11 +917,12 @@ public sealed partial class ToolsPage : Page
         }
 
         if (DiskList.Children.Count == 0)
-            DiskList.Children.Add(new TextBlock { Text = "No fixed disks detected.", Style = (Style)AppResources.Get("MutedStyle") });
+            DiskList.Children.Add(new TextBlock { Text = "No disk information is available.", Style = (Style)AppResources.Get("MutedStyle") });
     }
 
     private void DiskMgmt_Click(object sender, RoutedEventArgs e)
     {
+        if (DemoData.RefuseChanges()) return;
         try { SystemTools.OpenConsole("diskmgmt.msc"); }
         catch (Exception ex) { App.Log("DiskMgmt", ex); }
     }

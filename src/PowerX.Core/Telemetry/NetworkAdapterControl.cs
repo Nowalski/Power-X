@@ -11,7 +11,7 @@ public sealed record NetworkAdapterState
     public required string Id { get; init; }
     public required string Name { get; init; }
     public required string Description { get; init; }
-    public required bool Enabled { get; init; }
+    public required bool? Enabled { get; init; }
 }
 
 /// <summary>
@@ -33,7 +33,11 @@ public static class NetworkAdapterControl
 {
     private const string Namespace = @"root\StandardCimv2";
 
-    public static IReadOnlyList<NetworkAdapterState> List()
+    // NET_IF_ADMIN_STATUS: 1 = up, 2 = down, 3 = testing. Only the first two can
+    // be represented by an enabled/disabled switch.
+    internal static bool? EnabledStatus(uint? status) => status switch { 1 => true, 2 => false, _ => null };
+
+    public static ProviderResult<IReadOnlyList<NetworkAdapterState>> List()
     {
         var list = new List<NetworkAdapterState>();
         try
@@ -45,20 +49,22 @@ public static class NetworkAdapterControl
                 {
                     string id = inst.CimInstanceProperties["InterfaceGuid"]?.Value as string ?? "";
                     if (id.Length == 0) continue;
-                    // NET_IF_ADMIN_STATUS: 1 = Up (enabled), 2 = Down (disabled), 3 = Testing.
-                    uint adminStatus = inst.CimInstanceProperties["InterfaceAdminStatus"]?.Value is { } v ? Convert.ToUInt32(v) : 1;
+                    uint? adminStatus = inst.CimInstanceProperties["InterfaceAdminStatus"]?.Value is { } v ? Convert.ToUInt32(v) : null;
                     list.Add(new NetworkAdapterState
                     {
                         Id = id,
                         Name = inst.CimInstanceProperties["Name"]?.Value as string ?? "",
                         Description = inst.CimInstanceProperties["InterfaceDescription"]?.Value as string ?? "",
-                        Enabled = adminStatus != 2,
+                        Enabled = EnabledStatus(adminStatus),
                     });
                 }
             }
         }
-        catch (CimException) { /* CIM unavailable */ }
-        return list;
+        catch (Exception ex)
+        {
+            return ProviderResult<IReadOnlyList<NetworkAdapterState>>.NotAvailable(ex.Message);
+        }
+        return ProviderResult<IReadOnlyList<NetworkAdapterState>>.Ok(list);
     }
 
     public static ActionResult SetEnabled(string interfaceGuid, bool enabled)

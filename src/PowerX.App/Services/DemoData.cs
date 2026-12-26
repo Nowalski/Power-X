@@ -18,6 +18,14 @@ internal static partial class DemoData
     public static bool Active { get; } =
         Environment.GetEnvironmentVariable("POWERX_DEMO") is "1" or "true" or "TRUE";
 
+    /// <summary>Guard actions that would run against the real PC while showing sample data.</summary>
+    public static bool RefuseChanges()
+    {
+        if (!Active) return false;
+        _ = Dialogs.InfoAsync("Demo mode", "PowerX is showing sample data. This action is unavailable in demo mode.");
+        return true;
+    }
+
     // ---- telemetry ---------------------------------------------------------
 
     private static double Wave(long tick, double baseline, double amp, double periodTicks, double phase) =>
@@ -828,7 +836,7 @@ internal static partial class DemoData
             {
                 Path = folder + "\\" + name, Name = name, Folder = folder, Enabled = on,
                 Action = action, Triggers = triggers,
-                LastRun = DateTimeOffset.Now.AddHours(-9),
+                LastRun = DateTimeOffset.Now.AddHours(-9), LastResult = 0,
                 Stance = stance, StanceNote = note ?? StanceNote(stance),
             };
         }

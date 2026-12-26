@@ -188,6 +188,7 @@ public sealed partial class MainWindow : Window
     {
         var work = new List<string>();
         if (RepairSession.Running) work.Add($"the repair job \"{RepairSession.Title}\"");
+        if (DebloatSession.Running) work.Add("app removal");
         if (CleanupSession.Running) work.Add("the disk cleanup");
         if (TweakSession.Busy) work.Add("the tweak changes being applied");
         if (ComponentStoreSession.Busy) work.Add(ComponentStoreSession.Cleaning ? "the component store cleanup" : "the component store analysis");
@@ -220,6 +221,11 @@ public sealed partial class MainWindow : Window
 
     public async Task CheckForUpdatesAsync(bool silent)
     {
+        if (DemoData.Active)
+        {
+            if (!silent) DemoData.RefuseChanges();
+            return;
+        }
         var current = typeof(MainWindow).Assembly.GetName().Version ?? new Version(0, 1, 0);
         var result = await PowerX.Core.Diagnostics.UpdateChecker.CheckAsync(current);
 

@@ -4,6 +4,20 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-056 - Review after 0.1.37, safer actions and clearer readings
+**Date** 2026-12-26
+
+- **Startup** identifies a delay by the full Run value name, registry view and, for a per-user entry, the account. New tasks never overwrite another task. Older tasks stay in place until undo, which checks the original name in the task description. Removing a broken entry checks the command again and requires a backup.
+- **Processes** refuses changes when a start time cannot be verified. Ending a tree requires an identifiable snapshot of the whole tree before the first action.
+- **Services, Scheduled tasks and monitoring** keep missing readings distinct from stopped, success and zero. The one-hour chart includes each disk. Network cards keep their order as traffic changes. Firewall labels are resolved only from numeric references to Windows' own FirewallAPI.dll.
+- **Debloat** runs one removal batch across page changes. Removing for current accounts and preventing installation for new accounts can have different outcomes. Report both. Setup import lists each matching app once and leaves removal to Debloat.
+- **Exports** use a fresh file beside the destination, then rename it into place. A hard link at the selected name must never redirect an elevated write. Demo settings stay in memory and actions such as applying tweaks, running repairs and emptying the Recycle Bin are blocked in the demo.
+- **Layout** uses the same content width after accounting for the scrollbar gutter. Tools pairs cards where both fit. Interactive map blocks are buttons with a single tab entry into the map. Process map updates pause for keyboard focus as well as the pointer.
+
+**Limits** Demo data and isolated tests do not exercise real service restarts, package removal, scheduled task registration, long-path shortcuts on disk, hot-plugging hardware, or a real sleep and wake cycle.
+
+---
+
 ## D-055 - Tenth review: one page width, own status colours in the dark theme, and rates that start over after sleep
 **Date** 2026-12-23
 **Decision** Seven reviewers (two for the elevated and live-data code, five for the pages) went through the app after 0.1.36. The choices worth knowing:
