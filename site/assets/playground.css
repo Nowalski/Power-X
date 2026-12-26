@@ -183,6 +183,8 @@ button.tile:hover{background:var(--w-card2)}
 .sb{display:flex;gap:2px;height:11px;margin-top:12px;border-radius:5px;overflow:hidden}
 .cl{display:flex;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--w-line)}.ct+.cl{border:0}.cl p{font-size:12px;color:var(--t2)}.cl p b{font-size:14px;font-weight:400;color:var(--t1)}.dt{width:8px;height:8px;border-radius:50%;flex:none}.more2{margin-top:5px}
 .crumb{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.crumb button:not(.ib){min-height:28px;padding:0 5px;border-radius:4px}.crumb button:hover{background:var(--w-card)}.crumb i{font-style:normal;color:var(--t3)}
+.pgw .tool-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,354px),1fr));gap:10px}
+.pgw .tm button:focus-visible{outline:2px solid white;outline-offset:-4px;z-index:1}
 .tm{position:relative}.tm>*{position:absolute;padding:1.5px}
 .pgw .tm button,.tm .f{color:#fff}
 .tm span{display:block;width:100%;height:100%;padding:5px 7px;border-radius:3px;overflow:hidden;font-size:11px;line-height:1.35;background:color-mix(in srgb,#2f69cf calc(var(--o)*100%),#142a52);white-space:nowrap}.tm .f span{background:#626a7b}.tm b{display:block;font-size:12px;overflow:hidden;text-overflow:ellipsis}.tm button:hover span{filter:brightness(1.15)}

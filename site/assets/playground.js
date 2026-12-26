@@ -178,7 +178,7 @@ var live = function (k) { return '<span data-l="' + k + '">' + esc(LIVE[k]()) + 
 /* ---------- charts ---------- */
 var chart = function (k, cls, label) { return '<div class="ch ' + (cls || "") + " c-" + k + '" data-c="' + k + '"' + (/pick/.test(cls) ? ' data-a="moment" data-v="' + k + '"' : "") + ' role="img" aria-label="' + label + ' over time"></div>'; };
 var HUE = { mem: "mem", gpu: "gpu", down: "net", up: "net", disk: "disk", act: "disk", act0: "disk", act1: "disk", rd: "disk", wr: "disk" };
-var series = function (el) { if (el.classList.contains("bg")) return [H[el.dataset.c].slice(-91), 18e4]; return el.classList.contains("big") && S.range === "60" ? [HOUR[el.dataset.c], 36e5] : [H[el.dataset.c], 6e5]; };
+var series = function (el) { if (el.classList.contains("bg")) return [H[el.dataset.c].slice(-91), 18e4]; return el.matches(".big, .mid") && S.range === "60" ? [HOUR[el.dataset.c], 36e5] : [H[el.dataset.c], 6e5]; };
 var topOf = function (k, pts) {
   if (/^(cpu|mem|gpu|act\d?)$/.test(k)) return 100;
   /* download and upload, and reads and writes, share a scale so they can be compared */
@@ -398,7 +398,7 @@ var rowOf = function (id) { return (id[0] === "c" ? D.conns : D.ports)[+id.slice
 var mapAt = 0;
 var procMap = function (force) {
   var el = $("[data-map]");
-  if (!el || (!force && (S.frozen || el.matches(":hover") || Date.now() - mapAt < 4000))) return;
+  if (!el || (!force && (S.frozen || el.matches(":hover, :focus-within") || Date.now() - mapAt < 4000))) return;
   mapAt = Date.now();
   var W = Math.max(280, el.clientWidth), Ht = el.clientHeight, val = S.pmem ? mbOf : cpuOf;
   var items = S.procs.map(function (p) { return { p: p, size: val(p) }; }).filter(function (i) { return i.size > 0.02; }).sort(function (a, b) { return b.size - a.size; });
@@ -554,14 +554,16 @@ var P = {
       card("Threats Defender has caught", [["Trojan:Win32/Wacatac.B!ml", "Severe", "Removed", 19, "C:\\Users\\user\\Downloads\\setup_x64_1042.exe"], ["PUA:Win32/Presenoker", "Low", "Quarantined", 41, "C:\\Users\\user\\AppData\\Local\\Temp\\driver-booster-setup.exe"]].map(function (t) { return item(t[0], chip(t[1], t[1] === "Severe" ? "bad" : "") + " " + chip(t[2], "good"), [day(t[3]) + " · " + t[4]]); }).join(""));
   },
   tools: function () {
-    return head("Tools", "What is using a file, power plans, Windows Update, battery health, sleep and wake, disks, restore points and shortcuts.") +
+    return head("Tools", "Find files in use, manage power and updates, and open Windows tools.") +
       '<div class="card note pend"><span class="ii">' + ico("info") + '</span><div class="gr"><p><b>A restart is pending</b></p><p>Windows Update installed something that needs a restart.</p></div>' + btn("say", "The app asks first, then restarts the PC. Nothing restarts here.", "Restart now") + "</div>" +
+      '<div class="tool-grid">' +
       card("What is using this file?", '<div class="row wrapx"><input class="in" id="pgFile" aria-label="Path of the file or folder" placeholder="Path of a file or folder" value="' + esc(S.use ? S.use.path : "") + '" autocomplete="off" spellcheck="false">' + btn("usefind", "", "Find") + btn("usefile", "", "Choose file") + "</div>" +
-        '<p class="mut" role="status">' + (!S.use ? "Find out which program keeps a file or folder from being deleted, moved or renamed." : S.use.busy ? "Looking…" : S.use.who.length ? s_(S.use.who.length, "program") + (S.use.who.length === 1 ? " has" : " have") + " this file open." : "No program was found with this file open. You can delete, move or rename it now.") + "</p>" +
+        '<p class="mut" role="status">' + (!S.use ? "Find out which program keeps a file or folder from being deleted, moved or renamed." : S.use.busy ? "Looking…" : S.use.who.length ? s_(S.use.who.length, "program") + (S.use.who.length === 1 ? " has" : " have") + " this file open." : "No sample program has this path open. This demo cannot check files on your PC.") + "</p>" +
         (S.use && !S.use.busy ? S.use.who.map(function (w, i) { return '<div class="card it"><div class="gr"><p><b>' + w[0] + "</b></p><p>" + w[1] + "</p></div>" + (w[2] ? btn("nav", "services", "Open Services") : btn("useend", i, "End task", "", 'aria-label="End ' + w[0] + '"')) + "</div>"; }).join("") : "")) +
-      card("Power plan", '<div class="row wrapx" role="group" aria-label="Power plan">' + ["Balanced", "High performance", "Ultimate performance", "Power saver"].map(function (p) { return btn("plan", p, p, "", 'aria-pressed="' + (S.plan === p) + '"'); }).join("") + '</div><p class="mut">High and Ultimate keep the CPU at higher clocks. Marginal on desktops, worse battery on laptops, and not a magic FPS switch.</p>') +
+      card("System protection", '<p class="mut">System Protection is on for this PC.</p><div class="row wrapx">' + btn("say", "The app creates a Windows restore point here.", "Create restore point") + btn("say", "The app lists the restore points saved by Windows.", "View restore points") + "</div>") +
+      card("Power plan", '<div class="row wrapx" role="group" aria-label="Power plan">' + ["Balanced", "High performance", "Ultimate performance", "Power saver"].map(function (p) { return btn("plan", p, p, "", 'aria-pressed="' + (S.plan === p) + '"'); }).join("") + '</div><p class="mut">High and Ultimate performance can use more power and shorten battery life.</p>') +
       card("Windows Update", '<div class="row wrapx">' + btn("say", "Updates pause for 7 days in the app.", "Pause 7 days") + btn("say", "Updates pause for 35 days in the app. Windows allows no more.", "Pause 35 days (max)") + "</div>") +
-      card("Battery health", dl([["Full charge", "51.2 of 60.0 Wh (85%)"], ["Charge cycles", "214"], ["Charge now", "74%"]])) + card("System protection", '<div class="row wrapx">' + btn("say", "The app creates a Windows restore point here.", "Create restore point") + "</div>");
+      "</div>" + card("Battery health", dl([["Full charge", "51.2 of 60.0 Wh (85%)"], ["Charge cycles", "214"], ["Charge now", "74%"]]));
   },
   cleanup: function () {
     var sel = pickBytes(), all = allBytes(), n = S.clean.filter(function (c) { return c.pick && c.size; }).length, w = function (b) { return 100 * b / DRIVE + "%"; }, busy = S.cleaning;
@@ -584,7 +586,7 @@ var P = {
   },
   repair: function () {
     var busy = S.con.state === "Running";
-    return head("Repair &amp; diagnostics", "Standard Windows repair tools. Output streams live in the console. One job runs at a time, and keeps running if you switch pages.") +
+    return head("Repair", "Standard Windows repair tools. Output streams live in the console. One job runs at a time, and keeps running if you switch pages.") +
       '<section class="card it"><span class="rc">' + ico("repair") + '</span><div class="gr"><p><b>Recommended repair</b></p><p>Repairs the Windows image with DISM RestoreHealth, then the system files with SFC. Needs internet.</p><p><small>15 to 40 min on a real PC, seconds here</small></p></div>' + btn("fix", "all", "Run recommended repair", "ac", busy ? "disabled" : "") + '</section><div class="rp"><section class="card"><div class="ct"><h4>Integrity</h4></div>' +
       D.repair.map(function (r, i) { return '<div class="ln"><div class="gr"><p><b>' + esc(r[0]) + "</b></p><p>" + esc(r[1]) + "</p><p><small>" + r[2] + "</small></p></div>" + btn("fix", i, "Run", "", (busy ? "disabled " : "") + 'aria-label="Run ' + esc(r[0]) + '"') + "</div>"; }).join("") + '</section><section class="term2" data-con></section></div>';
   },
@@ -623,6 +625,8 @@ var tick = function () {
 var keep = function (el, html) {
   var a = document.activeElement, sel = a && el.contains(a) ? (a.dataset.q !== undefined ? '[data-q="' + a.dataset.q + '"]' : a.dataset.a ? a.tagName + '[data-a="' + a.dataset.a + '"][data-v="' + CSS.escape(a.dataset.v || "") + '"]' : null) : null, at = sel && a.selectionStart;
   el.innerHTML = html;
+  var map = el.matches(".tm") ? el : el === pc && $(".tm", el);
+  if (map) $$("button", map).forEach(function (b, i) { b.tabIndex = i ? -1 : 0; });
   if (!sel) return;
   var b = $(sel, el);
   if (b && b.disabled) b = null;
@@ -890,7 +894,28 @@ root.addEventListener("input", function (e) {
   S.q[q] = e.target.value;
   if (q === "processes") rows(); else paint();
 });
+/* Tab enters a map once. Arrows choose the nearest block in that direction. */
+win.addEventListener("focusin", function (e) {
+  if (!e.target.matches(".tm button")) return;
+  $$("button", e.target.parentElement).forEach(function (b) { b.tabIndex = b === e.target ? 0 : -1; });
+});
 win.addEventListener("keydown", function (e) {
+  if (e.target.matches(".tm button") && /^Arrow(Up|Down|Left|Right)$/.test(e.key)) {
+    e.preventDefault();
+    var from = e.target.getBoundingClientRect(), best = Infinity, next;
+    var horizontal = e.key === "ArrowLeft" || e.key === "ArrowRight";
+    var sign = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
+    $$("button", e.target.parentElement).forEach(function (b) {
+      var r = b.getBoundingClientRect();
+      var dx = r.left + r.width / 2 - from.left - from.width / 2;
+      var dy = r.top + r.height / 2 - from.top - from.height / 2;
+      var advance = sign * (horizontal ? dx : dy);
+      var distance = advance + 2 * Math.abs(horizontal ? dy : dx);
+      if (advance > 1 && distance < best) { next = b; best = distance; }
+    });
+    if (next) next.focus();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (ov.hidden && !win.classList.contains("off")) acts.palette(); return; }
   if (e.key === "Escape") { if (!ov.hidden) { e.preventDefault(); e.stopPropagation(); closeOv(); } else if (S.menu) { var id = S.menu; e.preventDefault(); e.stopPropagation(); S.menu = ""; paint(); $('[data-a="menu"][data-v="' + id + '"]').focus({ preventScroll: true }); } else if (win.classList.contains("nav")) win.classList.remove("nav"); return; }
   if (e.target.id === "pgHost" && e.key === "Enter") { acts.ping(); return; }
