@@ -23,7 +23,7 @@
 
 **PowerX** is a native Windows control center: Task Manager, System Informer, Autoruns, a debloater and a tweak engine, unified into one WinUI 3 app. It treats deep system monitoring, *safe* configuration, and premium Windows-native design as equally important, and stays useful even if you never remove a single app.
 
-> **[PowerX 0.1.38](docs/releases/0.1.38.md) is an early milestone build.** This update checks that a setting still matches what you saw before changing it. It also improves startup scans, service restarts and duplicate searches, adds keyboard navigation to the storage map and makes better use of wide windows on the Tools page.
+> **Status: 0.1.38, an early milestone build.** This update checks that a setting still matches what you saw before changing it. It also improves startup scans, service restarts and duplicate searches, adds keyboard navigation to the storage map and makes better use of wide windows on the Tools page. [Read the release notes](docs/releases/0.1.38.md).
 
 <p align="center">
   <img src="site/assets/shot-home.png" width="49%" alt="Home: live CPU, memory and GPU with a top-processes list and recommendations" />
