@@ -26,7 +26,7 @@ public static partial class ProcessInspection
 {
     private const int ERROR_ACCESS_DENIED = 5;
     private const int ERROR_INVALID_PARAMETER = 87;
-    private const uint STILL_ACTIVE = 259;
+    internal const uint STILL_ACTIVE = 259;
 
     /// <summary>Follow a process across refreshes. An empty list means the sample failed.
     /// Only keep waiting across a gap if a start time identifies the process on its return.</summary>
@@ -59,7 +59,7 @@ public static partial class ProcessInspection
         }
         try
         {
-            if (GetExitCodeProcess(h, out uint code) && code != STILL_ACTIVE) return ProcessAccess.Exited;
+            if (ProcessNative.GetExitCodeProcess(h, out uint code) && code != STILL_ACTIVE) return ProcessAccess.Exited;
             if (startedAt is { } then && GetProcessTimes(h, out long created, out _, out _, out _) && created != then)
                 return ProcessAccess.Exited;
         }
@@ -264,10 +264,6 @@ public static partial class ProcessInspection
             .ThenBy(p => p.Pid)
             .ToList();
     }
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetExitCodeProcess(nint process, out uint exitCode);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

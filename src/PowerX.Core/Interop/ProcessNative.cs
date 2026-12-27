@@ -22,6 +22,10 @@ internal static partial class ProcessNative
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetExitCodeProcess(nint process, out uint exitCode);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetPriorityClass(nint handle, uint priorityClass);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]

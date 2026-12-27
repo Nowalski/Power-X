@@ -38,10 +38,21 @@ public static class ProcessActions
         [ProcessPriority.Realtime] = 0x00000100,
     };
 
-    public static ActionResult EndTask(int pid) => WithHandle(pid, ProcessNative.PROCESS_TERMINATE, h =>
-        ProcessNative.TerminateProcess(h, 0)
-            ? ActionResult.Ok
-            : ActionResult.Fail(Win32("End task")));
+    public static ActionResult EndTask(int pid) =>
+        WithHandle(pid, ProcessNative.PROCESS_TERMINATE | ProcessNative.PROCESS_QUERY_LIMITED_INFORMATION, Terminate);
+
+    /// <summary>
+    /// End the process behind the handle. While any program still holds a handle to a process that
+    /// has ended (its parent usually does), it can still be opened, and TerminateProcess answers
+    /// "access denied". That was reported as a process that could not be ended.
+    /// </summary>
+    private static ActionResult Terminate(nint h)
+    {
+        if (ProcessNative.TerminateProcess(h, 0)) return ActionResult.Ok;
+        string failure = Win32("End task");
+        return ActionResult.Fail(ProcessNative.GetExitCodeProcess(h, out uint code) && code != ProcessInspection.STILL_ACTIVE
+            ? AlreadyEnded : failure);
+    }
 
     /// <summary>
     /// Whether Windows marks the process as critical. Ending a critical process stops the whole
@@ -122,9 +133,9 @@ public static class ProcessActions
         // An unidentified parent also makes its descendants ambiguous. Check the whole tree
         // before ending any child, rather than falling back to an unchecked PID.
         if (order.Any(p => started.GetValueOrDefault(p) <= 0)) return ActionResult.Fail(UnknownIdentity);
-        var root = StartTimeOf(pid);
-        if (root is null) return ActionResult.Fail(UnknownIdentity);
-        if (!SameProcess(started[pid], root)) return ActionResult.Fail(Replaced);
+        // Says why when the root cannot be used: ended, access denied, or its ID reused.
+        var root = WithSameProcess(pid, started[pid], 0, _ => ActionResult.Ok, Replaced);
+        if (!root.Success) return root;
         var failures = 0;
         foreach (var p in order)
         {
@@ -325,8 +336,7 @@ public static class ProcessActions
     /// </para>
     /// </summary>
     public static ActionResult EndTask(int pid, long? startedAt) =>
-        WithSameProcess(pid, startedAt, ProcessNative.PROCESS_TERMINATE, h =>
-            ProcessNative.TerminateProcess(h, 0) ? ActionResult.Ok : ActionResult.Fail(Win32("End task")), Replaced);
+        WithSameProcess(pid, startedAt, ProcessNative.PROCESS_TERMINATE, Terminate, Replaced);
 
     /// <summary>As <see cref="EndTaskTree"/>, after checking the root is still the process the
     /// user picked (see <see cref="EndTask(int, long?)"/>).</summary>
