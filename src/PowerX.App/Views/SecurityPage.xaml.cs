@@ -320,8 +320,9 @@ public sealed partial class SecurityPage : Page
             {
                 sha256 = input.ToLowerInvariant();
             }
-            else if (File.Exists(input))
+            else if (await Task.Run(() => File.Exists(input)))   // a share that is gone answers slowly
             {
+                if (cts.IsCancellationRequested) return;
                 HashText.Text = "Hashing the file…";
                 HashText.Visibility = Visibility.Visible;
                 sha256 = await HashLookup.Sha256FileAsync(input, cts.Token);
@@ -331,6 +332,7 @@ public sealed partial class SecurityPage : Page
             }
             else
             {
+                if (cts.IsCancellationRequested) return;
                 Show(InfoBarSeverity.Warning, "Not found", "That is not a file on disk or a SHA-256 hash.");
                 return;
             }

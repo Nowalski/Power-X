@@ -276,11 +276,17 @@ public static class CleanupInsights
         return list;
     }
 
+    /// <summary>A time stamp .NET cannot hold throws, and ended the list for the whole folder.
+    /// As in the cleanup, such a file counts as new.</summary>
     private static DateTime Newest(FileInfo f)
     {
-        DateTime w = f.LastWriteTimeUtc;
-        if (OperatingSystem.IsWindows() && f.CreationTimeUtc > w) w = f.CreationTimeUtc;
-        return w;
+        try
+        {
+            DateTime w = f.LastWriteTimeUtc;
+            if (OperatingSystem.IsWindows() && f.CreationTimeUtc > w) w = f.CreationTimeUtc;
+            return w;
+        }
+        catch (ArgumentOutOfRangeException) { return DateTime.MaxValue; }
     }
 
     private static void Offer(PriorityQueue<CleanupPreviewItem, long> top, CleanupPreviewItem item, int count)
