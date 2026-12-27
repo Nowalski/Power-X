@@ -325,9 +325,8 @@ public sealed partial class HomePage : Page
             // The GPU page's words: an engine's name alone read as busy when everything was idle.
             // Without "busiest: ", which would widen this tile's text and put its chart out of line.
             string busiest = GpuEngineList.Busiest(gpu.Engines).Replace("busiest: ", "");
-            GpuDetail.Text = busiest.Length > 0
-                ? $"{busiest} · VRAM {Fmt.Bytes(gpu.DedicatedMemoryUsed)}"
-                : $"VRAM {Fmt.Bytes(gpu.DedicatedMemoryUsed)}";
+            string memory = GpuPage.MemoryText(gpu.DedicatedMemoryUsed, 0, gpu.SharedMemoryUsed);
+            GpuDetail.Text = busiest.Length > 0 ? $"{busiest} · {memory}" : memory;
             GpuSpark.SetData(hub.GpuHistory.ToArray(), 100);
         }
         else if (hub.LastGpu is not null)

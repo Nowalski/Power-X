@@ -216,13 +216,18 @@ public sealed partial class GpuPage : Page
             AdaptersSection.Visibility = Visibility.Visible;
             refs.Bar.Value = au.UtilizationPercent;
             refs.Percent.Text = $"{au.UtilizationPercent:0}%";
-            refs.Vram.Text = au.DedicatedMemoryTotal > 0
-                ? $"VRAM {Fmt.Bytes(au.DedicatedMemoryUsed)} / {Fmt.Bytes(au.DedicatedMemoryTotal)}"
-                : $"VRAM {Fmt.Bytes(au.DedicatedMemoryUsed)}";
+            refs.Vram.Text = MemoryText(au.DedicatedMemoryUsed, au.DedicatedMemoryTotal, au.SharedMemoryUsed);
             string top = GpuEngineList.Busiest(au.Engines);
             refs.Engine.Text = top.Length > 0 ? top : "idle";
         }
     }
+
+    /// <summary>One line on a GPU's memory. One without any of its own works in the PC's memory, and
+    /// "VRAM 0 B" read as nothing in use.</summary>
+    internal static string MemoryText(ulong used, ulong total, ulong shared) =>
+        total > 0 ? $"VRAM {Fmt.Bytes(used)} / {Fmt.Bytes(total)}"
+        : used > 0 || shared == 0 ? $"VRAM {Fmt.Bytes(used)}"
+        : $"shared {Fmt.Bytes(shared)}";
 
     private void ShowNoData(string reason)
     {
@@ -275,7 +280,7 @@ public sealed partial class GpuPage : Page
 
         SyncEngines(engines);
 
-        VramText.Text = total > 0 ? $"{Fmt.Bytes(used)} / {Fmt.Bytes(total)}" : Fmt.Bytes(used);
+        VramText.Text = total > 0 ? $"{Fmt.Bytes(used)} / {Fmt.Bytes(total)}" : used > 0 ? Fmt.Bytes(used) : "None";
         VramBar.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;   // no total, no share to draw
         VramBar.Value = total > 0 ? Math.Clamp(100.0 * used / total, 0, 100) : 0;
         SharedText.Text = $"Shared memory in use: {Fmt.Bytes(shared)}";
