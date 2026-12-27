@@ -191,7 +191,7 @@ public sealed partial class ServicesPage : Page
     {
         if (Services.DemoData.RefuseChanges()) return;
         try { Services.SystemTools.OpenConsole("services.msc"); }
-        catch (Exception ex) { App.Log("services.msc", ex); }
+        catch (Exception ex) { App.Log("services.msc", ex); _ = Services.Dialogs.InfoAsync("Could not open Windows' Services", ex.Message, XamlRoot); }
     }
 
     private async Task Run(ServiceVm vm, Func<PowerX.Core.Processes.ActionResult> op, string verb)

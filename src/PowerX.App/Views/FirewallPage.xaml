@@ -46,7 +46,7 @@
                 <ComboBoxItem Content="Outbound" />
             </ComboBox>
             <ToggleButton x:Name="ReviewOnly" Grid.Column="2" Content="Worth a look" Click="Toggle_Click" />
-            <Button x:Name="RefreshButton" Grid.Column="3" Content="Refresh" Click="Refresh_Click" />
+            <Button x:Name="RefreshButton" AllowFocusWhenDisabled="True" Grid.Column="3" Content="Refresh" Click="Refresh_Click" />
             <Button x:Name="MoreButton" Grid.Column="4" Padding="8,5" VerticalAlignment="Stretch"
                     AutomationProperties.Name="More firewall actions" ToolTipService.ToolTip="More">
                 <FontIcon Glyph="&#xE712;" FontSize="14" />
@@ -63,7 +63,7 @@
         <TextBlock x:Name="EmptyText" Grid.Row="2" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                    VerticalAlignment="Top" Margin="2,4,0,0" Visibility="Collapsed" />
 
-        <ListView Grid.Row="2" Grid.ColumnSpan="2" Padding="0,0,16,0" x:Name="List" SelectionMode="None" ShowsScrollingPlaceholders="True">
+        <ListView Grid.Row="2" Grid.ColumnSpan="2" Padding="0,0,16,0" x:Name="List" AutomationProperties.Name="Firewall rules" SelectionMode="None" ShowsScrollingPlaceholders="True">
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />

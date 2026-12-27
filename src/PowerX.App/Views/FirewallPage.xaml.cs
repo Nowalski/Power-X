@@ -43,7 +43,7 @@ public sealed partial class FirewallPage : Page
     {
         if (DemoData.RefuseChanges()) return;
         try { SystemTools.OpenConsole("wf.msc"); }
-        catch (Exception ex) { App.Log("Firewall.Open", ex); }
+        catch (Exception ex) { App.Log("Firewall.Open", ex); _ = Dialogs.InfoAsync("Could not open Windows' firewall console", ex.Message, XamlRoot); }
     }
 
     // Exceptions (a file held open by Excel, a folder that cannot be written) are reported
