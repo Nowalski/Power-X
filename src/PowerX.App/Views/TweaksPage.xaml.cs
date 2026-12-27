@@ -592,6 +592,10 @@ public sealed partial class TweaksPage : Page
 
             var r = await Task.Run(() => _engine.Execute(id, action, expectedState: current));
             rec = new TweakRecordView(r.Success, r.Message, r.PreviousState, r.ResultingState);
+            // The page reads every tweak again after this, which takes a moment. A second flip of the
+            // switch in that time was compared with the old state, dropped, and then flipped back.
+            if (Enum.TryParse<TweakState>(r.ResultingState, out var now))
+                _statuses = _statuses.Select(s => s.Definition.Id == id ? s with { State = now } : s).ToList();
         }
         catch (Exception ex)
         {
