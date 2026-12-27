@@ -72,7 +72,7 @@ public static partial class SafeFile
         string tmp = Path.Combine(dir, Path.GetFileName(target) + "." + Guid.NewGuid().ToString("N")[..12] + ".tmp");
         using (var h = CreateFile(tmp, GENERIC_WRITE | SYNCHRONIZE, 0, 0, CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT, 0))
         {
-            if (h.IsInvalid) throw new IOException($"Could not create {tmp} (error {Marshal.GetLastPInvokeError()}).");
+            if (h.IsInvalid) throw CreateError(Marshal.GetLastPInvokeError(), Path.GetFullPath(target));
             try
             {
                 RandomAccess.Write(h, new UTF8Encoding(false).GetBytes(text), 0);
@@ -90,6 +90,22 @@ public static partial class SafeFile
                 throw;
             }
         }
+    }
+
+    /// <summary>
+    /// The exception for a temp file that could not be created: the same types File.WriteAllText
+    /// throws, naming the file the user asked for. It was a plain IOException with the random temp
+    /// name and "error 5", so an export into a protected folder no longer said to pick another.
+    /// </summary>
+    internal static Exception CreateError(int error, string target)
+    {
+        int hresult = unchecked((int)0x80070000) | (error & 0xFFFF);
+        return error switch
+        {
+            5 => new UnauthorizedAccessException($"Access to {target} was denied."),   // ERROR_ACCESS_DENIED
+            3 => new DirectoryNotFoundException($"The folder of {target} was not found."),   // ERROR_PATH_NOT_FOUND
+            _ => new IOException($"{Marshal.GetPInvokeErrorMessage(error).Trim()} ({target})", hresult),
+        };
     }
 
     /// <summary>Replace an export without writing into an existing file or following a link at
