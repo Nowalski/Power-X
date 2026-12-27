@@ -53,7 +53,7 @@ public sealed partial class EventLogPage : Page
         try
         {
             reading = Services.DemoData.Active
-                ? new EventReading(Services.DemoData.EventGroups())
+                ? new EventReading([.. Services.DemoData.EventGroups().Where(g => warnings || g.Level != EventLevel2.Warning)])
                 : await EventLogBrowser.ReadAsync(window, warnings, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

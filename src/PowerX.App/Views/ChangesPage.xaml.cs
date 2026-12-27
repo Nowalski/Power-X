@@ -255,7 +255,7 @@ public sealed partial class ChangesPage : Page
 
     private async void Snap_Click(object sender, RoutedEventArgs e)
     {
-        if (Services.DemoData.Active) return;
+        if (Services.DemoData.RefuseChanges()) return;
         SnapButton.IsEnabled = false;
         SnapButton.Content = "Taking snapshot…";
         try
