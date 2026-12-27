@@ -123,6 +123,16 @@ public static partial class DuplicateFinder
         return new DuplicateResult(groups, complete, unreadable, Interlocked.Read(ref bytesRead));
     }
 
+    /// <summary>Whether a copy besides <paramref name="path"/> is still there at the same size. The
+    /// result can be hours old when a copy is removed, and the one meant to stay may be gone or
+    /// rewritten by then.</summary>
+    public static bool AnotherCopyRemains(DuplicateGroup group, string path) => group.Paths.Any(p =>
+    {
+        if (p.Equals(path, StringComparison.OrdinalIgnoreCase)) return false;
+        try { return new FileInfo(OperatingSystem.IsWindows() ? CleanupScanner.VerbatimPath(p) : p) is { Exists: true } f && f.Length == group.Size; }
+        catch (Exception) { return false; }
+    });
+
     private static FileStream Open(string path, FileOptions options) =>
         new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, options);
 

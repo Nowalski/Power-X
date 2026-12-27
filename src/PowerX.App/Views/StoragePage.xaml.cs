@@ -69,7 +69,7 @@ public sealed partial class StoragePage : Page
         // The drive or folder scanned last time is offered (and scanned) first.
         string last = StorageSession.LastRoot;
         int lastIndex = last.Length == 0 ? -1 : roots.FindIndex(r => r.TrimEnd('\\').Equals(last.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
-        if (last.Length > 0 && lastIndex < 0 && (DemoData.Active || System.IO.Directory.Exists(last)))
+        if (last.Length > 0 && lastIndex < 0 && (DemoData.Active || IsNetworkPath(last) || System.IO.Directory.Exists(last)))
         {
             RootBox.Items.Add(last);
             lastIndex = RootBox.Items.Count - 1;
@@ -149,10 +149,24 @@ public sealed partial class StoragePage : Page
 
     private void Stop_Click(object sender, RoutedEventArgs e) => StorageSession.StopScan();
 
-    private void StartScan(string path, bool force = false)
+    /// <summary>A share can take half a minute to not answer; it is never asked on the UI thread.</summary>
+    private static bool IsNetworkPath(string path) => path.StartsWith(@"\\", StringComparison.Ordinal);
+
+    private int _scanAsked;
+
+    private async void StartScan(string path, bool force = false)
     {
+        int asked = ++_scanAsked;
         if (path.Length == 2 && path[1] == ':') path += "\\";   // "D:" means the drive, not its current folder
-        if (!DemoData.Active && !System.IO.Directory.Exists(path))
+        bool exists = DemoData.Active;
+        if (!exists && IsNetworkPath(path))
+        {
+            Summary.Text = $"Looking for {path}\u2026";
+            exists = await Task.Run(() => System.IO.Directory.Exists(path));
+            if (asked != _scanAsked) return;   // another drive or folder was picked meanwhile
+        }
+        else if (!exists) exists = System.IO.Directory.Exists(path);
+        if (!exists)
         {
             Summary.Text = $"\u201C{path}\u201D is not a folder this PC can open. Pick a drive from the list or type a full path.";
             return;
@@ -184,14 +198,30 @@ public sealed partial class StoragePage : Page
         StorageSession.NameFilter = "";
         // The row (or crumb, or Up at the top) that had the keyboard focus is gone after this,
         // which sent the next Tab back to the start of the window: go on from the first row.
+        RaiseKeepingFocus();
+    }
+
+    /// <summary>Redraw a list the focused control is about to vanish from, and put the keyboard on
+    /// the first row of the new one.</summary>
+    private void RaiseKeepingFocus()
+    {
         bool keyboard = XamlRoot is not null
             && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is Control { FocusState: FocusState.Keyboard };
         StorageSession.Raise();
         if (keyboard) DispatcherQueue.TryEnqueue(() =>
         {
-            if (List.Children.OfType<Button>().FirstOrDefault() is { } first) first.Focus(FocusState.Keyboard);
+            if (List.Children.Select(RowButton).FirstOrDefault(b => b is not null) is { } first) first.Focus(FocusState.Keyboard);
             else if (UpButton.IsEnabled) UpButton.Focus(FocusState.Keyboard);
+            else FilesTab.Focus(FocusState.Keyboard);
         });
+    }
+
+    /// <summary>The largest files of one type, from its block on the map or its row.</summary>
+    private void ShowLargestOf(FileCategory category)
+    {
+        StorageSession.TypeFilter = category;
+        StorageSession.View = StorageView.LargestFiles;
+        RaiseKeepingFocus();
     }
 
     private void View_Click(object sender, RoutedEventArgs e)
@@ -260,7 +290,7 @@ public sealed partial class StoragePage : Page
         StorageSession.TypeFilter = null;
         StorageSession.MinBytes = 0;
         StorageSession.NameFilter = "";
-        StorageSession.Raise();
+        RaiseKeepingFocus();   // the link that was pressed goes away with the filters
     }
 
     private void Dupes_Click(object sender, RoutedEventArgs e)
@@ -277,9 +307,7 @@ public sealed partial class StoragePage : Page
                 Navigate(dir.Index);
                 break;
             case FileCategory category:
-                StorageSession.TypeFilter = category;
-                StorageSession.View = StorageView.LargestFiles;
-                StorageSession.Raise();
+                ShowLargestOf(category);
                 break;
         }
     }
@@ -802,12 +830,7 @@ public sealed partial class StoragePage : Page
             var card = CardButton(grid, $"{c.Label}: show the largest");
             ToolTipService.SetToolTip(card, $"{Fmt.Bytes((ulong)c.Bytes)} in {c.Files:N0} file{(c.Files == 1 ? "" : "s")}. Click to show the largest {c.Label.ToLowerInvariant()} below this folder");
             var category = c.Category;
-            card.Click += (_, _) =>
-            {
-                StorageSession.TypeFilter = category;
-                StorageSession.View = StorageView.LargestFiles;
-                StorageSession.Raise();
-            };
+            card.Click += (_, _) => ShowLargestOf(category);
             List.Children.Add(card);
         }
         List.Children.Add(Muted("By file extension. Click a type to see its largest files."));
@@ -1262,14 +1285,25 @@ public sealed partial class StoragePage : Page
         string what = isDir && item is not null
             ? $"{Fmt.Bytes((ulong)Math.Max(0, size))} in {item.Files:N0} file{(item.Files == 1 ? "" : "s")}"
             : Fmt.Bytes((ulong)Math.Max(0, size));
+        long online = item?.OnlineOnly ?? 0;
+        // "0 B" for a cloud file that is not on this PC says nothing about what is deleted.
+        if (item is { IsOnlineOnly: true }) what = $"{Fmt.Bytes((ulong)online)}, online-only";
+        bool onlyCopy = StorageSession.View == StorageView.Duplicates
+            && StorageSession.Duplicates?.Groups.FirstOrDefault(g => g.Paths.Contains(path)) is { } group
+            && !await Task.Run(() => DuplicateFinder.AnotherCopyRemains(group, path));
         var text = new StackPanel { Spacing = 8, MaxWidth = 460 };
         text.Children.Add(new TextBlock { Text = path, Style = (Style)AppResources.Get("MonoStyle"), TextWrapping = TextWrapping.Wrap });
         text.Children.Add(new TextBlock
         {
-            Text = $"{what}. You can restore it from the Recycle Bin. If Windows cannot recycle it (too big for the bin, " +
-                   "or a drive without one), it asks before deleting it for good.",
+            Text = $"{what}. {StorageSafety.RestoreNote(size, online)}",
             TextWrapping = TextWrapping.Wrap,
         });
+        if (onlyCopy)
+            text.Children.Add(new TextBlock
+            {
+                Text = "The other copies have been removed or changed since the search, so this may be the only one left.",
+                TextWrapping = TextWrapping.Wrap, Foreground = AppResources.Brush("SystemFillColorCautionBrush"),
+            });
         if (!await Dialogs.ConfirmAsync($"Send \u201C{name}\u201D to the Recycle Bin?", text, "Send to Recycle Bin", destructive: true, root: XamlRoot))
             return;
         // Checked again after the question: another item may have started while it was open.
@@ -1300,8 +1334,11 @@ public sealed partial class StoragePage : Page
         // (the old index would take an unrelated folder's figures out of the new tree).
         if (StorageSession.Tree is { } tree && tree.Find(path) is { } found) tree.MarkRemoved(found);
         StorageSession.Forget(path);
-        StorageSession.RecycleResult = ($"Sent \u201C{name}\u201D to the Recycle Bin",
-            $"{what}. The space comes back when the Recycle Bin is emptied; until then you can restore it from there.", false);
+        StorageSession.RecycleResult = item is { IsOnlineOnly: true }
+            ? ($"Deleted \u201C{name}\u201D", $"{what}. It is also gone from the cloud; look for it in the recycle bin on the cloud service's website.", false)
+            : ($"Sent \u201C{name}\u201D to the Recycle Bin",
+                $"{what}. The space comes back when the Recycle Bin is emptied; until then you can restore it from there."
+                + (online > 0 ? " Its online-only files are in the cloud service's recycle bin instead." : ""), false);
         _contentKey = null;
         int focused = FocusedRow();
         StorageSession.Raise();
@@ -1324,15 +1361,17 @@ public sealed partial class StoragePage : Page
     {
         for (int i = Math.Min(index, List.Children.Count - 1); i >= 0; i--)
         {
-            Button? target = List.Children[i] switch
-            {
-                Button card => card,
-                Border { Child: Grid grid } => grid.Children.OfType<Button>().FirstOrDefault(),
-                _ => null,
-            };
-            if (target is not null) { target.Focus(FocusState.Keyboard); return; }
+            if (RowButton(List.Children[i]) is { } target) { target.Focus(FocusState.Keyboard); return; }
         }
     }
+
+    /// <summary>What the keyboard can reach in a row: the row itself, or a file row's More button.</summary>
+    private static Button? RowButton(UIElement row) => row switch
+    {
+        Button card => card,
+        Border { Child: Grid grid } => grid.Children.OfType<Button>().FirstOrDefault(),
+        _ => null,
+    };
 
     /// <summary>The shell's file operations expect a single-threaded apartment, and moving a big
     /// folder takes a while: run it on its own STA thread instead of the UI thread.</summary>

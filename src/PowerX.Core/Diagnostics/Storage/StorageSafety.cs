@@ -115,6 +115,22 @@ public static partial class StorageSafety
         return null;
     }
 
+    /// <summary>
+    /// What the question before Send to Recycle Bin says about getting the item back.
+    /// Online-only cloud files (<paramref name="onlineOnlyBytes"/>) are not on this PC, so they
+    /// do not end up in its Recycle Bin: deleting one deletes it from the cloud and every other
+    /// device, and only the cloud service's own recycle bin has it, for a limited time.
+    /// </summary>
+    public static string RestoreNote(long localBytes, long onlineOnlyBytes)
+    {
+        const string bin = "restore it from the Recycle Bin. If Windows cannot recycle it (too big for the bin, or a drive without one), it asks before deleting it for good.";
+        const string cloud = "Deleting online-only files also removes them from the cloud and from your other devices. "
+            + "They do not go to this PC's Recycle Bin; look for them in the recycle bin on the cloud service's website (OneDrive keeps them for a limited time).";
+        if (onlineOnlyBytes <= 0) return "You can " + bin;
+        return localBytes <= 0 ? $"All of it ({CleanupScanner.FormatBytes(onlineOnlyBytes)}) is online-only. {cloud}"
+            : $"Another {CleanupScanner.FormatBytes(onlineOnlyBytes)} is online-only. {cloud} For the rest: you can {bin}";
+    }
+
     /// <summary>Compare paths with one separator and no trailing one.</summary>
     private static string Norm(string p) => p.Replace('/', '\\').TrimEnd('\\');
 

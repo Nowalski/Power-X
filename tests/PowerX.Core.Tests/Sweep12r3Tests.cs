@@ -41,4 +41,27 @@ public class Sweep12r3Tests : IDisposable
         }
         finally { Registry.CurrentUser.DeleteSubKeyTree(sub, throwOnMissingSubKey: false); }
     }
+
+    [Fact]
+    public void Online_only_files_are_not_promised_back_from_the_recycle_bin()
+    {
+        StorageSafety.RestoreNote(5_000, 0).Should().StartWith("You can restore it from the Recycle Bin").And.NotContain("cloud");
+        StorageSafety.RestoreNote(0, 2048).Should().Contain("All of it (2 KB) is online-only").And.NotContain("You can restore it");
+        StorageSafety.RestoreNote(5_000, 2048).Should().Contain("Another 2 KB is online-only").And.Contain("other devices")
+            .And.Contain("For the rest: you can restore it");
+    }
+
+    [Fact]
+    public void A_duplicate_whose_other_copy_went_or_changed_is_the_only_one_left()
+    {
+        string a = Path.Combine(_root, "a.bin"), b = Path.Combine(_root, "b.bin");
+        File.WriteAllBytes(a, new byte[10]);
+        File.WriteAllBytes(b, new byte[10]);
+        var group = new DuplicateGroup(10, [a, b]);
+        DuplicateFinder.AnotherCopyRemains(group, a).Should().BeTrue();
+        File.WriteAllBytes(b, new byte[11]);
+        DuplicateFinder.AnotherCopyRemains(group, a).Should().BeFalse();
+        File.Delete(b);
+        DuplicateFinder.AnotherCopyRemains(group, a).Should().BeFalse();
+    }
 }
