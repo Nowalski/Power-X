@@ -94,7 +94,8 @@ public static class NetTools
                 string name = "";
                 if (reply.Address is not null && !reply.Address.Equals(IPAddress.Any))
                 {
-                    try { name = (await Dns.GetHostEntryAsync(reply.Address.ToString(), ct)).HostName; } catch { }
+                    // A router's name can take a dozen seconds to not be found, on every hop.
+                    try { name = (await Dns.GetHostEntryAsync(reply.Address.ToString(), ct).WaitAsync(TimeSpan.FromSeconds(3), ct)).HostName; } catch { }
                 }
                 onLine(HopLine(ttl, reply.Status, reply.RoundtripTime, clock.ElapsedMilliseconds, reply.Address, name));
                 if (reply.Status == IPStatus.Success) { onLine("\nTrace complete."); return; }
@@ -108,6 +109,7 @@ public static class NetTools
                 onLine($"{ttl,2}  *  {ex.Message}");
             }
         }
+        if (!ct.IsCancellationRequested) onLine($"\nStopped after 30 hops without an answer from {host}.");
     }
 
     /// <summary>
