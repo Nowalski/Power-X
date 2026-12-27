@@ -97,6 +97,9 @@ public sealed class Treemap : Grid
                 {
                     Content = cell, Tag = item, Padding = new Thickness(0), BorderThickness = new Thickness(0),
                     MinWidth = 0, MinHeight = 0, Background = clear, FocusVisualMargin = new Thickness(-2),
+                    // A click opens a block without taking the focus. The map is drawn again soon after,
+                    // which removes the block, and Windows then moved the focus somewhere else.
+                    AllowFocusOnInteraction = false,
                 };
                 button.PointerEntered += (_, _) => cell.BorderBrush = white;
                 button.PointerExited += (_, _) => cell.BorderBrush = clear;
