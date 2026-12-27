@@ -283,7 +283,9 @@ public static class SystemReport
             { ReverseDirection = true };
             using var reader = new EventLogReader(q);
             int seen = 0;
-            for (EventRecord? e = SafeRead(reader); e is not null && seen < 4000; e = SafeRead(reader), seen++)
+            // A read that fails goes to the catch below: treated as the end of the log, it made
+            // a log that broke off at once read as "No errors".
+            for (EventRecord? e = reader.ReadEvent(); e is not null && seen < 4000; e = reader.ReadEvent(), seen++)
             {
                 using (e)
                 {
@@ -298,12 +300,6 @@ public static class SystemReport
             return (counts, null);
         }
         catch (Exception ex) { return (counts, $"Could not read the {logName} log: {ex.Message}"); }
-    }
-
-    private static EventRecord? SafeRead(EventLogReader reader)
-    {
-        try { return reader.ReadEvent(); }
-        catch (Exception) { return null; }
     }
 
     private static string Crashes(TimeSpan window)
