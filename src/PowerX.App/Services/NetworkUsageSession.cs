@@ -30,6 +30,9 @@ internal static class NetworkUsageSession
         return Task.Run(Reconcile);
     }
 
+    /// <summary>For a user already counted whose session was stopped from outside: a new one.</summary>
+    public static Task<NetworkUsageEtw?> RenewAsync() => Task.Run(Reconcile);
+
     /// <summary>Drop a user; the session stops when nobody is left.</summary>
     public static void Release()
     {

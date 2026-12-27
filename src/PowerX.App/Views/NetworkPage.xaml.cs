@@ -10,8 +10,14 @@ using PowerX.Core.Telemetry;
 
 namespace PowerX.App.Views;
 
-public sealed record ConnVm(string Name, string Proto, string Local, string Remote, string State, NetworkConnection Source);
-public sealed record ListenVm(string Port, string Proto, string Process, string Bound, string Reach, Brush ReachBrush, NetworkConnection Source);
+public sealed record ConnVm(string Name, string Proto, string Local, string Remote, string State, NetworkConnection Source)
+{
+    public string MenuName => $"More actions for {Name}, {Remote}";
+}
+public sealed record ListenVm(string Port, string Proto, string Process, string Bound, string Reach, Brush ReachBrush, NetworkConnection Source)
+{
+    public string MenuName => $"More actions for {Process}, port {Port}";
+}
 public sealed record ProcNetVm(string Name, string Down, string Up, string Total);
 
 public sealed partial class NetworkPage : Page
@@ -77,7 +83,7 @@ public sealed partial class NetworkPage : Page
         {
             // One shared session for the app (see NetworkUsageSession); this page is one user of it.
             _holdsNetUsage = true;
-            _ = AttachNetUsageAsync();
+            _ = AttachNetUsageAsync(NetworkUsageSession.AcquireAsync());
         }
         else
         {
@@ -102,10 +108,10 @@ public sealed partial class NetworkPage : Page
     /// <summary>This page counts as a user of the shared ETW session.</summary>
     private bool _holdsNetUsage;
 
-    private async Task AttachNetUsageAsync()
+    private async Task AttachNetUsageAsync(Task<PowerX.Core.Telemetry.NetworkUsageEtw?> session)
     {
         PowerX.Core.Telemetry.NetworkUsageEtw? etw;
-        try { etw = await NetworkUsageSession.AcquireAsync(); }
+        try { etw = await session; }
         catch (Exception ex) { App.Log("Network.Etw", ex); etw = null; }
         if (!_onPage) return;
         _netUsage = etw;
@@ -217,7 +223,9 @@ public sealed partial class NetworkPage : Page
             $"Since {ChartMath.SinceText(hub.NetDownSession.Since, DateTimeOffset.Now)}   down avg {Fmt.Rate(hub.NetDownSession.Mean)}, peak {Fmt.Rate(hub.NetDownSession.Max)}"
             + $"  ·  up avg {Fmt.Rate(hub.NetUpSession.Mean)}, peak {Fmt.Rate(hub.NetUpSession.Max)}");
 
-        if (refresh || Interfaces.Visibility == Visibility.Collapsed) RebuildInterfaces(net);
+        // Every time, like the figures at the top: on every third sample only, a card said "down
+        // 5 KB/s" under a total of 0/s. It rebuilds nothing while the adapters are the same.
+        RebuildInterfaces(net);
         Interfaces.Visibility = Visibility.Visible;
     }
 
@@ -248,7 +256,13 @@ public sealed partial class NetworkPage : Page
             ProcNetSummary.Text = "Live per-process throughput from an ETW session (needs administrator rights).";
             return;
         }
-        if (_netUsage is not { Running: true } etw) return;
+        if (_netUsage is { Running: false })
+        {
+            // Another tool stopped the trace. The list stayed as it was then, rates and all.
+            _netUsage = null;
+            _ = AttachNetUsageAsync(NetworkUsageSession.RenewAsync());
+        }
+        if (_netUsage is not { } etw) return;
 
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         double secs = Math.Max(0.5, System.Diagnostics.Stopwatch.GetElapsedTime(_lastNetAt, now).TotalSeconds);
@@ -544,6 +558,7 @@ public sealed partial class NetworkPage : Page
                 {
                     IsOn = enabled, OnContent = "Enabled", OffContent = "Disabled",
                     VerticalAlignment = VerticalAlignment.Center, Tag = a, MinWidth = 0,
+                    AllowFocusWhenDisabled = true,
                 };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, a.Name);
                 toggle.Toggled += AdapterToggle_Toggled;
