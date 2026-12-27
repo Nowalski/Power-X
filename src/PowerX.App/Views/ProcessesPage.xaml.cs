@@ -736,7 +736,10 @@ public sealed partial class ProcessesPage : Page
     private async void List_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (!_lineByKey.TryGetValue(_selectedKey, out var line)) return;
-        if (e.OriginalSource is ListViewItem item && List.ItemFromContainer(item) is ProcessRow focused
+        // Only for the keyboard's own focus. After a click the focus stays on that place in the list,
+        // which shows another process once the order changes, while the clicked one keeps the highlight:
+        // the keys act on the highlighted one, as the buttons above do, and the question names it.
+        if (e.OriginalSource is ListViewItem { FocusState: FocusState.Keyboard } item && List.ItemFromContainer(item) is ProcessRow focused
             && (focused.IsSection || focused.Key != line.Key)) return;
         // A held Enter or Delete repeats: it queued one dialog per repeat.
         if (e.KeyStatus.WasKeyDown && e.Key is VirtualKey.Enter or VirtualKey.Delete) return;
@@ -804,11 +807,15 @@ public sealed partial class ProcessesPage : Page
     private void Filter_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (!_loaded) return;
-        _filter = Filter.Text.Trim();
+        string filter = Filter.Text.Trim();
+        if (filter == _filter) return;
+        _filter = filter;
         // While frozen the filter works on the frozen snapshot, as sorting does, so the values
         // stay the ones that were frozen.
         if (FreezeButton.IsChecked == true && _shownSnap is { } frozen) Render(frozen, resort: true);
         else OnTick(null, EventArgs.Empty);
+        // What matches starts at the top, not where the longer list had been scrolled to.
+        if (_rows.Count > 0) List.ScrollIntoView(_rows[0], ScrollIntoViewAlignment.Leading);
     }
 
     private void Freeze_Click(object sender, RoutedEventArgs e)
@@ -1209,14 +1216,18 @@ public sealed partial class ProcessesPage : Page
                 : await Confirm($"End {row.Display}?",
                     $"All {members.Count} {row.Name} processes are ended. Unsaved work in this program will be lost.", "End task");
             if (!go) return;
-            ActionResult? failed = null;
-            int failures = 0;
-            foreach (var (pid, started) in members)
+            var (failures, failed) = await Task.Run(() =>
             {
-                var r = ProcessActions.EndTask(pid, started);
-                // A helper that quit when its parent was ended is gone, which is what was asked.
-                if (!ProcessActions.Ended(r)) { failures++; failed ??= r; }
-            }
+                ActionResult? first = null;
+                int count = 0;
+                foreach (var (pid, started) in members)
+                {
+                    var r = ProcessActions.EndTask(pid, started);
+                    // A helper that quit when its parent was ended is gone, which is what was asked.
+                    if (!ProcessActions.Ended(r)) { count++; first ??= r; }
+                }
+                return (count, first);
+            });
             if (failed is { } f)
                 Report(new ActionResult(false, $"{failures} of {members.Count} processes could not be ended. {f.Message}"), "End task");
             return;
@@ -1235,7 +1246,7 @@ public sealed partial class ProcessesPage : Page
     {
         if (_menuTarget is not { } row || await DemoBlocked()) return;
         if (TelemetryHub.Instance.LastProcesses is not { } snap) return;
-        bool ok = ProcessActions.TreeHasCritical(row.Pid, snap)
+        bool ok = await Task.Run(() => ProcessActions.TreeHasCritical(row.Pid, snap))
             ? await ConfirmCritical("This tree includes a critical Windows process",
                 $"{row.Name} or one of its child processes is critical to Windows. Ending the tree "
                 + "makes Windows stop or restart immediately. Unsaved work in every open program is lost.", "End tree")
@@ -1243,7 +1254,7 @@ public sealed partial class ProcessesPage : Page
         if (!ok) return;
         // Only the tree checked for critical processes was confirmed. Core rechecks the start
         // time of each member, so a newly arrived process never takes an old one's place.
-        Report(ProcessActions.EndTaskTree(row.Pid, snap, row.StartedAt), "End process tree");
+        Report(await Task.Run(() => ProcessActions.EndTaskTree(row.Pid, snap, row.StartedAt)), "End process tree");
     }
 
     private async void Suspend_Click(object sender, RoutedEventArgs e)
