@@ -274,7 +274,10 @@ public static class AutostartHijacks
         Add(CheckShell(v.UserShell, UserWinlogonKey, v.WindowsDir));
         Add(CheckUserinit(v.Userinit, v.WindowsDir));
         list.AddRange(CheckDebuggers(v.Debuggers, IfeoKey));
-        list.AddRange(CheckDebuggers(v.Debuggers32, IfeoKey32));
+        // Since Windows 7 the 32-bit view of this key is the same key, so every entry was listed
+        // twice. Only one that the 64-bit view does not have is worth a second line.
+        list.AddRange(CheckDebuggers(v.Debuggers32.Where(e => !v.Debuggers.Any(d =>
+            string.Equals(d.Image, e.Image, StringComparison.OrdinalIgnoreCase) && d.Debugger == e.Debugger)), IfeoKey32));
         Add(CheckAppInit(v.AppInitDlls, v.LoadAppInitDlls, WindowsKey));
         Add(CheckAppInit(v.AppInitDlls32, v.LoadAppInitDlls32, WindowsKey32));
         list.AddRange(CheckAppCert(v.AppCertDlls));
