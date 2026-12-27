@@ -27,6 +27,10 @@ public sealed class NetworkMetricsProvider
     // Uptime, not the wall clock: when the clock was set back (time sync, dual boot) the age went
     // negative and the adapter list stayed frozen until the clock had caught up.
     private long _nicsAtMs;
+    // Adapters whose counters failed on the last try. The first failure usually means the adapter
+    // is gone (VPN closed, dongle pulled), so the list is read again on the next sample; one that
+    // keeps failing does not cost an enumeration every tick.
+    private readonly HashSet<string> _failing = new(StringComparer.OrdinalIgnoreCase);
 
     // What an enumerated interface reports about itself apart from its counters: names, MAC and
     // addresses. Windows captures all of it when the interface object is made, so it cannot
@@ -66,13 +70,19 @@ public sealed class NetworkMetricsProvider
             var nics = Interfaces();
             var infos = _info;
             int unreadActive = 0;
+            bool newlyFailing = false;
             for (int k = 0; k < nics.Length; k++)
             {
                 var nic = nics[k];
                 IPInterfaceStatistics stats;
-                try { stats = nic.GetIPStatistics(); }
+                try
+                {
+                    stats = nic.GetIPStatistics();
+                    _failing.Remove(nic.Id);
+                }
                 catch (NetworkInformationException)
                 {
+                    newlyFailing |= _failing.Add(nic.Id);
                     if (nic.OperationalStatus == OperationalStatus.Up) unreadActive++;
                     continue;
                 }
@@ -108,6 +118,7 @@ public sealed class NetworkMetricsProvider
                 });
             }
 
+            if (newlyFailing) _nics = [];   // Interfaces() enumerates again next time
             _prev = next;
             return Snapshot(list, list.Count == 0 ? nics.Length : list.Count + unreadActive, now);
         }
