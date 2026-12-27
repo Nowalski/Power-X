@@ -180,4 +180,22 @@ public class Sweep12r2Tests
         s.Unprotected.Should().BeFalse();
         Defender.NoStatus(null, "x").Detail.Should().Be("x");
     }
+
+    // ---- snapshots
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(null, false, false)]
+    public void Tasks_are_not_compared_between_an_administrator_and_a_normal_snapshot(bool? before, bool? after, bool skipped)
+    {
+        static ConfigSnapshot Snap(bool? elevated, params string[] tasks) => new()
+        {
+            TakenAt = DateTimeOffset.UnixEpoch, Elevated = elevated,
+            Items = new() { [SnapshotCategory.ScheduledTask] = tasks.Select(t => new SnapshotItem(t, t, "enabled")).ToList() },
+        };
+        var diff = SystemSnapshot.Diff(Snap(before, "a", "b"), Snap(after, "a"));
+        diff.Any.Should().Be(!skipped);
+        diff.NotCompared.Contains(SnapshotCategory.ScheduledTask).Should().Be(skipped);
+    }
 }

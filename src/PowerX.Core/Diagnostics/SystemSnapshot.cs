@@ -37,6 +37,10 @@ public sealed record ConfigSnapshot
     /// driver or service as removed (and then added again). Null in older snapshots.
     /// </summary>
     public List<SnapshotCategory>? FailedCategories { get; init; }
+
+    /// <summary>Whether PowerX ran as administrator. Task Scheduler leaves out the tasks a normal
+    /// user may not read, without an error. Null in older snapshots.</summary>
+    public bool? Elevated { get; init; }
 }
 
 public enum ChangeKind { Added, Removed, Changed }
@@ -48,7 +52,7 @@ public sealed record SnapshotDiff(
 {
     public bool Any => Changes.Count > 0;
 
-    /// <summary>Categories left out because one of the two snapshots could not read them.</summary>
+    /// <summary>Categories left out because one of the two snapshots could not read them, or not all of them.</summary>
     public IReadOnlyList<SnapshotCategory> NotCompared { get; init; } = [];
 }
 
@@ -114,6 +118,7 @@ public static class SystemSnapshot
             Items = items,
             StartupSources = SnapshotStartupSources.Select(s => s.ToString()).ToList(),
             FailedCategories = failed.Count > 0 ? failed : null,
+            Elevated = PrivilegeCheck.IsElevated(),
         };
     }
 
@@ -329,6 +334,14 @@ public static class SystemSnapshot
         {
             // A category one side could not read says nothing about what changed.
             if (from.FailedCategories?.Contains(cat) == true || to.FailedCategories?.Contains(cat) == true)
+            {
+                notCompared.Add(cat);
+                continue;
+            }
+
+            // The app runs as administrator and `powerx changes --snapshot` usually does not, so it
+            // sees fewer tasks: every task only the other one saw was reported as removed or added.
+            if (cat == SnapshotCategory.ScheduledTask && from.Elevated is { } a && to.Elevated is { } b && a != b)
             {
                 notCompared.Add(cat);
                 continue;
