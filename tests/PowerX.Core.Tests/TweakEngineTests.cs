@@ -55,9 +55,10 @@ public class TweakEngineTests
     }
 
     [Theory]
-    [InlineData(1, TweakState.Default, ChangeAction.Apply)]
-    [InlineData(0, TweakState.Applied, ChangeAction.Revert)]
+    [InlineData(1, TweakState.Custom, ChangeAction.Revert)]
+    [InlineData(0, TweakState.Custom, ChangeAction.Apply)]
     [InlineData(42, TweakState.Default, ChangeAction.Apply)]
+    [InlineData(42, TweakState.Applied, ChangeAction.Revert)]
     public void A_stale_command_leaves_the_current_setting_alone(int value, TweakState shown, ChangeAction action)
     {
         var (engine, keyPath, _) = NewEngine(out _);
@@ -69,6 +70,29 @@ public class TweakEngineTests
             result.Success.Should().BeFalse();
             result.Message.Should().Contain("Nothing was changed");
             key.GetValue("Flag").Should().Be(value);
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, TweakState.Default, ChangeAction.Apply)]
+    [InlineData(0, TweakState.Applied, ChangeAction.Revert)]
+    public void A_setting_that_already_has_the_requested_value_is_not_a_failure(int value, TweakState shown, ChangeAction action)
+    {
+        var (engine, keyPath, _) = NewEngine(out _);
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(keyPath);
+            key.SetValue("Flag", value, RegistryValueKind.DWord);
+            var result = engine.Execute("test.sample", action, expectedState: shown);
+            result.Success.Should().BeTrue();
+            result.PreviousState.Should().Be(result.ResultingState);
+            key.GetValue("Flag").Should().Be(value);
+            // Undo is only for what PowerX changed itself.
+            engine.RestoreTargets().Should().BeEmpty();
         }
         finally
         {

@@ -80,6 +80,13 @@ public sealed class TweakEngine
         {
             outcome = TweakOutcome.Fail($"Not applicable to Windows build {ctx.WindowsBuild}");
         }
+        else if (expectedState is { } shown && before != shown
+                 && before == (action == ChangeAction.Apply ? TweakState.Applied : TweakState.Default))
+        {
+            // Something else made the same change after the command was shown. The setting is what
+            // was asked for, so this is not a failure and there is nothing to write.
+            outcome = TweakOutcome.NoChange(before);
+        }
         else if (expectedState is { } expected && before != expected)
         {
             outcome = TweakOutcome.Fail(before == TweakState.Unknown
