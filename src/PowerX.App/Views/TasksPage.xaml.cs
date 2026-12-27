@@ -25,6 +25,13 @@ public sealed partial class TasksPage : Page
 
     private List<TaskItem> _items = [];
 
+    /// <summary>Tasks being switched, and what their switch shows meanwhile. Windows is asked off the
+    /// UI thread, so the row can be clicked again, or built again, before the answer is in.</summary>
+    private readonly Dictionary<string, bool> _changing = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The switch last built for each task, by path.</summary>
+    private readonly Dictionary<string, ToggleSwitch> _switches = new(StringComparer.OrdinalIgnoreCase);
+
     public TasksPage()
     {
         InitializeComponent();
@@ -124,6 +131,7 @@ public sealed partial class TasksPage : Page
                 items.Add(new TaskItem { Task = group[i], Heading = i == 0 ? $"{StanceHeading(stance)}  ({group.Count})" : null });
         }
         _items = items;
+        _switches.Clear();
         List.ItemsSource = items;
         EmptyText.Text = Fmt.NoMatch("tasks", _filter, _all.Count, "No scheduled tasks were found. Press Rescan to read them again.", _reviewedOnly ? "turn off Reviewed only" : null);
         EmptyText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -213,11 +221,12 @@ public sealed partial class TasksPage : Page
         // still the same width and the switches line up down the list.
         var toggle = new ToggleSwitch
         {
-            IsOn = t.Enabled, OnContent = "On", OffContent = "Off", IsEnabled = canToggle,
+            IsOn = _changing.TryGetValue(t.Path, out bool wanted) ? wanted : t.Enabled, OnContent = "On", OffContent = "Off", IsEnabled = canToggle,
             VerticalAlignment = VerticalAlignment.Center, Tag = t, MinWidth = 0,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, t.Name);
         toggle.Toggled += Toggle_Toggled;
+        _switches[t.Path] = toggle;
 
         var grid = new Grid { ColumnSpacing = 10 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -231,17 +240,31 @@ public sealed partial class TasksPage : Page
     private async void Toggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (sender is not ToggleSwitch { Tag: ScheduledTaskInfo t } sw) return;
+        // The change before this one is still being made: the switch stays where that one put it.
+        if (_changing.TryGetValue(t.Path, out bool busy)) { if (sw.IsOn != busy) sw.IsOn = busy; return; }
         if (sw.IsOn == t.Enabled) return;
-        if (Services.DemoData.Active)
+        if (DemoData.RefuseChanges())
         {
             sw.Toggled -= Toggle_Toggled; sw.IsOn = t.Enabled; sw.Toggled += Toggle_Toggled;
             return;
         }
 
-        var r = ScheduledTasks.SetEnabled(t.Path, sw.IsOn);
+        bool on = sw.IsOn;
+        _changing[t.Path] = on;
+        PowerX.Core.Processes.ActionResult r;
+        try { r = await Task.Run(() => ScheduledTasks.SetEnabled(t.Path, on)); }
+        catch (Exception ex)
+        {
+            App.Log("Tasks.Change", ex);
+            r = PowerX.Core.Processes.ActionResult.Fail(ex.Message);
+        }
+        finally { _changing.Remove(t.Path); }
+
+        // Scrolling, a search or a rescan may have built the row again meanwhile.
+        var shown = _switches.GetValueOrDefault(t.Path, sw);
         if (!r.Success)
         {
-            sw.Toggled -= Toggle_Toggled; sw.IsOn = t.Enabled; sw.Toggled += Toggle_Toggled;
+            if (shown.Tag is ScheduledTaskInfo now) shown.IsOn = now.Enabled;
             await Services.Dialogs.ShowAsync(new ContentDialog
             {
                 Title = "Could not change this task", Content = r.Message ?? "Unknown error.",
@@ -252,8 +275,9 @@ public sealed partial class TasksPage : Page
 
         // Only this row changed, so it is updated where it is: rebuilding the list took the
         // keyboard focus off the switch and read every task again.
-        var changed = t with { Enabled = sw.IsOn };
-        sw.Tag = changed;
+        var changed = (_all.FirstOrDefault(x => x.Path == t.Path) ?? t) with { Enabled = on };
+        shown.Tag = changed;
+        shown.IsOn = on;
         _all = _all.Select(x => x.Path == t.Path ? changed : x).ToList();
         // The row is built again from this when it scrolls back into view.
         foreach (var item in _items)

@@ -17,6 +17,10 @@ public sealed partial class StartupPage : Page
     /// <summary>The switch and the menu button of each row on screen, by <see cref="Key"/>.</summary>
     private readonly Dictionary<string, (ToggleSwitch Switch, Button More)> _rows = [];
 
+    /// <summary>Entries with a change under way, and what their switch shows meanwhile. The change runs
+    /// off the UI thread, so the row can be used again, or built again, before it has finished.</summary>
+    private readonly Dictionary<string, bool> _changing = [];
+
     private static string Key(StartupEntry e) => $"{e.Source}|{e.TaskPath}|{e.Name}";
 
     private string _filter = "";
@@ -274,7 +278,7 @@ public sealed partial class StartupPage : Page
         // is still the same width and the switches line up down the list.
         var toggle = new ToggleSwitch
         {
-            IsOn = entry.Enabled, OnContent = "On", OffContent = "Off",
+            IsOn = _changing.TryGetValue(Key(entry), out bool wanted) ? wanted : entry.Enabled, OnContent = "On", OffContent = "Off",
             VerticalAlignment = VerticalAlignment.Center, Tag = entry,
             IsEnabled = canToggle && (!entry.IsRun || _delayed is not null), MinWidth = 0,
         };
@@ -323,7 +327,12 @@ public sealed partial class StartupPage : Page
             || !string.IsNullOrEmpty(entry.ExecutablePath))
         {
             var open = new MenuFlyoutItem { Text = "Open file location" };
-            open.Click += (_, _) => { var r = StartupProvider.OpenLocation(entry); if (!r.Success) _ = Info("Open location", r.Message); };
+            // Off the UI thread: it looks for the file first, which can wait on a share that is gone.
+            open.Click += async (_, _) =>
+            {
+                var r = await Task.Run(() => StartupProvider.OpenLocation(entry));
+                if (!r.Success) await Info("Open location", r.Message);
+            };
             flyout.Items.Add(open);
         }
         if (!string.IsNullOrWhiteSpace(entry.Command))
@@ -354,7 +363,7 @@ public sealed partial class StartupPage : Page
                 var undo = new MenuFlyoutItem { Text = "Remove start-up delay" };
                 undo.Click += async (_, _) =>
                 {
-                    var r = StartupDelay.Undelay(entry);
+                    if (await ChangeAsync(entry, entry.Enabled, () => StartupDelay.Undelay(entry)) is not { } r) return;
                     if (!r.Success) await Info("Could not remove the delay", r.Message);
                     await LoadAsync();
                 };
@@ -369,7 +378,7 @@ public sealed partial class StartupPage : Page
                     it.Click += async (s, _) =>
                     {
                         int sec = (int)((MenuFlyoutItem)s).Tag;
-                        var r = StartupDelay.Delay(entry, sec);
+                        if (await ChangeAsync(entry, entry.Enabled, () => StartupDelay.Delay(entry, sec)) is not { } r) return;
                         await Info(r.Success ? "Delay added" : "Could not add the delay",
                             r.Success
                                 ? $"\"{entry.Name}\" will now start {sec} seconds after you sign in. The original entry is disabled; undo from this menu."
@@ -387,6 +396,9 @@ public sealed partial class StartupPage : Page
     private async void Toggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (sender is not ToggleSwitch { Tag: StartupEntry entry } sw) return;
+        string key = Key(entry);
+        // The change before this one is still being made: the switch stays where that one put it.
+        if (_changing.TryGetValue(key, out bool busy)) { if (sw.IsOn != busy) sw.IsOn = busy; return; }
         if (sw.IsOn == entry.Enabled) return;
         // Demo entries carry real names and sources (OneDrive under HKCU Run): a flip here would
         // disable the real entry on this PC behind a list of sample data.
@@ -398,37 +410,59 @@ public sealed partial class StartupPage : Page
 
         // Switching a delayed entry on has to take its delay task away too, or the program starts
         // twice at every sign-in: once from the entry and once from the task.
-        bool endsDelay = sw.IsOn && _delayed?.Contains(Key(entry)) == true;
-        var result = endsDelay ? StartupDelay.Undelay(entry) : StartupProvider.SetEnabled(entry, sw.IsOn);
+        bool on = sw.IsOn;
+        bool endsDelay = on && _delayed?.Contains(key) == true;
+        if (await ChangeAsync(entry, on, () => endsDelay ? StartupDelay.Undelay(entry) : StartupProvider.SetEnabled(entry, on)) is not { } result) return;
+
+        // A search or a rescan may have built the row again meanwhile: go by what is there now.
+        var shown = _rows.TryGetValue(key, out var row) ? row.Switch : sw;
         if (!result.Success)
         {
-            sw.Toggled -= Toggle_Toggled; sw.IsOn = entry.Enabled; sw.Toggled += Toggle_Toggled;
+            if (shown.Tag is StartupEntry now) shown.IsOn = now.Enabled;
             await Info("Could not change this entry", result.Message);
+            if (endsDelay) await LoadAsync();   // the delay may be gone although the entry is still off
             return;
         }
 
         // Only this row changed, so it is updated where it is: rebuilding the list took the
         // keyboard focus off the switch and read every location again.
-        var changed = entry with { Enabled = sw.IsOn };
-        sw.Tag = changed;
+        int at = _entries.FindIndex(x => Key(x) == key);
+        var changed = (at >= 0 ? _entries[at] : entry) with { Enabled = on };
+        shown.Tag = changed;
+        shown.IsOn = on;
         if (endsDelay)
         {
             // The label and the menu of the row change with it.
             await LoadAsync();
             return;
         }
-        int at = _entries.IndexOf(entry);
         if (at >= 0) _entries[at] = changed;
         // A delay is only offered for an entry that is on, so the menu follows the switch.
-        if (_rows.TryGetValue(Key(changed), out var row) && row.More.Flyout is MenuFlyout menu) FillMenu(menu, changed);
+        if (row.More?.Flyout is MenuFlyout menu) FillMenu(menu, changed);
         UpdateSummary();
         // A rescan already running may have read this entry before the change.
         if (_loading) await LoadAsync();
     }
 
+    /// <summary>Makes one change to an entry off the UI thread: Task Scheduler can take a while to
+    /// answer. Null when a change to the same entry is still running, and nothing was done.</summary>
+    private async Task<PowerX.Core.Processes.ActionResult?> ChangeAsync(StartupEntry entry, bool shown,
+        Func<PowerX.Core.Processes.ActionResult> change)
+    {
+        string key = Key(entry);
+        if (!_changing.TryAdd(key, shown)) return null;
+        try { return await Task.Run(change); }
+        catch (Exception ex)
+        {
+            App.Log("Startup.Change", ex);
+            return PowerX.Core.Processes.ActionResult.Fail(ex.Message);
+        }
+        finally { _changing.Remove(key); }
+    }
+
     private async Task RemoveEntry(StartupEntry entry)
     {
-        if (Services.DemoData.Active) return;   // sample data; see Toggle_Toggled
+        if (DemoData.RefuseChanges()) return;   // sample data; see Toggle_Toggled
         string body = entry.Broken
             ? $"\"{entry.Command}\" does not exist on this PC, so this entry cannot run anyway. Removing it deletes the registry value. "
               + "PowerX saves a copy under HKCU\\SOFTWARE\\PowerX\\RemovedRunOnce so you can put it back by hand."
@@ -443,7 +477,7 @@ public sealed partial class StartupPage : Page
         };
         if (await Services.Dialogs.ShowAsync(confirm) != ContentDialogResult.Primary) return;
 
-        var r = StartupProvider.Remove(entry);
+        if (await ChangeAsync(entry, entry.Enabled, () => StartupProvider.Remove(entry)) is not { } r) return;
         if (!r.Success) await Info("Could not remove this entry", r.Message);
         await LoadAsync();
     }
