@@ -82,7 +82,7 @@ internal static class TempsCommand
         {
             foreach (var r in report.Readings)
             {
-                string colour = r.TemperatureC switch { >= 75 => "red", >= 55 => "yellow", _ => "teal" };
+                string colour = ThermalReadings.Level(r.Category, r.Detail ?? "", r.TemperatureC) switch { "Hot" => "red", "Warm" => "yellow", _ => "teal" };
                 string detail = string.IsNullOrEmpty(r.Detail) ? "" : $" [grey]({Markup.Escape(r.Detail)})[/]";
                 AnsiConsole.MarkupLine($"[{colour}]{r.TemperatureC,5:0.0} C[/]  {Markup.Escape(r.Name)}{detail}");
             }
@@ -297,7 +297,7 @@ internal static class ChangesCommand
         // What one snapshot could not read was never compared, so it must not count as unchanged.
         if (diff.NotCompared.Count > 0)
             AnsiConsole.MarkupLineInterpolated(
-                $"[yellow]Not compared, because one of the snapshots could not read them:[/] {string.Join(", ", diff.NotCompared)}");
+                $"[yellow]Not compared, because one of the snapshots could not read them, or not all of them (some need administrator rights):[/] {string.Join(", ", diff.NotCompared)}");
         if (!diff.Any)
         {
             AnsiConsole.MarkupLine(diff.NotCompared.Count > 0

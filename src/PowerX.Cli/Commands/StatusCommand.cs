@@ -8,8 +8,14 @@ internal static class StatusCommand
 {
     public static int Run(string[] args)
     {
-        if (Cli.Check(CliArgs.Parse(args), "powerx status") is { } bad) return bad;
+        var a = CliArgs.Parse(args, flags: ["--json"]);
+        if (Cli.Check(a, "powerx status [--json]") is { } bad) return bad;
         var info = SystemInfoProvider.Collect();
+        if (a.Has("--json"))
+        {
+            var s = Sample(() => Thread.Sleep(1000));
+            return Cli.Json(CliJson.Status(info, s.Cpu.Value, s.Memory.Value, s.Disk.Value, s.Gpu.Value, s.Network.Value));
+        }
 
         var t = new Table().Border(TableBorder.Rounded).HideHeaders();
         t.AddColumn("k");
@@ -50,23 +56,7 @@ internal static class StatusCommand
                 $"[teal]Memory[/]  {Markup.Escape(mh.DominantType)} · {mh.EffectiveSpeedMtps} MT/s · {mh.SlotsUsed}/{mh.SlotsTotal} slots").Border(BoxBorder.None));
         }
 
-        var cpu = new CpuMetricsProvider();
-        var mem = new MemoryMetricsProvider();
-        using var gpu = new GpuMetricsProvider();
-        using var disk = new DiskMetricsProvider();
-        var net = new NetworkMetricsProvider();
-        // Rates need two readings: all the first ones, one wait, then all the second ones.
-        gpu.Sample();
-        disk.Sample();
-        net.Sample();
-        cpu.Sample();
-        AnsiConsole.Status().Start("Sampling (1s)...", _ => Thread.Sleep(1000));
-
-        var c = cpu.Sample();
-        var n = net.Sample();
-        var dk = disk.Sample();
-        var g = gpu.Sample();
-        var m = mem.Sample();
+        var (c, m, dk, g, n) = Sample(() => AnsiConsole.Status().Start("Sampling (1s)...", _ => Thread.Sleep(1000)));
 
         var live = new Table().Border(TableBorder.Rounded);
         live.AddColumn("Metric");
@@ -142,5 +132,21 @@ internal static class StatusCommand
         return 0;
 
         static string DiskRate(double? value) => value is { } rate ? Format.Rate(rate) : "unavailable";
+    }
+
+    private static (ProviderResult<CpuMetrics> Cpu, ProviderResult<MemoryMetrics> Memory, ProviderResult<DiskMetrics> Disk,
+        ProviderResult<GpuMetrics> Gpu, ProviderResult<NetworkMetrics> Network) Sample(Action wait)
+    {
+        var cpu = new CpuMetricsProvider();
+        using var gpu = new GpuMetricsProvider();
+        using var disk = new DiskMetricsProvider();
+        var net = new NetworkMetricsProvider();
+        // Rates need two readings: all the first ones, one wait, then all the second ones.
+        gpu.Sample();
+        disk.Sample();
+        net.Sample();
+        cpu.Sample();
+        wait();
+        return (cpu.Sample(), new MemoryMetricsProvider().Sample(), disk.Sample(), gpu.Sample(), net.Sample());
     }
 }

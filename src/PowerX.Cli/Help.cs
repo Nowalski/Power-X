@@ -21,7 +21,7 @@ internal static class Help
         grid.AddColumn(new GridColumn().PadRight(4));
         grid.AddColumn();
         void Row(string a, string b) => grid.AddRow(new Markup($"[teal]{Markup.Escape(a)}[/]"), new Markup(Markup.Escape(b)));
-        Row("powerx status", "System overview + live CPU, memory, disk, GPU and network sample");
+        Row("powerx status", "System overview + live CPU, memory, disk, GPU and network sample  [--json]");
         Row("powerx scan", "Scan tweak state and surface recommendations");
         Row("powerx process list", "List processes  [--sort cpu|mem|io|name] [--top N] [--tree] [--json]");
         Row("powerx tweak list", "All tweaks with current state  [--category X] [--recommended]");

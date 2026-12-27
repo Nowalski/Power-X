@@ -35,6 +35,99 @@ internal static class CliJson
     public static double Finite(double v, int decimals = 1) =>
         double.IsFinite(v) ? Math.Round(v, decimals, MidpointRounding.AwayFromZero) : 0;
 
+    private static void NumberOrNull(Utf8JsonWriter w, string name, double? value, int decimals = 1)
+    {
+        if (value is { } v && double.IsFinite(v)) w.WriteNumber(name, Finite(v, decimals)); else w.WriteNull(name);
+    }
+
+    /// <summary><c>powerx status --json</c>. A part that could not be measured is null, never 0.</summary>
+    public static string Status(SystemInfo info, CpuMetrics? cpu, MemoryMetrics? memory,
+        DiskMetrics? disk, GpuMetrics? gpu, NetworkMetrics? network) => Write(w =>
+    {
+        w.WriteStartObject();
+        w.WriteStartObject("system");
+        w.WriteString("windows", info.WindowsEdition);
+        w.WriteString("version", info.DisplayVersion);
+        w.WriteString("build", info.BuildString);
+        w.WriteString("architecture", info.Architecture);
+        w.WriteString("machine", info.MachineName);
+        w.WriteString("processor", info.CpuName);
+        w.WriteNumber("logicalProcessors", info.LogicalProcessors);
+        w.WriteNumber("memoryBytes", info.TotalPhysicalMemory);
+        w.WriteBoolean("elevated", info.IsElevated);
+        w.WriteEndObject();
+
+        if (cpu is null) w.WriteNull("cpu");
+        else
+        {
+            w.WriteStartObject("cpu");
+            w.WriteNumber("usagePercent", Finite(cpu.TotalUsagePercent));
+            w.WriteNumber("kernelPercent", Finite(cpu.KernelUsagePercent));
+            w.WriteNumber("processes", cpu.ProcessCount);
+            w.WriteNumber("threads", cpu.ThreadCount);
+            w.WriteNumber("uptimeSeconds", (long)cpu.Uptime.TotalSeconds);
+            w.WriteEndObject();
+        }
+
+        if (memory is null) w.WriteNull("memory");
+        else
+        {
+            w.WriteStartObject("memory");
+            w.WriteNumber("usedPercent", Finite(memory.UsedPercent));
+            w.WriteNumber("usedBytes", memory.InUsePhysical);
+            w.WriteNumber("totalBytes", memory.TotalPhysical);
+            w.WriteNumber("commitBytes", memory.CommitTotal);
+            w.WriteNumber("commitLimitBytes", memory.CommitLimit);
+            w.WriteEndObject();
+        }
+
+        if (disk is null) w.WriteNull("disks");
+        else
+        {
+            w.WriteStartArray("disks");
+            foreach (var d in disk.Disks)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("number", d.Number);
+                w.WriteString("drives", d.Drives);
+                w.WriteNumber("activePercent", Finite(d.ActivePercent));
+                NumberOrNull(w, "readBytesPerSec", d.ReadBytesPerSec, 0);
+                NumberOrNull(w, "writeBytesPerSec", d.WriteBytesPerSec, 0);
+                NumberOrNull(w, "responseMs", d.ResponseMs, 2);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+
+        if (gpu is null) w.WriteNull("gpu");
+        else
+        {
+            w.WriteStartObject("gpu");
+            w.WriteNumber("usagePercent", Finite(gpu.UtilizationPercent));
+            w.WriteNumber("dedicatedMemoryUsedBytes", gpu.DedicatedMemoryUsed);
+            w.WriteNumber("sharedMemoryUsedBytes", gpu.SharedMemoryUsed);
+            w.WriteEndObject();
+        }
+
+        if (network is null) w.WriteNull("network");
+        else
+        {
+            w.WriteStartArray("network");
+            foreach (var n in network.Interfaces.Where(i => i.IsUp))
+            {
+                w.WriteStartObject();
+                w.WriteString("name", n.Name);
+                w.WriteString("type", n.Type);
+                w.WriteNumber("receiveBytesPerSec", Finite(n.ReceiveBytesPerSec, 0));
+                w.WriteNumber("sendBytesPerSec", Finite(n.SendBytesPerSec, 0));
+                w.WriteNumber("linkSpeedBps", n.LinkSpeedBps);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+        w.WriteEndObject();
+    });
+
     public static string Processes(ProcessSnapshot snap, IEnumerable<ProcessInfo> rows, string sort) => Write(w =>
     {
         w.WriteStartObject();
@@ -86,6 +179,7 @@ internal static class CliJson
         w.WriteString("path", report.Path);
         w.WriteNumber("filesChecked", report.Checked);
         w.WriteNumber("filesNotChecked", report.NotChecked);
+        w.WriteNumber("foldersNotOpened", report.FoldersNotOpened);
         w.WriteBoolean("capped", report.Capped);
         w.WriteStartArray("programs");
         foreach (var h in report.Holders)
@@ -128,6 +222,7 @@ internal static class CliJson
             w.WriteEndObject();
         }
         w.WriteEndArray();
+        w.WriteBoolean("wakeTimersRead", report.TimersRead);
         w.WriteStartArray("wakeTimers");
         foreach (var t in report.WakeTimers)
         {
@@ -140,9 +235,12 @@ internal static class CliJson
             w.WriteEndObject();
         }
         w.WriteEndArray();
+        w.WriteBoolean("wakeArmedDevicesRead", report.DevicesRead);
         w.WriteStartArray("wakeArmedDevices");
         foreach (var d in report.WakeArmedDevices) w.WriteStringValue(d);
         w.WriteEndArray();
+        w.WriteBoolean("recentWakesRead", report.WakesRead);
+        w.WriteBoolean("moreWakes", report.MoreWakes);   // only the newest are listed
         w.WriteStartArray("recentWakes");
         foreach (var e in report.RecentWakes)
         {
@@ -201,8 +299,11 @@ internal static class CliJson
     }
 
     /// <summary><c>powerx startup --json</c>: the boot timeline (null without admin rights) and
-    /// each entry with the boot impact Windows measured for it (null when not measured).</summary>
-    public static string Startup(BootTimeline? boot, IEnumerable<(StartupEntry Entry, BootItem? Boot)> rows) => Write(w =>
+    /// each entry with the boot impact Windows measured for it (null when not measured).
+    /// <paramref name="delayed"/> says which entries PowerX starts later, so "enabled": false alone
+    /// is not the whole story; null when that could not be read.</summary>
+    public static string Startup(BootTimeline? boot, IEnumerable<(StartupEntry Entry, BootItem? Boot)> rows,
+        Func<StartupEntry, bool>? delayed = null) => Write(w =>
     {
         w.WriteStartObject();
         if (boot is null) w.WriteNull("boot");
@@ -225,6 +326,7 @@ internal static class CliJson
             w.WriteString("source", Camel(e.Source.ToString()));
             w.WriteString("sourceLabel", e.SourceLabel);
             w.WriteBoolean("enabled", e.Enabled);
+            if (delayed is null) w.WriteNull("delayed"); else w.WriteBoolean("delayed", delayed(e));
             w.WriteBoolean("runOnce", e.IsRunOnce);
             w.WriteBoolean("broken", e.Broken);
             w.WriteBoolean("unavailable", e.Unavailable);   // on a drive or share that is not connected
@@ -298,12 +400,20 @@ internal static class CliJson
         w.WriteEndObject();
     });
 
-    /// <summary><c>powerx events --json</c>: every group in the window, not just the 40 the table shows.</summary>
-    public static string Events(TimeSpan window, bool includeWarnings, IEnumerable<EventGroup> groups) => Write(w =>
+    /// <summary><c>powerx events --json</c>: every group in the window, not just the 40 the table
+    /// shows, with the logs that could not be read and those of which only the newest events count.</summary>
+    public static string Events(TimeSpan window, bool includeWarnings, IEnumerable<EventGroup> groups,
+        IReadOnlyList<string>? unreadable = null, IReadOnlyList<string>? capped = null) => Write(w =>
     {
         w.WriteStartObject();
         w.WriteNumber("windowHours", (int)Math.Round(window.TotalHours));
         w.WriteBoolean("includeWarnings", includeWarnings);
+        w.WriteStartArray("unreadableLogs");
+        foreach (var l in unreadable ?? []) w.WriteStringValue(l);
+        w.WriteEndArray();
+        w.WriteStartArray("cappedLogs");
+        foreach (var l in capped ?? []) w.WriteStringValue(l);
+        w.WriteEndArray();
         w.WriteStartArray("groups");
         foreach (var g in groups)
         {

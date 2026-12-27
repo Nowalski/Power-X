@@ -55,6 +55,9 @@ internal static class SleepCommand
             AnsiConsole.MarkupLine($"  {w.WokeAt.LocalDateTime:g}  {Markup.Escape(source)}{asleep}");
         }
 
+        if (report.MoreWakes)
+            AnsiConsole.MarkupLine($"  [grey]Only the newest {report.RecentWakes.Count} are listed.[/]");
+
         foreach (var n in report.Notes)
             AnsiConsole.MarkupLine($"\n[grey]{Markup.Escape(n)}[/]");
         return ExitCodes.Ok;

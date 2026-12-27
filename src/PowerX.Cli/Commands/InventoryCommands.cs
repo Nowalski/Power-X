@@ -154,7 +154,12 @@ internal static class EventsCommand
         var reading = EventLogBrowser.ReadWithGaps(window, warnings);
         var groups = reading.Groups;
         if (reading.Note is { } missing) Cli.Err.MarkupLineInterpolated($"[yellow]{missing}[/]");
-        if (a.Has("--json")) return Cli.Json(CliJson.Events(window, warnings, groups));
+        if (a.Has("--json"))
+        {
+            int code = Cli.Json(CliJson.Events(window, warnings, groups, reading.Unreadable, reading.Capped));
+            // As without --json: an empty list from logs nobody could read is not a success.
+            return groups.Count == 0 && reading.Note is not null ? ExitCodes.Failed : code;
+        }
         if (groups.Count == 0)
         {
             if (reading.Note is not null) return ExitCodes.Failed;

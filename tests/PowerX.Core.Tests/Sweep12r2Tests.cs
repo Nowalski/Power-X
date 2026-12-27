@@ -198,4 +198,53 @@ public class Sweep12r2Tests
         diff.Any.Should().Be(!skipped);
         diff.NotCompared.Contains(SnapshotCategory.ScheduledTask).Should().Be(skipped);
     }
+
+    // ---- CLI --json
+
+    [Fact]
+    public void Startup_json_says_which_entries_start_later()
+    {
+        var e = new StartupEntry { Name = "A", Command = "a.exe", Source = StartupSource.RunUser, Enabled = false };
+        JsonElement Delayed(Func<StartupEntry, bool>? f) =>
+            JsonDocument.Parse(CliJson.Startup(null, [(e, null)], f)).RootElement.GetProperty("entries")[0].GetProperty("delayed");
+        Delayed(_ => true).GetBoolean().Should().BeTrue();
+        Delayed(_ => false).GetBoolean().Should().BeFalse();
+        Delayed(null).ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void Sleep_and_events_json_say_what_could_not_be_read()
+    {
+        var sleep = JsonDocument.Parse(CliJson.Sleep(new SleepWakeReport { TimersRead = false, DevicesRead = false, WakesRead = false, MoreWakes = true })).RootElement;
+        foreach (var name in new[] { "wakeTimersRead", "wakeArmedDevicesRead", "recentWakesRead" })
+            sleep.GetProperty(name).GetBoolean().Should().BeFalse();
+        sleep.GetProperty("moreWakes").GetBoolean().Should().BeTrue();
+
+        var events = JsonDocument.Parse(CliJson.Events(TimeSpan.FromDays(1), false, [], ["System"], ["Application"])).RootElement;
+        events.GetProperty("unreadableLogs")[0].GetString().Should().Be("System");
+        events.GetProperty("cappedLogs")[0].GetString().Should().Be("Application");
+    }
+
+    [Fact]
+    public void Status_json_gives_null_for_what_was_not_measured()
+    {
+        var info = new SystemInfo
+        {
+            WindowsEdition = "Windows 11 Pro", DisplayVersion = "25H2", Build = 26200, UpdateBuildRevision = 1, Architecture = "x64",
+            CpuName = "Cpu", LogicalProcessors = 8, TotalPhysicalMemory = 1024, MachineName = "PC", IsElevated = false,
+        };
+        var empty = JsonDocument.Parse(CliJson.Status(info, null, null, null, null, null)).RootElement;
+        empty.GetProperty("system").GetProperty("build").GetString().Should().Be("26200.1");
+        foreach (var part in new[] { "cpu", "memory", "disks", "gpu", "network" })
+            empty.GetProperty(part).ValueKind.Should().Be(JsonValueKind.Null);
+
+        var disk = new DiskMetrics([new DiskUsage
+        {
+            Number = 0, Drives = "C:", ActivePercent = 12.34, ReadBytesPerSec = 10, WriteBytesPerSec = null, ResponseMs = null, QueueLength = null,
+        }], DateTimeOffset.UtcNow);
+        var d = JsonDocument.Parse(CliJson.Status(info, null, null, disk, null, null)).RootElement.GetProperty("disks")[0];
+        d.GetProperty("activePercent").GetDouble().Should().Be(12.3);
+        d.GetProperty("readBytesPerSec").GetDouble().Should().Be(10);
+        d.GetProperty("writeBytesPerSec").ValueKind.Should().Be(JsonValueKind.Null);
+    }
 }

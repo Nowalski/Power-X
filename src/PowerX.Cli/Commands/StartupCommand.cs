@@ -18,10 +18,15 @@ internal static class StartupCommand
         var all = StartupProvider.Enumerate();
         var (boot, bootItems) = BootPerformance.Read();
 
+        // PowerX switches a delayed entry off and starts it from a task, so "off" alone is not true.
+        var delays = StartupDelay.ReadDelayed(all);
+        var delayed = delays.Value?.Select(e => (e.Source, e.Name)).ToHashSet() ?? [];
+
         if (a.Has("--json"))
             return Cli.Json(CliJson.Startup(boot, (brokenOnly ? all.Where(e => e.Broken) : all)
                 .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(e => (e, BootPerformance.MatchEntry(bootItems, e)))));
+                .Select(e => (e, BootPerformance.MatchEntry(bootItems, e))),
+                delays.HasValue ? e => delayed.Contains((e.Source, e.Name)) : null));
 
         if (boot is not null)
         {
@@ -43,10 +48,6 @@ internal static class StartupCommand
                 : "[grey]No startup entries found.[/]");
             return 0;
         }
-
-        // PowerX switches a delayed entry off and starts it from a task, so "off" alone is not true.
-        var delays = StartupDelay.ReadDelayed(all);
-        var delayed = delays.Value?.Select(e => (e.Source, e.Name)).ToHashSet() ?? [];
 
         var table = new Table().Border(TableBorder.Rounded);
         table.AddColumn("State");
