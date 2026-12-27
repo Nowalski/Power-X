@@ -190,6 +190,7 @@ public sealed partial class StartupPage : Page
             .FirstOrDefault();
         var focusState = (focused as Control)?.FocusState ?? FocusState.Unfocused;
 
+        int focusAt = focusKey is null ? -1 : _rows.Keys.ToList().IndexOf(focusKey);
         List.Children.Clear();
         _rows.Clear();
         foreach (var group in shown.GroupBy(e => e.SourceLabel).OrderBy(g => g.Key))
@@ -206,16 +207,13 @@ public sealed partial class StartupPage : Page
         if (List.Children.Count == 0)
             List.Children.Add(new TextBlock { Text = Fmt.NoMatch("startup entries", _filter, _entries.Count, "No startup entries were found.", _brokenOnly ? "turn off Missing programs only" : null), TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MutedStyle"], Margin = new Thickness(2, 8, 0, 0) });
 
-        if (focusKey is not null && focusState != FocusState.Unfocused && _rows.TryGetValue(focusKey, out var again))
+        if (focusKey is not null && focusState != FocusState.Unfocused && _rows.Count > 0)
         {
+            // An entry that was just removed: the one that took its place.
+            if (!_rows.TryGetValue(focusKey, out var again))
+                again = _rows.Values.ElementAt(Math.Clamp(focusAt, 0, _rows.Count - 1));
             Control target = onMore || !again.Switch.IsEnabled ? again.More : again.Switch;
-            // A control takes the focus only once it is loaded.
-            void Loaded(object s, RoutedEventArgs e)
-            {
-                target.Loaded -= Loaded;
-                target.Focus(focusState);
-            }
-            target.Loaded += Loaded;
+            FocusReturn.To(target, focusState);
         }
     }
 

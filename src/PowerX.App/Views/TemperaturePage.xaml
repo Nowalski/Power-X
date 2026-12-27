@@ -29,7 +29,7 @@
                             <ctl:InfoButton Title="What these sensors are"
                                             Body="A thermal zone is a temperature the motherboard firmware reports through ACPI. It is usually a board or chipset sensor, not the CPU cores themselves, so it reads lower than a vendor tool's CPU temperature and moves slowly. Disk temperatures come from each drive's own sensor. Readings refresh every few seconds while this page is open; low and high are kept from when PowerX started. As a rough guide, NVMe SSDs are fine below 70 °C, hard disks below 50 °C and thermal zones below 75 °C." />
                         </StackPanel>
-                        <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh" Click="Refresh_Click" />
+                        <Button x:Name="RefreshButton" AllowFocusWhenDisabled="True" Grid.Column="1" Content="Refresh" Click="Refresh_Click" />
                     </Grid>
                     <Border Style="{StaticResource CardDividerStyle}" />
                     <TextBlock x:Name="ListEmpty" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"

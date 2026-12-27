@@ -152,6 +152,8 @@ public sealed partial class HistoryPage : Page
             await Dialogs.InfoAsync("A tweak change is still running", "Wait for it to finish (see the Tweaks page), then try again.", XamlRoot);
             return;
         }
+        int row = UndoButtons().IndexOf(button);
+        bool focused = button.FocusState != FocusState.Unfocused;
         button.IsEnabled = false;
         _undoing = true;
         ChangeRecord? result = null;
@@ -178,7 +180,15 @@ public sealed partial class HistoryPage : Page
             await Dialogs.InfoAsync("Change finished with an issue", result.Message ?? "Unknown error.");
         else if (def.Restart != RestartScope.None)
             await Dialogs.InfoAsync("Restart required", def.Restart.Sentence());
+        // The list was built again and the row pressed has no Undo any more: on to the next one.
+        // Not when the user has moved on to another page meanwhile.
+        if (focused && IsLoaded && UndoButtons() is { Count: > 0 } left)
+            FocusReturn.To(left[Math.Clamp(row, 0, left.Count - 1)]);
     }
+
+    private List<Button> UndoButtons() =>
+        Timeline.Children.OfType<Border>().Select(b => b.Child).OfType<Grid>()
+            .SelectMany(g => g.Children.OfType<Button>()).Where(b => b.Tag is string).ToList();
 
     /// <summary>What will be here and where to start, instead of one line on an empty page.</summary>
     private static Border EmptyState()
@@ -262,7 +272,7 @@ public sealed partial class HistoryPage : Page
         if (undo is not null)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var button = new Button { Content = "Undo", Tag = r.TweakId, VerticalAlignment = VerticalAlignment.Center };
+            var button = new Button { Content = "Undo", Tag = r.TweakId, VerticalAlignment = VerticalAlignment.Center, AllowFocusWhenDisabled = true };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Undo {r.TweakName}");
             button.Click += undo;
             Grid.SetColumn(button, 2);

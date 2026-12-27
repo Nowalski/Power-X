@@ -152,12 +152,15 @@ public sealed partial class HomePage : Page
     /// <summary>Buttons for the palette commands the user pinned. Returns how many.</summary>
     private int RenderPinned()
     {
+        // Built again after a pinned tweak has run (its label changes): the keyboard stays on it.
+        var focused = PinnedPanel.Children.OfType<Button>().FirstOrDefault(b => b.FocusState != FocusState.Unfocused);
+        var state = focused?.FocusState ?? FocusState.Unfocused;
         PinnedPanel.Children.Clear();
         if (App.Window is not { } w) return 0;
         foreach (var c in w.PinnedCommands())
         {
             string text = c.Title.StartsWith("Go to ", StringComparison.Ordinal) ? c.Title[6..] : c.Title;
-            var btn = new Button { Content = text, Tag = c.Key };
+            var btn = new Button { Content = text, Tag = c.Key, AllowFocusWhenDisabled = true };
             btn.Click += async (_, _) =>
             {
                 btn.IsEnabled = false;
@@ -168,6 +171,7 @@ public sealed partial class HomePage : Page
             unpin.Click += (_, _) => w.TogglePin(c.Key);
             btn.ContextFlyout = new MenuFlyout { Items = { unpin } };
             PinnedPanel.Children.Add(btn);
+            if (focused?.Tag is string key && key == c.Key) FocusReturn.To(btn, state);
         }
         return PinnedPanel.Children.Count;
     }
@@ -231,7 +235,9 @@ public sealed partial class HomePage : Page
     /// cannot be seen on screen.</param>
     private void AddAction(string label, Func<ActionResult> run, string? confirm = null, string? done = null)
     {
-        var btn = new Button { Content = label };
+        // Off while it runs, but still focused: Windows would move the keyboard to the next button,
+        // and a second Enter on Flush DNS asked to empty the Recycle Bin.
+        var btn = new Button { Content = label, AllowFocusWhenDisabled = true };
         btn.Click += async (_, _) =>
         {
             if (DemoData.RefuseChanges()) return;
