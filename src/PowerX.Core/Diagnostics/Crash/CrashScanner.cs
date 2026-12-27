@@ -325,7 +325,9 @@ public static class CrashScanner
         var facts = new List<string> { $"{e.App ?? "An application"} " + (e.Kind == EventCrashKind.AppHang ? "stopped responding" : "crashed") + $" at about {e.When.LocalDateTime:g}." };
         var missing = new List<string> { "the WER report or dump. Windows logged the event but kept no report folder." };
         var conf = CrashConfidence.Low;
-        string? culprit = e.FaultModule;
+        // Named only when the module is a real suspect, as in FromWer: ntdll.dll was listed as the
+        // culprit right above the text saying it is only where the crash surfaced.
+        string? culprit = null;
 
         if (e.ExceptionCode is { } ec) facts.Add($"Exception code {ec}: {DescribeException(ec.TrimStart('0','x'))}.");
 
@@ -335,6 +337,7 @@ public static class CrashScanner
             facts.Add($"Faulting module: {fm}.");
             if (GraphicsDrivers.Contains(fm))
             {
+                culprit = fm;
                 causes.Add($"A display-driver fault ({fm}). The app is often not to blame.");
                 conf = CrashConfidence.Moderate;
             }
@@ -348,8 +351,14 @@ public static class CrashScanner
                 causes.Add($"{fm} is a Windows component that is usually just where the crash surfaced. The real fault is in {e.App ?? "the app"} or something it loaded.");
                 conf = CrashConfidence.Moderate;
             }
+            else if (fm.Equals(Path.GetFileName(e.App ?? ""), StringComparison.OrdinalIgnoreCase))
+            {
+                causes.Add($"The fault is in {e.App}'s own code.");
+                conf = CrashConfidence.Moderate;
+            }
             else
             {
+                culprit = fm;
                 causes.Add($"{fm} was executing when it crashed. If it belongs to a driver, overlay or security product, that is what to update or remove.");
                 conf = CrashConfidence.Moderate;
             }
