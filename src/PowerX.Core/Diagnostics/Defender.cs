@@ -74,7 +74,7 @@ public static class Defender
                 foreach (ManagementBaseObject o in q.Get()) { p = o; break; }
 
             if (s is null)
-                return new DefenderStatus { Detail = "The Defender status provider returned nothing. Another antivirus may be managing protection." };
+                return NoStatus(ActiveThirdParty(SecurityCenterProducts()), "The Defender status provider returned nothing. Another antivirus may be managing protection.");
 
             string runningMode = s["AMRunningMode"]?.ToString() ?? "Normal";
             bool rtp = Bool(s["RealTimeProtectionEnabled"]);
@@ -126,9 +126,22 @@ public static class Defender
         }
         catch (Exception ex)
         {
-            return new DefenderStatus { Detail = $"Could not read Defender status: {ex.Message}" };
+            return NoStatus(ActiveThirdParty(SecurityCenterProducts()), $"Could not read Defender status: {ex.Message}");
         }
     }
+
+    /// <summary>
+    /// Defender gave no status. That is normal where another antivirus switched its service off or
+    /// it was removed, and Windows Security Center still knows which one guards the PC.
+    /// </summary>
+    internal static DefenderStatus NoStatus(string? other, string detail) => other is null
+        ? new DefenderStatus { Detail = detail }
+        : new DefenderStatus
+        {
+            OtherAntivirus = other,
+            ModeText = $"{other} is the active antivirus",
+            Detail = $"{other} is the active antivirus, so Microsoft Defender gives no status.",
+        };
 
     /// <summary>Without administrator rights each list holds one line instead of the exclusions
     /// ("N/A: Must be an administrator to view exclusions"), which was counted as one.</summary>

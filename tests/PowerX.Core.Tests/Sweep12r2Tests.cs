@@ -167,4 +167,17 @@ public class Sweep12r2Tests
         r.Message.Should().StartWith("System Protection is off and could not be turned on.");
         tries.Should().Be(6);
     }
+
+    // ---- antivirus
+
+    [Fact]
+    public void Another_antivirus_is_named_when_defender_gives_no_status()
+    {
+        var s = Defender.NoStatus("Contoso AV", "x");
+        s.Mode.Should().Be(DefenderMode.NotAvailable);
+        s.OtherAntivirus.Should().Be("Contoso AV");
+        s.Detail.Should().Contain("Contoso AV");
+        s.Unprotected.Should().BeFalse();
+        Defender.NoStatus(null, "x").Detail.Should().Be("x");
+    }
 }
