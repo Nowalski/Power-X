@@ -64,4 +64,32 @@ public class Sweep12r3Tests : IDisposable
         File.Delete(b);
         DuplicateFinder.AnotherCopyRemains(group, a).Should().BeFalse();
     }
+
+    [Fact]
+    public void The_firewall_is_saved_before_it_is_reset()
+    {
+        var job = CommandRunner.Jobs.Single(j => j.Steps.Any(s => s.Arguments == "advfirewall reset"));
+        job.Steps[0].InProcess.Should().NotBeNull();
+        job.Steps[^1].Arguments.Should().Be("advfirewall reset");
+        job.Destructive.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_firewall_save_that_wrote_nothing_stops_the_reset()
+    {
+        var lines = new List<string>();
+        CommandRunner.SaveFirewall(null, DateTime.Now, (_, _) => 0, lines.Add).Should().NotBe(0);
+        CommandRunner.SaveFirewall(_root, DateTime.Now, (_, _) => 0, lines.Add).Should().NotBe(0);
+        CommandRunner.SaveFirewall(_root, DateTime.Now, (_, _) => 5, lines.Add).Should().Be(5);
+        lines.Should().OnlyContain(l => l.Contains("not reset"));
+
+        string? file = null;
+        CommandRunner.SaveFirewall(_root, DateTime.Now, (args, _) =>
+        {
+            file = args.Split('"')[1];
+            File.WriteAllText(file, "rules");
+            return 0;
+        }, lines.Add).Should().Be(0);
+        lines[^1].Should().Contain($"netsh advfirewall import \"{file}\"");
+    }
 }

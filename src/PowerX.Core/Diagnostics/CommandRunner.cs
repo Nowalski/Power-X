@@ -140,7 +140,7 @@ public static class CommandRunner
             "Reports how much space WinSxS is using and whether a cleanup is recommended.",
             "DISM.exe", "/Online /Cleanup-Image /AnalyzeComponentStore") { Estimate = "1 to 3 min" },
         new("Integrity", "Clean up superseded components (DISM)",
-            "Removes older, superseded versions of components. Frees space; makes recent updates permanent (they can't be uninstalled afterwards).",
+            "Removes older, superseded versions of components now instead of after Windows' 30 days. Frees space. Going back to those older versions is no longer possible.",
             "DISM.exe", "/Online /Cleanup-Image /StartComponentCleanup", destructive: true) { Estimate = "5 to 30 min" },
 
         // ---- Disk ----
@@ -180,8 +180,8 @@ public static class CommandRunner
             "arp.exe", "-d *") { Estimate = "Seconds" },
         new("Network", "Reset WinHTTP proxy", "Clears the system-wide WinHTTP proxy used by services and updates.",
             "netsh.exe", "winhttp reset proxy") { Estimate = "Seconds" },
-        new("Network", "Reset Windows Firewall to defaults", "Removes all custom inbound/outbound rules and restores the shipped policy.",
-            "netsh.exe", "advfirewall reset", destructive: true) { Estimate = "Seconds" },
+        new("Network", "Reset Windows Firewall to defaults", "Removes all custom inbound/outbound rules and restores the shipped policy. Your current rules are saved to a file first, so they can be brought back.",
+            new Step[] { SaveFirewallStep(), new("netsh.exe", "advfirewall reset") }, Destructive: true) { Estimate = "Seconds" },
 
         // ---- Windows Update ----
         new("Windows Update", "Reset Windows Update components",
@@ -483,6 +483,41 @@ public static class CommandRunner
                 onLine($"The check of {drive} was not scheduled: {why} (code {code}).");
                 return 1;
         }
+    }
+
+    /// <summary>
+    /// Save the firewall policy before it is reset: a reset cannot be undone, and rules made by
+    /// hand or by an installer were gone for good. When the save fails the job ends there, with the
+    /// rules untouched.
+    /// </summary>
+    private static Step SaveFirewallStep() =>
+        new("netsh", "advfirewall export") { InProcess = onLine => SaveFirewall(DataFolder.MachineFolder("firewall"), DateTime.Now, RunNetsh, onLine) };
+
+    /// <param name="folder">The admin-only folder for the copy; null when it could not be secured.</param>
+    internal static int SaveFirewall(string? folder, DateTime now, Func<string, Action<string>, int> netsh, Action<string> onLine)
+    {
+        if (folder is null)
+        {
+            onLine("Could not prepare a protected folder for a copy of your rules, so the firewall was not reset.");
+            return 1;
+        }
+        string stamp = now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        string file = Path.Combine(folder, $"firewall-{stamp}.wfw");
+        int code = netsh($"advfirewall export \"{file}\"", onLine);
+        if (code != 0 || !File.Exists(file))
+        {
+            onLine("Your current rules could not be saved, so the firewall was not reset.");
+            return code == 0 ? 1 : code;
+        }
+        onLine($"Your current rules were saved to {file}");
+        onLine($"To bring them back, run in an administrator terminal: netsh advfirewall import \"{file}\"");
+        return 0;
+    }
+
+    private static int RunNetsh(string arguments, Action<string> onLine)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        return RunStepAsync(new Step("netsh.exe", arguments), onLine, limit.Token).GetAwaiter().GetResult().Code;
     }
 
     private static Step RenameAsideStep(string folder) =>
