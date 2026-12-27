@@ -417,8 +417,10 @@ public sealed partial class TweaksPage : Page
         if (!await ReadStatusesAsync()) return;
         // The first read may still have been under way when the change ended.
         if (_rows.Count == 0) { Refilter(); return; }
+        // Not the switch whose change is running by now: this read is from before it, and put the
+        // switch back while its question was open. It is read again when that change ends.
         foreach (var status in _statuses)
-            if (_rows.TryGetValue(status.Definition.Id, out var row)) ShowState(row, status);
+            if (status.Definition.Id != _activeId && _rows.TryGetValue(status.Definition.Id, out var row)) ShowState(row, status);
         UpdateSummary();
         ApplyBusy();
     }
