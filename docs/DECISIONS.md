@@ -4,6 +4,20 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-058 - Review of 0.1.38
+**Date** 2026-12-27
+
+Four reviewers read the changes of 0.1.38 and the code around them. The choices worth knowing:
+- **A setting that already has the requested value is not a mismatch.** `TweakEngine.Execute` with an expected state writes nothing and records success without a change, so Undo is not offered for it. Any other difference is still refused, as in D-057.
+- **Startup and Scheduled tasks change entries off the UI thread.** One change per entry at a time. A click made meanwhile is ignored, and a row that is rebuilt meanwhile shows the position asked for.
+- **Delete and Enter on Processes act on the highlighted process.** Only keyboard focus on another row or a heading stops them. The question names the process.
+- **CLI profiles skip tweaks the Windows build does not have** and name them, as the app does. Any other failed preview still stops the profile.
+- **An error from deprovisioning an app counts only if Windows still lists the app for new accounts**, or that list cannot be read.
+
+**Not verified** Windows 10, real app removal, an adapter being unplugged, and an event log that breaks off.
+
+---
+
 ## D-057 - Pre-release review for 0.1.38
 **Date** 2026-12-26
 
