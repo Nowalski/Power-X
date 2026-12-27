@@ -897,9 +897,9 @@ public static class TweakCatalog
             Name = "Remove Copilot and the sidebar from Microsoft Edge",
             Category = "Microsoft Edge",
             Tags = ["edge", "ai", "copilot", "sidebar", "browser"],
-            WhatItDoes = "Uses Edge policies to turn off the sidebar with its Copilot button, Copilot reading the page you are on, and the inline \"Rewrite with Copilot\" in text boxes.",
-            WhyYouMightWant = "Pages you visit are not sent to Copilot, and the toolbar loses a button you never press.",
-            Downside = "The sidebar apps go too. Edge shows \"managed by your organisation\" while a policy is set.",
+            WhatItDoes = "Uses Edge policies to turn off the sidebar and the inline \"Rewrite with Copilot\" in text boxes. For work and school accounts it also stops Copilot reading the page you are on.",
+            WhyYouMightWant = "You don't use the sidebar or Copilot in Edge and want them out of the way.",
+            Downside = "The sidebar apps go too. Edge 141 and newer may still show its Copilot button. Edge shows \"managed by your organisation\" while a policy is set.",
             Risk = TweakRisk.Low,
             Privilege = PrivilegeLevel.Administrator,
             Restart = RestartScope.Application,
@@ -919,9 +919,9 @@ public static class TweakCatalog
             Name = "Adjust visual effects for best performance",
             Category = "Performance",
             Tags = ["performance", "visual-effects", "low-spec", "animations"],
-            WhatItDoes = "Turns off window and menu animations, fade and slide effects, drag-full-window, listview shadows and Aero Peek. This is the same set as \"Adjust for best performance\" in System Properties > Performance, but it leaves font smoothing on.",
+            WhatItDoes = "Turns off the minimise, maximise and taskbar animations, the shadows and see-through selection box on the desktop, and Aero Peek, and shows only an outline while you drag a window. Menu fades and font smoothing stay as they are; \"Adjust for best performance\" in System Properties turns those off too.",
             WhyYouMightWant = "On a slow CPU or GPU, or an old laptop, the desktop feels a lot snappier. Font smoothing stays on so text still looks right.",
-            Downside = "The UI is flat and abrupt, with no smooth transitions.",
+            Downside = "Windows open and close abruptly, and you no longer see a window's contents while you drag it.",
             Risk = TweakRisk.Low,
             Restart = RestartScope.SignOut,
             Recommended = false,
@@ -1010,12 +1010,12 @@ public static class TweakCatalog
         new TweakDefinition
         {
             Id = "security.disable-smartscreen",
-            Name = "Turn off SmartScreen (apps and files, Edge, Store)",
+            Name = "Turn off SmartScreen (apps and files, Store)",
             Category = "Security (advanced)",
             Tags = ["security", "smartscreen", "reputation"],
-            WhatItDoes = "Uses policy to turn off the Microsoft Defender SmartScreen reputation check for downloaded programs, for Edge and for Store apps.",
+            WhatItDoes = "Uses policy to turn off the Microsoft Defender SmartScreen reputation check for downloaded programs and for Store apps. Microsoft Edge has its own SmartScreen switch, which stays as it is.",
             WhyYouMightWant = "Stops the \"Windows protected your PC\" prompt and the reputation lookup on every new executable. Some developers and privacy-focused users would rather rely on their own judgement plus Defender's on-access scan.",
-            Downside = "You lose an early warning against malware and phishing sites that are new. Only sensible if you are careful about what you run and keep another layer, such as Defender real-time or a DNS filter.",
+            Downside = "You lose an early warning against malware that is new. Only sensible if you are careful about what you run and keep another layer, such as Defender real-time or a DNS filter.",
             Risk = TweakRisk.SecurityTradeoff,
             Privilege = PrivilegeLevel.Administrator,
             Restart = RestartScope.SignOut,
@@ -1023,7 +1023,12 @@ public static class TweakCatalog
             Sources = [new Evidence("Policy System\\EnableSmartScreen = 0; Explorer\\SmartScreenEnabled = Off", "https://learn.microsoft.com/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/")],
             Operation = new RegistryTweakOperation(
                 new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "EnableSmartScreen", RegistryValueKind.DWord, 0, null),
-                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "SmartScreenEnabled", RegistryValueKind.String, "Off", "RequireAdmin"),
+                new RegistryValueSpec(RegistryHive2.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "SmartScreenEnabled", RegistryValueKind.String, "Off", "RequireAdmin")
+                {
+                    // "Warn" is what current Windows holds while the check is on; as an unknown value
+                    // it made an untouched PC read as "Partly set", and undoing wrote RequireAdmin.
+                    OtherDefaults = ["Warn", "Prompt"],
+                },
                 new RegistryValueSpec(RegistryHive2.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\AppHost", "EnableWebContentEvaluation", RegistryValueKind.DWord, 0, 1)),
         },
 
