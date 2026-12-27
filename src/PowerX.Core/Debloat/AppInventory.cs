@@ -82,13 +82,16 @@ public sealed class AppInventory
 
         return RemoveAsync(
             async () => Error(await _pm.RemovePackageAsync(app.PackageFullName, RemovalOptions.RemoveForAllUsers).AsTask()),
-            async () => Error(await _pm.DeprovisionPackageForAllUsersAsync(app.PackageFamilyName).AsTask()), _log);
+            async () => Error(await _pm.DeprovisionPackageForAllUsersAsync(app.PackageFamilyName).AsTask()), _log,
+            () => _pm.FindProvisionedPackages().Any(p =>
+                string.Equals(p.Id.FamilyName, app.PackageFamilyName, StringComparison.OrdinalIgnoreCase)));
 
         static string? Error(DeploymentResult result) => result.ExtendedErrorCode is { } error
             ? FriendlyError(error.HResult, result.ErrorText) : null;
     }
 
-    internal static async Task<AppRemovalResult> RemoveAsync(Func<Task<string?>> remove, Func<Task<string?>> deprovision, ILogger? log = null)
+    internal static async Task<AppRemovalResult> RemoveAsync(Func<Task<string?>> remove, Func<Task<string?>> deprovision, ILogger? log = null,
+        Func<bool>? provisioned = null)
     {
         try
         {
@@ -106,6 +109,13 @@ public sealed class AppInventory
         {
             log?.LogWarning(ex, "Package deprovisioning failed");
             problem = ex.Message;
+        }
+        // Most apps from the Store were never set up for new accounts, and Windows can answer the
+        // request to stop that with an error. There is nothing left to do for those.
+        if (problem is not null && provisioned is not null)
+        {
+            try { if (!provisioned()) problem = null; }
+            catch (Exception ex) { log?.LogWarning(ex, "Provisioned packages could not be read"); }
         }
         return new(true, problem is null ? null
             : $"Removed for existing accounts. Windows may still install this app for new accounts. {problem}");
