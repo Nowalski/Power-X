@@ -34,12 +34,17 @@ public sealed partial class DiskPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e) => _subscription = TelemetryHub.Instance.Subscribe(OnTick);
     protected override void OnNavigatedFrom(NavigationEventArgs e) => _subscription?.Dispose();
 
+    private int _hardwareGen;
+
     /// <summary>The disks' model names. The counters know only their numbers.</summary>
     private async Task LoadHardwareAsync()
     {
+        int gen = ++_hardwareGen;
         try
         {
-            _hardware = DemoData.Active ? DemoData.PhysicalDisks() : await Task.Run(StorageInfo.PhysicalDisks);
+            var disks = DemoData.Active ? DemoData.PhysicalDisks() : await Task.Run(StorageInfo.PhysicalDisks);
+            if (gen != _hardwareGen) return;   // disks changed again meanwhile: this may be the old one
+            _hardware = disks;
             if (TelemetryHub.Instance.LastDisk?.Value is { } m) RenderDisks(m);
         }
         catch (Exception ex) { App.Log("Disk.Hardware", ex); }
