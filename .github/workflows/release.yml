@@ -10,6 +10,7 @@ run-name: 'Build and publish PowerX from ${{ github.sha }}'
 #      line, docs/PRODUCT_SPEC.md, site/index.html, and the user-facing notes in docs/releases/x.y.z.md.
 #   2. Wait for CI to pass, then Actions > Build and publish release > Run workflow (branch: main).
 #      Tick "draft" to get a private draft to test first; run again without it to publish.
+#      If only the version.json push failed, use "Re-run failed jobs" on that run (not a new run).
 on:
   workflow_dispatch:
     inputs:
@@ -176,6 +177,15 @@ jobs:
           git -C .. fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git -C .. show "$GITHUB_SHA:docs/releases/$VERSION.md" > ../release-notes.md
           { cat ../release-notes.md; echo; echo "Built on GitHub Actions from \`$GITHUB_SHA\`. Check downloads against SHA256SUMS.txt, or verify with \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."; } > ../notes.md
+          # A re-run after the release went out but the version.json push failed: keep that release
+          # when it is this commit's and holds these files, and go on to version.json.
+          if [[ "$DRAFT" != "true" ]] && tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/v$VERSION" --jq .sha 2>/dev/null)"; then
+            [[ "$tag_sha" == "$GITHUB_SHA" ]] || { echo "::error::v$VERSION already exists for commit $tag_sha."; exit 1; }
+            gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --output - | cmp - SHA256SUMS.txt \
+              || { echo "::error::The published v$VERSION does not hold the files of this run."; exit 1; }
+            echo "v$VERSION is already published from this commit; only version.json was left." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           # Keep one draft per version: replace an older one.
           old="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq ".[] | select(.draft and .tag_name == \"v$VERSION\") | .id")"
