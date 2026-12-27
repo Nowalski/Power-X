@@ -555,6 +555,9 @@ public sealed partial class ToolsPage : Page
         RenderEnv();
     }
 
+    /// <summary>The Edit link of each variable shown.</summary>
+    private readonly Dictionary<(string Name, bool Machine), HyperlinkButton> _envEdits = [];
+
     private void RenderEnv()
     {
         var shown = _env.Where(v => _envFilter.Length == 0
@@ -562,6 +565,7 @@ public sealed partial class ToolsPage : Page
             || v.Value.Contains(_envFilter, StringComparison.OrdinalIgnoreCase));
 
         var items = new List<UIElement>();
+        _envEdits.Clear();
         // No cap: a machine has a few dozen to a couple of hundred variables, few enough to build
         // them all, and the 200 it used to stop at hid the rest without a word.
         foreach (var v in shown)
@@ -569,6 +573,7 @@ public sealed partial class ToolsPage : Page
             var edit = new HyperlinkButton { Content = "Edit", Padding = new Thickness(4, 0, 4, 0) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, $"Edit {v.Name}");
             edit.Click += async (_, _) => await EditEnv(v);
+            _envEdits[(v.Name, v.Machine)] = edit;
             var grid = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 3, 0, 3) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 280 });
@@ -656,6 +661,9 @@ public sealed partial class ToolsPage : Page
         else return;
 
         Guard("environment variables", LoadEnv);
+        // The rows were built again, and the link that had the keyboard focus is gone.
+        if (existing is not null && IsLoaded)
+            FocusReturn.To(_envEdits.TryGetValue((existing.Name, existing.Machine), out var again) ? again : EnvFilter);
     }
 
     // ---------------------------------------------------------------- shortcuts
@@ -793,7 +801,7 @@ public sealed partial class ToolsPage : Page
             foreach (var plan in others)
             {
                 var id = plan.Id;
-                var button = new ToggleButton { Content = plan.Name, Tag = id };
+                var button = new ToggleButton { Content = plan.Name, Tag = id, AllowFocusWhenDisabled = true };
                 button.Click += async (_, _) => await ChangePlan(() => (null, id));
                 PlanRow.Children.Add(button);
             }
@@ -906,12 +914,18 @@ public sealed partial class ToolsPage : Page
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(bar, $"{v.Drive} {v.UsedPercent:0} percent used");
             var sp = new StackPanel { Spacing = 2 };
-            sp.Children.Add(new TextBlock
+            // In the dark theme the amber of a drive that fills up is the disk colour itself, so the
+            // bar alone looked the same at 36% and at 87%. The label says it, as colour never may alone.
+            var line = new Controls.WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 2 };
+            line.Children.Add(new TextBlock
             {
                 Text = string.Join(" · ", new[] { $"{v.Drive} {v.Label}".Trim(), v.FileSystem, $"{Fmt.Bytes(v.FreeBytes)} free of {Fmt.Bytes(v.TotalBytes)}" }
                     .Where(t => !string.IsNullOrWhiteSpace(t))),
-                FontSize = 12, TextWrapping = TextWrapping.Wrap,
+                FontSize = 12, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
             });
+            if (v.UsedPercent >= 75)
+                line.Children.Add(v.UsedPercent >= 90 ? Design.Chip("nearly full", ChipTone.Bad) : Design.Chip("getting full", ChipTone.Caution));
+            sp.Children.Add(line);
             sp.Children.Add(bar);
             DiskList.Children.Add(sp);
         }

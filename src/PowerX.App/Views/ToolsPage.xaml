@@ -67,8 +67,8 @@
                         <Border Style="{StaticResource CardDividerStyle}" />
                         <TextBlock x:Name="RestoreStatus" TextWrapping="Wrap" Style="{StaticResource MutedStyle}" Text="Checking…" />
                         <ctl:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                            <Button x:Name="CreateRpButton" Content="Create restore point" Click="CreateRp_Click" />
-                            <Button Content="View restore points" Click="ListRp_Click" />
+                            <Button x:Name="CreateRpButton" AllowFocusWhenDisabled="True" Content="Create restore point" Click="CreateRp_Click" />
+                            <Button Content="View restore points" AllowFocusWhenDisabled="True" Click="ListRp_Click" />
                             <Button Content="Open System Restore" Click="OpenRp_Click" />
                         </ctl:WrapPanel>
                     </StackPanel>
@@ -95,10 +95,10 @@
                         <TextBlock x:Name="PowerCurrent" Style="{StaticResource MutedStyle}" Text="Reading the power plans…" TextWrapping="Wrap" />
                         <!-- Toggle buttons so the plan in use looks chosen; RefreshPowerAsync sets which. -->
                         <ctl:WrapPanel x:Name="PlanRow" HorizontalSpacing="8" VerticalSpacing="8">
-                            <ToggleButton x:Name="BalancedPlan" Content="Balanced" Click="Balanced_Click" />
-                            <ToggleButton x:Name="HighPerfPlan" Content="High performance" Click="HighPerf_Click" />
-                            <ToggleButton x:Name="UltimatePlan" Content="Ultimate performance" Click="Ultimate_Click" />
-                            <ToggleButton x:Name="SaverPlan" Content="Power saver" Click="Saver_Click" />
+                            <ToggleButton x:Name="BalancedPlan" AllowFocusWhenDisabled="True" Content="Balanced" Click="Balanced_Click" />
+                            <ToggleButton x:Name="HighPerfPlan" AllowFocusWhenDisabled="True" Content="High performance" Click="HighPerf_Click" />
+                            <ToggleButton x:Name="UltimatePlan" AllowFocusWhenDisabled="True" Content="Ultimate performance" Click="Ultimate_Click" />
+                            <ToggleButton x:Name="SaverPlan" AllowFocusWhenDisabled="True" Content="Power saver" Click="Saver_Click" />
                         </ctl:WrapPanel>
                         <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                    Text="High and Ultimate performance can use more power and shorten battery life." />
@@ -114,10 +114,10 @@
                         <Border Style="{StaticResource CardDividerStyle}" />
                         <TextBlock x:Name="WuStatus" Style="{StaticResource MutedStyle}" Text="Checking…" TextWrapping="Wrap" />
                         <ctl:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
-                            <Button Content="Pause 7 days" Tag="7" Click="WuPause_Click" />
-                            <Button Content="Pause 35 days (max)" Tag="35" Click="WuPause_Click" />
-                            <Button x:Name="WuDisableButton" Content="Disable completely" Click="WuDisable_Click" />
-                            <Button x:Name="WuRestoreButton" Content="Restore defaults" Click="WuRestore_Click" />
+                            <Button Content="Pause 7 days" AllowFocusWhenDisabled="True" Tag="7" Click="WuPause_Click" />
+                            <Button Content="Pause 35 days (max)" AllowFocusWhenDisabled="True" Tag="35" Click="WuPause_Click" />
+                            <Button x:Name="WuDisableButton" AllowFocusWhenDisabled="True" Content="Disable completely" Click="WuDisable_Click" />
+                            <Button x:Name="WuRestoreButton" AllowFocusWhenDisabled="True" Content="Restore defaults" Click="WuRestore_Click" />
                         </ctl:WrapPanel>
                         <TextBlock Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                                    Text="Disabling updates also stops security patches. Choose Restore defaults to turn updates back on." />
@@ -138,13 +138,13 @@
                             <ctl:InfoButton Title="Battery wear"
                                             Body="Every rechargeable battery loses capacity with age and charge cycles. Wear is how much of the original (design) capacity is gone: under 15 percent is normal for a healthy battery, 30 percent or more means noticeably shorter runtime. The numbers come from powercfg's battery report. Nothing here changes any setting." />
                         </StackPanel>
-                        <Button x:Name="BatteryRefresh" Grid.Column="1" Content="Refresh" Click="BatteryRefresh_Click"
+                        <Button x:Name="BatteryRefresh" AllowFocusWhenDisabled="True" Grid.Column="1" Content="Refresh" Click="BatteryRefresh_Click"
                                 ToolTipService.ToolTip="Read the battery's capacity and wear again" />
                     </Grid>
                     <Border Style="{StaticResource CardDividerStyle}" />
                     <TextBlock x:Name="BatteryHeadline" Style="{StaticResource BodyStrongTextBlockStyle}" />
                     <TextBlock x:Name="BatteryDetail" Style="{StaticResource MutedStyle}" TextWrapping="Wrap" />
-                    <Button Content="Full battery report" Click="BatteryReport_Click" />
+                    <Button Content="Full battery report" AllowFocusWhenDisabled="True" Click="BatteryReport_Click" />
                 </StackPanel>
             </Border>
 
@@ -160,7 +160,7 @@
                             <ctl:InfoButton Title="Sleep and wake"
                                             Body="Why the PC will not go to sleep, and what woke it up. Programs and drivers can ask Windows to keep the screen on or the PC awake (a video playing, a download, an audio stream). Wake timers are scheduled tasks allowed to wake a sleeping PC, and some devices (a keyboard, mouse or network adapter) are allowed to wake it too. The recent wakes come from the System event log. This card only reads: it changes no setting." />
                         </StackPanel>
-                        <Button x:Name="SleepRefresh" Grid.Column="1" Content="Refresh" Click="SleepRefresh_Click"
+                        <Button x:Name="SleepRefresh" AllowFocusWhenDisabled="True" Grid.Column="1" Content="Refresh" Click="SleepRefresh_Click"
                                 ToolTipService.ToolTip="Read power requests, wake timers and the wake history again" />
                     </Grid>
                     <Border Style="{StaticResource CardDividerStyle}" />

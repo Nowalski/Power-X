@@ -110,12 +110,16 @@ public sealed partial class ToolsPage
         }
         else
         {
-            var end = new Button { Content = "End task" };
+            var end = new Button { Content = "End task", AllowFocusWhenDisabled = true };
             AutomationProperties.SetName(end, $"End {h.Name}");
             end.Click += async (_, _) =>
             {
                 end.IsEnabled = false;
-                if (await EndTaskPrompt.EndAsync(h.Pid, h.Name, h.StartedAt, XamlRoot)) await FindUseAsync();
+                if (await EndTaskPrompt.EndAsync(h.Pid, h.Name, h.StartedAt, XamlRoot))
+                {
+                    if (end.FocusState != FocusState.Unfocused) UsePath.Focus(end.FocusState);   // this row goes
+                    await FindUseAsync();
+                }
                 else end.IsEnabled = true;
             };
             action = end;
