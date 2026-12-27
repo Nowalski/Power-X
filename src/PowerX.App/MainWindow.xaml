@@ -178,7 +178,7 @@
                 <InfoBar x:Name="UpdateBar" Grid.Row="0" Margin="28,12,28,0" IsOpen="False" Severity="Success"
                          Title="Update available" CloseButtonClick="UpdateBar_Close">
                     <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,4" VerticalAlignment="Center">
-                        <Button x:Name="UpdateInstallButton" Content="Download &amp; install"
+                        <Button x:Name="UpdateInstallButton" AllowFocusWhenDisabled="True" Content="Download &amp; install"
                                 Style="{StaticResource AccentButtonStyle}" Click="UpdateInstall_Click" Visibility="Collapsed" />
                         <ProgressBar x:Name="UpdateProgress" Width="120" VerticalAlignment="Center"
                                      Minimum="0" Maximum="1" Visibility="Collapsed" />
@@ -205,7 +205,7 @@
             <Border Width="560" MaxHeight="440" VerticalAlignment="Top" Margin="0,90,0,0"
                     HorizontalAlignment="Center" CornerRadius="8" BorderThickness="1"
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
                     Tapped="PaletteCard_Tapped">
                 <Grid RowSpacing="0">
                     <Grid.RowDefinitions>
@@ -215,7 +215,7 @@
                     </Grid.RowDefinitions>
                     <TextBox x:Name="PaletteBox" AutomationProperties.Name="Command palette search" Grid.Row="0" Margin="10" PlaceholderText="Type a command or page…"
                              TextChanged="PaletteBox_TextChanged" KeyDown="PaletteBox_KeyDown" />
-                    <ListView x:Name="PaletteList" Grid.Row="1" Margin="4,0,4,8" SelectionMode="Single"
+                    <ListView x:Name="PaletteList" AutomationProperties.Name="Commands" Grid.Row="1" Margin="4,0,4,8" SelectionMode="Single"
                               IsItemClickEnabled="True" ItemClick="PaletteList_ItemClick" MaxHeight="360">
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
@@ -240,7 +240,7 @@
                                     <Button Grid.Column="3" Tag="{Binding Key}" Click="PalettePin_Click" Padding="6,4"
                                             Background="Transparent" BorderThickness="0" IsTabStop="False"
                                             ToolTipService.ToolTip="{Binding PinTip}"
-                                            AutomationProperties.Name="{Binding PinTip}">
+                                            AutomationProperties.Name="{Binding PinName}">
                                         <FontIcon Glyph="{Binding PinGlyph}" FontSize="12" />
                                     </Button>
                                 </Grid>

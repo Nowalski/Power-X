@@ -21,6 +21,8 @@ public sealed record PaletteCommand(string Key, string Title, string Category, F
     public bool Pinned => AppSettings.Current.PinnedCommands.Contains(Key);
     public string PinGlyph => Pinned ? "" : "";   // filled / outline star
     public string PinTip => Pinned ? "Unpin" : "Pin to the top of this list and to Home";
+    /// <summary>For a screen reader, which otherwise reads the same "Pin…" on every row.</summary>
+    public string PinName => $"{(Pinned ? "Unpin" : "Pin")} {Title}";
     /// <summary>The group label shown on the right: Pinned / Recent win over the category.</summary>
     public string Badge { get; init; } = "";
     public string Shown => Badge.Length > 0 ? Badge : Category;

@@ -102,6 +102,9 @@ public sealed partial class MainWindow : Window
             Nav.Loaded -= OpenStartPage;
             Navigate(startPage ?? "home");
             if (Nav.SelectedItem is null) Navigate("home");
+            // Left alone, the focus starts on the first control of the window: opened with the
+            // keyboard, PowerX came up with a thick frame around the menu button.
+            (Nav.SelectedItem as Control)?.Focus(FocusState.Pointer);
             _trail = new(_currentTag);
             UpdateTrailButtons();
         }
