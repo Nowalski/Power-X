@@ -80,16 +80,18 @@ public sealed partial class ServicesPage : Page
     private void Filter_Changed(object sender, TextChangedEventArgs e)
     {
         _filter = Filter.Text.Trim();
-        if (_loaded) Render();
+        if (_loaded) Render(fromTop: true);
     }
 
     private void Show_Changed(object sender, SelectionChangedEventArgs e)
     {
         _show = (sender as ComboBox)?.SelectedIndex ?? 0;
-        if (_loaded) Render();
+        if (_loaded) Render(fromTop: true);
     }
 
-    private void Render()
+    /// <param name="fromTop">A new search or filter starts at the top. The rows are changed in place,
+    /// so the list would otherwise stay scrolled to where it was, past the first matches.</param>
+    private void Render(bool fromTop = false)
     {
         IEnumerable<ServiceVm> shown = _all;
         shown = _show switch
@@ -106,6 +108,7 @@ public sealed partial class ServicesPage : Page
                 s.Description.Contains(_filter, StringComparison.OrdinalIgnoreCase));
 
         Services.ListSync.Sync(_view, shown.ToList());
+        if (fromTop && _view.Count > 0) List.ScrollIntoView(_view[0], ScrollIntoViewAlignment.Leading);
 
         EmptyText.Text = Fmt.NoMatch("services", _filter, _all.Count, null, _show != 0 ? "choose All" : null);
         EmptyText.Visibility = _view.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

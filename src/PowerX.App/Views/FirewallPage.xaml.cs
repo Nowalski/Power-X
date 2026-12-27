@@ -35,9 +35,9 @@ public sealed partial class FirewallPage : Page
         _ = LoadAsync();
     }
 
-    private void Filter_Changed(object sender, TextChangedEventArgs e) { _filter = Filter.Text.Trim(); if (_loaded) Render(); }
-    private void Filter_Toggled(object sender, SelectionChangedEventArgs e) { _dir = (sender as ComboBox)?.SelectedIndex ?? 0; if (_loaded) Render(); }
-    private void Toggle_Click(object sender, RoutedEventArgs e) { _reviewOnly = ReviewOnly.IsChecked == true; if (_loaded) Render(); }
+    private void Filter_Changed(object sender, TextChangedEventArgs e) { _filter = Filter.Text.Trim(); if (_loaded) Render(fromTop: true); }
+    private void Filter_Toggled(object sender, SelectionChangedEventArgs e) { _dir = (sender as ComboBox)?.SelectedIndex ?? 0; if (_loaded) Render(fromTop: true); }
+    private void Toggle_Click(object sender, RoutedEventArgs e) { _reviewOnly = ReviewOnly.IsChecked == true; if (_loaded) Render(fromTop: true); }
 
     private void OpenFw_Click(object sender, RoutedEventArgs e)
     {
@@ -112,7 +112,9 @@ public sealed partial class FirewallPage : Page
         Render();
     }
 
-    private void Render()
+    /// <param name="fromTop">A new search or filter starts at the top. The rows are changed in place,
+    /// so the list would otherwise stay scrolled to where it was, past the first matches.</param>
+    private void Render(bool fromTop = false)
     {
         int review = _all.Count(r => r.WorthReviewing);
         Summary.Text = _unavailable
@@ -170,6 +172,7 @@ public sealed partial class FirewallPage : Page
             return new FirewallVm(ShownName(r.DisplayName), tip, detail, effect, r.WorthReviewing, r.Enabled);
         }).ToList();
         ListSync.Sync(_rows, rows);
+        if (fromTop && _rows.Count > 0) List.ScrollIntoView(_rows[0], ScrollIntoViewAlignment.Leading);
 
         EmptyText.Text = _unavailable ? "No rules to show." : Fmt.NoMatch("rules", _filter, _all.Count, "No firewall rules were found.",
             _dir != 0 ? "choose All directions" : null, _reviewOnly ? "turn off Worth a look" : null);
