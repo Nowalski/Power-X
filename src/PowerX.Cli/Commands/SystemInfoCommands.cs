@@ -294,9 +294,15 @@ internal static class ChangesCommand
         var diff = SystemSnapshot.Diff(older, newer);
         AnsiConsole.MarkupLineInterpolated(
             $"[grey]Comparing[/] {older.TakenAt.LocalDateTime:yyyy-MM-dd HH:mm} [grey]->[/] {newer.TakenAt.LocalDateTime:yyyy-MM-dd HH:mm}");
+        // What one snapshot could not read was never compared, so it must not count as unchanged.
+        if (diff.NotCompared.Count > 0)
+            AnsiConsole.MarkupLineInterpolated(
+                $"[yellow]Not compared, because one of the snapshots could not read them:[/] {string.Join(", ", diff.NotCompared)}");
         if (!diff.Any)
         {
-            AnsiConsole.MarkupLine("[green]No configuration changes.[/]");
+            AnsiConsole.MarkupLine(diff.NotCompared.Count > 0
+                ? "No changes in what could be compared."
+                : "[green]No configuration changes.[/]");
             return 0;
         }
         foreach (var g in diff.Changes.GroupBy(c => c.Category))
