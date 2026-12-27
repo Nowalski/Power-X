@@ -42,6 +42,10 @@ internal static class ScanCommand
             foreach (var f in findings) AnsiConsole.MarkupLine("  " + f);
             AnsiConsole.MarkupLine("\n[grey]Apply one with:[/] powerx tweak apply <id>");
         }
+        else if (statuses.Any(s => s.Definition.Recommended && s.State == TweakState.Unknown))
+        {
+            AnsiConsole.MarkupLine("\n[yellow]Some recommended changes could not be read, so there may be more to do.[/]");
+        }
         else
         {
             AnsiConsole.MarkupLine("\n[green]No recommended changes outstanding.[/]");

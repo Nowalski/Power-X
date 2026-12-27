@@ -61,4 +61,29 @@ public class Sweep12r2Tests
         MemoryHardware.ToInt(null).Should().Be(0);
         MemoryHardware.ToInt((ushort)6000).Should().Be(6000);
     }
+
+    // ---- system report
+
+    [Fact]
+    public void The_report_says_when_tweak_states_could_not_be_read()
+    {
+        var defs = TweakCatalog.Default.Take(3).ToList();
+        var none = new Dictionary<string, DateTimeOffset>();
+        TweakStatus S(int i, TweakState state) => new(defs[i], state, null);
+
+        SystemReport.AppliedTweaks([S(0, TweakState.Default)], none).Should().Be("None.");
+        SystemReport.AppliedTweaks([S(0, TweakState.Default), S(1, TweakState.Unknown)], none)
+            .Should().NotContain("None.").And.Contain("1 tweak could not be read");
+        SystemReport.AppliedTweaks([S(0, TweakState.Applied), S(1, TweakState.Unknown), S(2, TweakState.Unknown)], none)
+            .Should().Contain(defs[0].Id).And.Contain("2 tweaks could not be read");
+    }
+
+    [Fact]
+    public void The_report_says_when_a_log_was_counted_only_in_part()
+    {
+        var text = SystemReport.EventSummary(
+            new Dictionary<string, (int, DateTimeOffset)> { ["System  X  id 1"] = (4000, DateTimeOffset.UtcNow) },
+            [SystemReport.CapNote("System")], TimeSpan.FromDays(7));
+        text.Should().Contain("4000x").And.Contain("newest 4,000");
+    }
 }

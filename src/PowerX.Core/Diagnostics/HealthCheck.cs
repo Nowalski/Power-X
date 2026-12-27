@@ -75,7 +75,7 @@ public static class HealthCheck
             ("disk space and health", () => CheckStorage(gaps)), ("startup entries", CheckStartup),
             ("scheduled tasks", CheckScheduledTasks), ("drivers", () => DriverItems(DriverInventory.ReadWithStatus(), gaps)), ("battery", () => CheckBattery(ct)),
             ("event log", () => EventItems(EventLogBrowser.ReadWithGaps(TimeSpan.FromDays(7), includeWarnings: false), gaps)),
-            ("crashes", () => CheckCrashes(gaps)), ("tweaks", CheckTweaks),
+            ("crashes", () => CheckCrashes(gaps)), ("tweaks", () => CheckTweaks(gaps)),
             ("hosts file", () => HostsItems(HostsFile.Read())),
             ("autostart locations", () =>
             {
@@ -392,12 +392,13 @@ public static class HealthCheck
     /// health check share this, so they cannot disagree.</summary>
     public static bool IsOutstanding(TweakState state) => state is TweakState.Default or TweakState.Custom;
 
-    private static List<Recommendation> CheckTweaks()
+    private static List<Recommendation> CheckTweaks(System.Collections.Concurrent.ConcurrentQueue<string> gaps)
     {
         var list = new List<Recommendation>();
         var engine = new TweakEngine(TweakCatalog.Default);
         var all = engine.GetAllStatus();
         int missing = all.Count(s => s.Definition.Recommended && IsOutstanding(s.State));
+        if (all.Any(s => s.Definition.Recommended && s.State == TweakState.Unknown)) gaps.Enqueue("some recommended tweaks");
         if (missing > 0)
             list.Add(R("Tweaks", $"{missing} recommended tweak{(missing == 1 ? " is" : "s are")} not applied",
                 "Conservative, broadly safe changes you have not turned on yet.", RecommendationImpact.Low, "tweaks", "Open Tweaks"));

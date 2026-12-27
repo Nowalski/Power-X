@@ -157,7 +157,9 @@ public static class SystemReport
     private static string Storage()
     {
         var sb = new StringBuilder();
-        foreach (var d in StorageInfo.PhysicalDisks())
+        var disks = StorageInfo.PhysicalDisks();
+        if (disks.Count == 0) sb.AppendLine("- _Windows gave no information about the physical disks._");
+        foreach (var d in disks)
         {
             sb.Append($"- {d.Name}: {Bytes(d.SizeBytes)} {d.MediaType} over {d.BusType}, health {d.Health}");
             if (d.TemperatureC is { } t) sb.Append($", {t} C");
@@ -166,31 +168,37 @@ public static class SystemReport
         }
         foreach (var v in StorageInfo.Volumes())
             sb.AppendLine($"  - {v.Drive} {v.FileSystem}: {Bytes(v.FreeBytes)} free of {Bytes(v.TotalBytes)} ({v.UsedPercent:0}% used)");
-        return sb.Length == 0 ? "No disks reported." : sb.ToString();
+        return sb.ToString();
     }
 
     private static string AppliedTweaks()
     {
-        var engine = new TweakEngine(TweakCatalog.Default);
-        var applied = engine.GetAllStatus()
-            .Where(s => s.State == TweakState.Applied)
-            .OrderBy(s => s.Definition.Category).ThenBy(s => s.Definition.Id)
-            .ToList();
-        // Not "everything is at the Windows default": a value of the user's own is not "applied".
-        if (applied.Count == 0) return "None.";
-
         var log = new ChangeLog().ReadAll();
         var lastApply = log.Where(r => r.Success && r.Action == ChangeAction.Apply)
             .GroupBy(r => r.TweakId)
             .ToDictionary(g => g.Key, g => g.Max(r => r.Timestamp));
+        return AppliedTweaks(new TweakEngine(TweakCatalog.Default).GetAllStatus(), lastApply);
+    }
+
+    internal static string AppliedTweaks(IReadOnlyList<TweakStatus> all, IReadOnlyDictionary<string, DateTimeOffset> lastApply)
+    {
+        var applied = all
+            .Where(s => s.State == TweakState.Applied)
+            .OrderBy(s => s.Definition.Category).ThenBy(s => s.Definition.Id)
+            .ToList();
+        // Not "everything is at the Windows default": a value of the user's own is not "applied".
+        int unread = all.Count(s => s.State == TweakState.Unknown);
+        if (applied.Count == 0 && unread == 0) return "None.";
 
         var sb = new StringBuilder();
+        if (applied.Count == 0) sb.AppendLine("None among those that could be read.");
         foreach (var s in applied)
         {
             sb.Append($"- `{s.Definition.Id}`  {s.Definition.Name}");
             if (lastApply.TryGetValue(s.Definition.Id, out var when)) sb.Append($"  (applied {Day(when.ToLocalTime())})");
             sb.AppendLine();
         }
+        if (unread > 0) sb.AppendLine($"- _The state of {unread} tweak{(unread == 1 ? "" : "s")} could not be read._");
         return sb.ToString();
     }
 
@@ -271,6 +279,11 @@ public static class SystemReport
         return sb.ToString();
     }
 
+    private const int MaxEventsPerLog = 4000;
+
+    internal static string CapNote(string logName) =>
+        $"The {logName} log holds more errors than were counted: these are its newest {MaxEventsPerLog.ToString("N0", Inv)}, so older ones are missing";
+
     private static (Dictionary<string, (int n, DateTimeOffset last)> Counts, string? Problem) ReadOneEventLog(
         string logName, DateTimeOffset since)
     {
@@ -285,10 +298,11 @@ public static class SystemReport
             int seen = 0;
             // A read that fails goes to the catch below: treated as the end of the log, it made
             // a log that broke off at once read as "No errors".
-            for (EventRecord? e = reader.ReadEvent(); e is not null && seen < 4000; e = reader.ReadEvent(), seen++)
+            for (EventRecord? e = reader.ReadEvent(); e is not null; e = reader.ReadEvent(), seen++)
             {
                 using (e)
                 {
+                    if (seen == MaxEventsPerLog) return (counts, CapNote(logName));
                     string key = $"{logName}  {e.ProviderName}  id {e.Id}";
                     var when = e.TimeCreated is { } tc ? new DateTimeOffset(tc.ToUniversalTime(), TimeSpan.Zero) : since;
                     if (counts.TryGetValue(key, out var cur))
