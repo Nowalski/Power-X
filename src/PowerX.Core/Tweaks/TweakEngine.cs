@@ -183,6 +183,16 @@ public sealed class TweakEngine
     private static string AppendDetail(string? message, string detail) =>
         string.IsNullOrWhiteSpace(message) ? detail : message + " " + detail;
 
+    /// <summary>
+    /// The tweaks of a set that exist on this Windows build, and those that do not. A profile holds
+    /// Windows 11 tweaks too; passed to <see cref="ApplyMany"/> on Windows 10, each one fails.
+    /// </summary>
+    public (IReadOnlyList<string> Applicable, IReadOnlyList<string> Skipped) SplitByBuild(IEnumerable<string> ids, TweakContext context)
+    {
+        var known = ids.Where(_catalog.ContainsKey).ToLookup(id => _catalog[id].SupportsBuild(context.WindowsBuild));
+        return (known[true].ToList(), known[false].ToList());
+    }
+
     /// <summary>Apply a set of tweaks sequentially, continuing after individual failures.</summary>
     public TransactionResult ApplyMany(IEnumerable<string> ids, ChangeAction action = ChangeAction.Apply, TweakContext? context = null)
     {

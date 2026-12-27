@@ -90,11 +90,15 @@ internal static class ProfileCommand
         // Restore undoes only what PowerX applied (from the change history), not every tweak that
         // happens to read as Applied: one Windows or a policy already set is not PowerX's to undo.
         IReadOnlyList<string> ids = restore ? engine.RestoreTargets(detected) : p.TweakIds;
+        // Every built-in profile has a tweak that only Windows 11 knows. On Windows 10 its preview
+        // failed, and that stopped the whole profile.
+        (ids, var skipped) = engine.SplitByBuild(ids, detected);
 
         if (ids.Count == 0)
         {
             AnsiConsole.MarkupLine(restore
                 ? "[grey]Nothing to restore: no tweak PowerX applied is still on.[/]"
+                : skipped.Count > 0 ? "[grey]Nothing in this profile applies to this version of Windows.[/]"
                 : "[grey]Profile has no tweaks.[/]");
             return 0;
         }
@@ -109,6 +113,8 @@ internal static class ProfileCommand
             var mark = r.Success ? change : $"[red]failed:[/] {Markup.Escape(r.Message ?? "")}";
             AnsiConsole.MarkupLine($"  {Markup.Escape(r.TweakName)}: {mark}");
         }
+        foreach (var id in skipped)
+            AnsiConsole.MarkupLine($"  {Markup.Escape(engine.Find(id)!.Name)}: [grey]skipped, not available on this version of Windows[/]");
         AnsiConsole.MarkupLine($"\n[teal]{preview.Succeeded} would change[/], {preview.AlreadyConfigured} already set, " +
                                (preview.Failed > 0 ? $"[red]{preview.Failed} failed[/]" : "0 failed"));
         if (preview.Failed > 0)
