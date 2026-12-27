@@ -153,9 +153,13 @@ public sealed partial class CrashPage : Page
                 {
                     var target = Directory.Exists(path) ? path : Path.GetDirectoryName(path) ?? path;
                     var r = PowerX.Core.Processes.ShellLauncher.Open(target);
-                    if (!r.Success) App.Log("Crash.OpenFolder", new InvalidOperationException(r.Message));
+                    if (!r.Success) throw new InvalidOperationException(r.Message);
                 }
-                catch (Exception ex) { App.Log("Crash.OpenFolder", ex); }
+                catch (Exception ex)
+                {
+                    App.Log("Crash.OpenFolder", ex);
+                    _ = Services.Dialogs.InfoAsync("Could not open the report folder", $"{path}\n\n{ex.Message}");
+                }
             };
             body.Children.Add(folder);
         }

@@ -1248,9 +1248,11 @@ public sealed partial class StoragePage : Page
 
     private static void OpenInExplorer(string path, bool isDir)
     {
-        if (DemoData.Active) return;
+        if (DemoData.RefuseChanges()) return;
         var r = PowerX.Core.Processes.ShellLauncher.ShowInExplorer(path, isDir && System.IO.Directory.Exists(path));
-        if (!r.Success) App.Log("Storage.Open", new InvalidOperationException(r.Message));
+        if (r.Success) return;
+        App.Log("Storage.Open", new InvalidOperationException(r.Message));
+        _ = Dialogs.InfoAsync("Could not open this in Explorer", $"{path}\n\n{r.Message}");
     }
 
     private async Task RecycleAsync(string path, bool isDir, StorageItem? item, long size)

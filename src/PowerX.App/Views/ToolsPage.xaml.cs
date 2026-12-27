@@ -924,7 +924,7 @@ public sealed partial class ToolsPage : Page
     {
         if (DemoData.RefuseChanges()) return;
         try { SystemTools.OpenConsole("diskmgmt.msc"); }
-        catch (Exception ex) { App.Log("DiskMgmt", ex); }
+        catch (Exception ex) { App.Log("DiskMgmt", ex); _ = Info("Could not open Disk Management", ex.Message); }
     }
 
     // ---------------------------------------------------------------- helpers

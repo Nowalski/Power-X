@@ -255,7 +255,9 @@ public sealed partial class ReliabilityPage : Page
     private void OpenMonitor_Click(object sender, RoutedEventArgs e)
     {
         var r = PowerX.Core.Processes.ShellLauncher.StartUnelevated(Path.Combine(Environment.SystemDirectory, "perfmon.exe"), "/rel");
-        if (!r.Success) App.Log("Reliability.Open", new InvalidOperationException(r.Message));
+        if (r.Success) return;
+        App.Log("Reliability.Open", new InvalidOperationException(r.Message));
+        _ = Dialogs.InfoAsync("Could not open Reliability Monitor", r.Message);
     }
 
     // ---------------------------------------------------------------- demo data

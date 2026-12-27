@@ -540,12 +540,12 @@ public sealed partial class CleanupPage : Page
                     break;
                 case CleanupActionKind.Settings:
                 case CleanupActionKind.Folder:
-                    if (DemoData.Active) break;
+                    if (DemoData.RefuseChanges()) break;
                     var r = ShellLauncher.Open(act.Target);
-                    if (!r.Success) App.Log("Cleanup.Action", new InvalidOperationException(r.Message));
+                    if (!r.Success) throw new InvalidOperationException(r.Message);
                     break;
                 case CleanupActionKind.Tool:
-                    if (DemoData.Active) break;
+                    if (DemoData.RefuseChanges()) break;
                     // System tools by full path (from the catalogue), started like the other
                     // Windows tools PowerX opens. Disk Cleanup needs the rights PowerX already has
                     // to offer "Previous Windows installation(s)".
@@ -553,7 +553,11 @@ public sealed partial class CleanupPage : Page
                     break;
             }
         }
-        catch (Exception ex) { App.Log("Cleanup.Action", ex); }
+        catch (Exception ex)
+        {
+            App.Log("Cleanup.Action", ex);
+            _ = Dialogs.InfoAsync("Could not open this", ex.Message, XamlRoot);
+        }
     }
 
     /// <summary>The label is passed in, not read back: on a second click the button already says
