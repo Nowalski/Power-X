@@ -47,7 +47,7 @@ public static class SystemRestore
             var inp = cls.GetMethodParameters("Enable");
             inp["Drive"] = CommandRunner.SystemDrive + "\\";
             var outp = cls.InvokeMethod("Enable", inp, null);
-            return ToResult(outp, "Enable System Protection");
+            return ToResult(ReturnValue(outp), "Enable System Protection");
         }
         catch (ManagementException ex) { return ActionResult.Fail(ex.Message); }
         catch (UnauthorizedAccessException) { return ActionResult.Fail("Administrator rights required."); }
@@ -55,7 +55,8 @@ public static class SystemRestore
     }
 
     /// <summary>
-    /// Create a restore point. Windows throttles restore-point creation to once per 24h
+    /// Create a restore point, turning System Protection on for the system drive first when it is
+    /// off, which is what the Tools page and the health check say happens. Windows throttles restore-point creation to once per 24h
     /// (<c>SystemRestorePointCreationFrequency</c>); this lifts the throttle for the one call
     /// and then puts the user's setting back exactly as it was.
     /// </summary>
@@ -77,16 +78,9 @@ public static class SystemRestore
                 cfg.SetValue(Frequency, 0, RegistryValueKind.DWord);
             }
 
-            var scope = Connect();
-            using var cls = new ManagementClass(scope, new ManagementPath("SystemRestore"), null);
-            var inp = cls.GetMethodParameters("CreateRestorePoint");
-            inp["Description"] = description;
-            inp["RestorePointType"] = 12;  // MODIFY_SETTINGS
-            inp["EventType"] = 100;         // BEGIN_SYSTEM_CHANGE
-            var outp = cls.InvokeMethod("CreateRestorePoint", inp, null);
-            return ToResult(outp, "Create restore point");
+            return CreateWith(() => CreateOnce(description), EnableForSystemDrive, () => Thread.Sleep(2000));
         }
-        catch (ManagementException ex) when (ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
+        catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.NotFound)
         {
             return ActionResult.Fail("System Protection is turned off for this PC.");
         }
@@ -113,6 +107,43 @@ public static class SystemRestore
                 catch (Exception) { /* best effort — leaving the throttle off is the only downside */ }
             }
         }
+    }
+
+    private static uint CreateOnce(string description)
+    {
+        var scope = Connect();
+        using var cls = new ManagementClass(scope, new ManagementPath("SystemRestore"), null);
+        var inp = cls.GetMethodParameters("CreateRestorePoint");
+        inp["Description"] = description;
+        inp["RestorePointType"] = 12;  // MODIFY_SETTINGS
+        inp["EventType"] = 100;         // BEGIN_SYSTEM_CHANGE
+        return ReturnValue(cls.InvokeMethod("CreateRestorePoint", inp, null));
+    }
+
+    private const uint ServiceDisabled = 1058;   // ERROR_SERVICE_DISABLED: System Restore is turned off
+
+    /// <summary>
+    /// Asks for the point; when System Restore is off, turns it on and asks again. Enable comes back
+    /// before Windows has finished turning it on, so it is asked a few times.
+    /// </summary>
+    internal static ActionResult CreateWith(Func<uint> create, Func<ActionResult> enable, Action wait)
+    {
+        uint code = create();
+        if (code != ServiceDisabled) return ToResult(code, "Create restore point");
+
+        var on = enable();
+        if (!on.Success)
+            return ActionResult.Fail("System Protection is off and could not be turned on. " + on.Message);
+        for (int i = 0; i < 5 && code == ServiceDisabled; i++)
+        {
+            wait();
+            code = create();
+        }
+        return code == 0
+            ? new ActionResult(true, "System Protection was off and is now on for the Windows drive.")
+            : code == ServiceDisabled
+                ? ActionResult.Fail("System Protection is off and could not be turned on. " + ToResult(code, "").Message)
+                : ToResult(code, "Create restore point");
     }
 
     private const string Frequency = "SystemRestorePointCreationFrequency";
@@ -152,16 +183,15 @@ public static class SystemRestore
         return scope;
     }
 
-    private static ActionResult ToResult(ManagementBaseObject? outp, string what)
+    private static uint ReturnValue(ManagementBaseObject? outp) =>
+        outp?["ReturnValue"] is not null ? Convert.ToUInt32(outp["ReturnValue"]) : 1;
+
+    private static ActionResult ToResult(uint code, string what) => code switch
     {
-        uint rv = outp?["ReturnValue"] is not null ? Convert.ToUInt32(outp["ReturnValue"]) : 1;
-        return rv switch
-        {
-            0 => ActionResult.Ok,
-            1058 => ActionResult.Fail("System Restore is disabled by policy."),
-            _ => ActionResult.Fail($"{what} failed (code {rv})."),
-        };
-    }
+        0 => ActionResult.Ok,
+        ServiceDisabled => ActionResult.Fail("A policy on this PC may keep it off."),
+        _ => ActionResult.Fail($"{what} failed (code {code})."),
+    };
 
     private static DateTimeOffset ParseWmiDate(string? wmi)
     {

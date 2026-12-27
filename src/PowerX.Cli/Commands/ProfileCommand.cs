@@ -163,7 +163,7 @@ internal static class ProfileCommand
         {
             var rp = SystemRestore.Create($"PowerX before {p.Name}");
             AnsiConsole.MarkupLine(rp.Success
-                ? "[green]restore point created[/]"
+                ? "[green]restore point created[/]" + (rp.Message is { } more ? $" [grey]{Markup.Escape(more)}[/]" : "")
                 : $"[yellow]restore point skipped:[/] {Markup.Escape(rp.Message ?? "")}");
         }
 

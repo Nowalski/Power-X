@@ -134,4 +134,37 @@ public class Sweep12r2Tests
         Set(true);
         return () => Set(false);
     }
+
+    // ---- restore points
+
+    [Fact]
+    public void Creating_a_point_turns_system_protection_on_when_it_is_off()
+    {
+        var codes = new Queue<uint>([1058, 1058, 0]);
+        int enabled = 0, waits = 0;
+        var r = SystemRestore.CreateWith(codes.Dequeue, () => { enabled++; return ActionResult.Ok; }, () => waits++);
+        r.Success.Should().BeTrue();
+        r.Message.Should().Contain("is now on");
+        (enabled, waits).Should().Be((1, 2));
+    }
+
+    [Fact]
+    public void System_protection_is_left_alone_when_it_is_on_or_the_point_fails_otherwise()
+    {
+        static ActionResult Never() => throw new InvalidOperationException("must not be called");
+        SystemRestore.CreateWith(() => 0, Never, () => Never()).Should().Be(ActionResult.Ok);
+        SystemRestore.CreateWith(() => 5, Never, () => Never()).Message.Should().Contain("code 5");
+    }
+
+    [Fact]
+    public void A_point_that_cannot_be_made_says_system_protection_is_off()
+    {
+        SystemRestore.CreateWith(() => 1058, () => ActionResult.Fail("why"), () => { })
+            .Should().Be(ActionResult.Fail("System Protection is off and could not be turned on. why"));
+        int tries = 0;
+        var r = SystemRestore.CreateWith(() => { tries++; return 1058; }, () => ActionResult.Ok, () => { });
+        r.Success.Should().BeFalse();
+        r.Message.Should().StartWith("System Protection is off and could not be turned on.");
+        tries.Should().Be(6);
+    }
 }
