@@ -14,7 +14,7 @@ public sealed partial class TasksPage : Page
     private bool _loaded;
 
     /// <summary>One row of the list. The first row of a group carries the group's heading.</summary>
-    private sealed class TaskItem
+    private sealed record TaskItem
     {
         public required ScheduledTaskInfo Task { get; set; }
         public string? Heading { get; init; }
@@ -23,7 +23,7 @@ public sealed partial class TasksPage : Page
         public override string ToString() => Task.Name;
     }
 
-    private List<TaskItem> _items = [];
+    private System.Collections.ObjectModel.ObservableCollection<TaskItem> _items = [];
 
     /// <summary>Tasks being switched, and what their switch shows meanwhile. Windows is asked off the
     /// UI thread, so the row can be clicked again, or built again, before the answer is in.</summary>
@@ -96,7 +96,7 @@ public sealed partial class TasksPage : Page
         RefreshButton.IsEnabled = true;
         _all = tasks;
         _loaded = true;
-        Render();
+        Render(keepPlace: true);
     }
 
     private void UpdateSummary()
@@ -106,7 +106,9 @@ public sealed partial class TasksPage : Page
                      + (telemetry > 0 ? $" {telemetry} enabled telemetry task{Fmt.S(telemetry)} you can turn off." : "");
     }
 
-    private void Render()
+    /// <param name="keepPlace">After a rescan: rows that are still the same stay as they are, and
+    /// the list where it was scrolled to. It used to go back to the top.</param>
+    private void Render(bool keepPlace = false)
     {
         // Searching during a rescan must not take away the line that says one is running.
         if (!_loading) UpdateSummary();
@@ -130,9 +132,12 @@ public sealed partial class TasksPage : Page
             for (int i = 0; i < group.Count; i++)
                 items.Add(new TaskItem { Task = group[i], Heading = i == 0 ? $"{StanceHeading(stance)}  ({group.Count})" : null });
         }
-        _items = items;
-        _switches.Clear();
-        List.ItemsSource = items;
+        if (keepPlace && List.ItemsSource is not null) ListSync.Sync(_items, items);
+        else
+        {
+            _switches.Clear();
+            List.ItemsSource = _items = new(items);
+        }
         EmptyText.Text = Fmt.NoMatch("tasks", _filter, _all.Count, "No scheduled tasks were found. Press Rescan to read them again.", _reviewedOnly ? "turn off Reviewed only" : null);
         EmptyText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
