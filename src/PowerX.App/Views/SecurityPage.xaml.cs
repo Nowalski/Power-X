@@ -128,7 +128,7 @@ public sealed partial class SecurityPage : Page
         // When Defender could not be asked, everything below is a default, not a reading: no red
         // "off", and no "No quick scan recorded" either.
         bool known = status.Mode != DefenderMode.NotAvailable;
-        ModeText.Text = known ? status.ModeText : "Windows gave no information about Defender on this PC.";
+        ModeText.Text = known || status.OtherAntivirus is not null ? status.ModeText : "Windows gave no information about Defender on this PC.";
         Chips.Visibility = DefsText.Visibility = ScansText.Visibility = known ? Visibility.Visible : Visibility.Collapsed;
         Chips.Children.Clear();
         if (known)

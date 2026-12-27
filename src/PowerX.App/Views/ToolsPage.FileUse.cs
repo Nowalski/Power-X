@@ -78,6 +78,7 @@ public sealed partial class ToolsPage
             : $"{n} program{Fmt.S(n)} {(n == 1 ? "has" : "have")} {(r.IsFolder ? "a file in this folder" : "this file")} open{scope}.";
         if (r.Capped) text += $" The folder holds more than {FileLocks.MaxFiles:N0} files, and only the first ones were checked.";
         if (r.NotChecked > 0) text += $" Windows gave no answer for {r.NotChecked:N0} file{Fmt.S(r.NotChecked)}.";
+        if (r.FoldersNotOpened > 0) text += $" {r.FoldersNotOpened:N0} folder{Fmt.S(r.FoldersNotOpened)} inside it could not be opened, so nothing in {(r.FoldersNotOpened == 1 ? "it" : "them")} was checked.";
         UseStatus.Text = text;
         foreach (var h in r.Holders) UseRows.Children.Add(UseRow(h));
         UseRows.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;

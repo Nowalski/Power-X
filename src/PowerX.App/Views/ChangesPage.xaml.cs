@@ -139,7 +139,7 @@ public sealed partial class ChangesPage : Page
         // What one side could not read was never compared, so it must not count as unchanged.
         var skipped = diff.NotCompared;
         string gap = skipped.Count == 0 ? ""
-            : $"Not compared, because one of the snapshots could not read them: {string.Join(", ", skipped.Select(c => CategoryName(c)))}.";
+            : $"Not compared, because one of the snapshots could not read them, or not all of them: {string.Join(", ", skipped.Select(c => CategoryName(c)))}.";
         Summary.Text = (n == 0
             ? skipped.Count == 0 ? "No configuration changes between these two snapshots."
                                  : "No changes in what could be compared."

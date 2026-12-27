@@ -158,9 +158,9 @@
 
 ### `edge.disable-copilot-sidebar`: Remove Copilot and the sidebar from Microsoft Edge
 
-- **What it does:** Uses Edge policies to turn off the sidebar with its Copilot button, Copilot reading the page you are on, and the inline "Rewrite with Copilot" in text boxes.
-- **Why you might want it:** Pages you visit are not sent to Copilot, and the toolbar loses a button you never press.
-- **Downside:** The sidebar apps go too. Edge shows "managed by your organisation" while a policy is set.
+- **What it does:** Uses Edge policies to turn off the sidebar and the inline "Rewrite with Copilot" in text boxes. For work and school accounts it also stops Copilot reading the page you are on.
+- **Why you might want it:** You don't use the sidebar or Copilot in Edge and want them out of the way.
+- **Downside:** The sidebar apps go too. Edge 141 and newer may still show its Copilot button. Edge shows "managed by your organisation" while a policy is set.
 - **Risk:** Low
 - **Restart:** Application
 - **Privilege:** Administrator
@@ -184,9 +184,9 @@
 
 ### `performance.best-appearance-for-speed`: Adjust visual effects for best performance
 
-- **What it does:** Turns off window and menu animations, fade and slide effects, drag-full-window, listview shadows and Aero Peek. This is the same set as "Adjust for best performance" in System Properties > Performance, but it leaves font smoothing on.
+- **What it does:** Turns off the minimise, maximise and taskbar animations, the shadows and see-through selection box on the desktop, and Aero Peek, and shows only an outline while you drag a window. Menu fades and font smoothing stay as they are; "Adjust for best performance" in System Properties turns those off too.
 - **Why you might want it:** On a slow CPU or GPU, or an old laptop, the desktop feels a lot snappier. Font smoothing stays on so text still looks right.
-- **Downside:** The UI is flat and abrupt, with no smooth transitions.
+- **Downside:** Windows open and close abruptly, and you no longer see a window's contents while you drag it.
 - **Risk:** Low
 - **Restart:** SignOut
 - **Privilege:** User
@@ -410,11 +410,11 @@
 - **Compatibility:** all supported builds
 - **Source:** Services\SharedAccess\...\FirewallPolicy\{Standard,Public,Domain}Profile\EnableFirewall (<https://learn.microsoft.com/windows/security/operating-system-security/network-security/windows-firewall/>)
 
-### `security.disable-smartscreen`: Turn off SmartScreen (apps and files, Edge, Store)
+### `security.disable-smartscreen`: Turn off SmartScreen (apps and files, Store)
 
-- **What it does:** Uses policy to turn off the Microsoft Defender SmartScreen reputation check for downloaded programs, for Edge and for Store apps.
+- **What it does:** Uses policy to turn off the Microsoft Defender SmartScreen reputation check for downloaded programs and for Store apps. Microsoft Edge has its own SmartScreen switch, which stays as it is.
 - **Why you might want it:** Stops the "Windows protected your PC" prompt and the reputation lookup on every new executable. Some developers and privacy-focused users would rather rely on their own judgement plus Defender's on-access scan.
-- **Downside:** You lose an early warning against malware and phishing sites that are new. Only sensible if you are careful about what you run and keep another layer, such as Defender real-time or a DNS filter.
+- **Downside:** You lose an early warning against malware that is new. Only sensible if you are careful about what you run and keep another layer, such as Defender real-time or a DNS filter.
 - **Risk:** SecurityTradeoff
 - **Restart:** SignOut
 - **Privilege:** Administrator

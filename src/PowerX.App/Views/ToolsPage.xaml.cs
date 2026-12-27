@@ -473,7 +473,7 @@ public sealed partial class ToolsPage : Page
             // Creating a point can take a minute and the user may be on another page by now,
             // which Dialogs copes with.
             await Dialogs.InfoAsync(r.Success ? "Restore point created" : "Could not create a restore point",
-                r.Success ? "You can roll back to it from Windows' System Restore if needed." : r.Message, XamlRoot);
+                (r.Success ? $"{r.Message} You can roll back to it from Windows' System Restore if needed." : r.Message)?.Trim(), XamlRoot);
         }
         finally
         {

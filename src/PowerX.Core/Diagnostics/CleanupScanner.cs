@@ -303,7 +303,7 @@ public static partial class CleanupScanner
             {
                 try
                 {
-                    if (!d.IsReady || d.DriveType is not (DriveType.Fixed or DriveType.Removable)) continue;
+                    if (d.DriveType is not (DriveType.Fixed or DriveType.Removable) || !d.IsReady) continue;
                     var one = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
                     if (SHQueryRecycleBinW(d.RootDirectory.FullName, ref one) == 0 && one.i64Size > 0)
                         parts.Add($"{d.Name.TrimEnd('\\')} {FormatBytes(one.i64Size)}");

@@ -336,7 +336,7 @@ public sealed partial class TweaksPage : Page
         {
             TweakSession.Report("Creating a restore point…");
             var rp = await Task.Run(() => SystemRestore.Create($"PowerX before {profile.Name}"));
-            rpNote = rp.Success ? "Restore point created. " : $"Restore point skipped ({rp.Message}). ";
+            rpNote = rp.Success ? $"Restore point created. {rp.Message} ".Replace("  ", " ") : $"Restore point skipped ({rp.Message}). ";
         }
 
         TweakSession.Report(restore
