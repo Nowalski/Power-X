@@ -82,9 +82,9 @@ public sealed record MemoryHardware
                 });
             }
         }
-        catch (ManagementException)
+        catch (Exception)
         {
-            // WMI unavailable / repository issue — return what we have (at least the total).
+            // WMI unavailable, stopped (a COMException) or a repository issue — return what we have (at least the total).
         }
 
         if (slotsTotal < modules.Count) slotsTotal = modules.Count;
@@ -109,7 +109,10 @@ public sealed record MemoryHardware
         };
     }
 
-    private static int ToInt(object? v) => v is null ? 0 : Convert.ToInt32(v);
+    /// <summary>0 for a number that does not fit: firmware can report an unknown speed as 0xFFFFFFFF,
+    /// and that one field took every module with it.</summary>
+    internal static int ToInt(object? v) =>
+        long.TryParse(v?.ToString(), out long n) && n is > 0 and <= int.MaxValue ? (int)n : 0;
     private static ulong ToUlong(object? v) => v is null ? 0 : Convert.ToUInt64(v);
 
     // SMBIOS memory type (preferred) then the legacy Win32 MemoryType.

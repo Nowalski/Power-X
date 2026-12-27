@@ -51,7 +51,7 @@ public static class FolderSizer
         catch { }
         foreach (var d in DriveInfo.GetDrives())
         {
-            try { if (d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable) roots.Add(d.RootDirectory.FullName); }
+            try { if (d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady) roots.Add(d.RootDirectory.FullName); }
             catch { }
         }
         return roots;

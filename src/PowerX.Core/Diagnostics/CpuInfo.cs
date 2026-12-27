@@ -72,10 +72,24 @@ public sealed record CpuInfo
         _ => id,
     };
 
+    /// <summary>
+    /// The cores of the highest efficiency class are the performance cores, the rest efficiency
+    /// cores. Zero and zero when all are of one class. A chip with three classes (Core Ultra, with its
+    /// low-power cores) had its ordinary efficiency cores counted as performance cores.
+    /// </summary>
+    internal static (int Performance, int Efficiency) SplitCores(IReadOnlyList<byte> classes)
+    {
+        if (classes.Count == 0) return (0, 0);
+        byte top = classes.Max();
+        int p = classes.Count(c => c == top);
+        return p == classes.Count ? (0, 0) : (p, classes.Count - p);
+    }
+
     private static (int packages, int cores, int logical, int pCores, int eCores, List<CacheInfo> caches) ReadTopology()
     {
         var caches = new List<CacheInfo>();
-        int packages = 0, cores = 0, logical = 0, pCores = 0, eCores = 0;
+        int packages = 0, cores = 0, logical = 0;
+        var classes = new List<byte>();
         var cacheTotals = new Dictionary<(int level, int type), ulong>();
 
         uint len = 0;
@@ -119,7 +133,7 @@ public sealed record CpuInfo
                                 coreLogical += BitOperations.PopCount(mask);
                             }
                             logical += coreLogical;
-                            if (efficiencyClass == 0) eCores++; else pCores++;
+                            classes.Add(efficiencyClass);
                             break;
                         }
 
@@ -143,8 +157,7 @@ public sealed record CpuInfo
             Marshal.FreeHGlobal(buffer);
         }
 
-        // If not hybrid, every core is a "performance" core; zero out the split.
-        if (pCores == 0 || eCores == 0) { pCores = 0; eCores = 0; }
+        var (pCores, eCores) = SplitCores(classes);
 
         foreach (int level in (int[])[1, 2, 3])
         {

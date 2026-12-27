@@ -123,46 +123,8 @@ public sealed class GpuMetricsProvider : IDisposable
                 FillLuids(_knownLuids, adapters);
                 Refresh.Refreshed(byAdapterAndType.Keys, _knownLuids, NowMs, _presentLuids);
             }
-            var perAdapter = new List<GpuAdapterUsage>(adapters.Count);
-            foreach (var a in adapters)
-            {
-                if (a.Luid == 0) continue;
-                var engines = ToEngineLoads(byAdapterAndType.GetValueOrDefault(a.Luid));
-                perAdapter.Add(new GpuAdapterUsage
-                {
-                    Luid = a.Luid,
-                    Name = a.Name,
-                    UtilizationPercent = engines.Count > 0 ? engines[0].Percent : 0,
-                    Engines = engines,
-                    DedicatedMemoryUsed = dedicatedByAdapter.GetValueOrDefault(a.Luid),
-                    DedicatedMemoryTotal = a.DedicatedMemoryTotal,
-                    SharedMemoryUsed = sharedByAdapter.GetValueOrDefault(a.Luid),
-                });
-            }
-
-            // Combined view across every adapter — what the Home tile and the GPU page's hero
-            // gauge show. The busiest adapter's engine of each type, not a sum: two GPUs each
-            // 60% busy are not one GPU at 100%.
-            var blendedByType = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-            foreach (var byType in byAdapterAndType.Values)
-                foreach (var (type, value) in byType)
-                    blendedByType[type] = Math.Max(blendedByType.GetValueOrDefault(type), value);
-            var blendedEngines = ToEngineLoads(blendedByType);
-
-            ulong dedicatedTotal = 0, sharedTotal = 0;
-            foreach (ulong v in dedicatedByAdapter.Values) dedicatedTotal += v;
-            foreach (ulong v in sharedByAdapter.Values) sharedTotal += v;
-
-            var metrics = new GpuMetrics
-            {
-                UtilizationPercent = blendedEngines.Count > 0 ? blendedEngines[0].Percent : 0,
-                Engines = blendedEngines,
-                DedicatedMemoryUsed = dedicatedTotal,
-                SharedMemoryUsed = sharedTotal,
-                Timestamp = DateTimeOffset.UtcNow,
-                Adapters = perAdapter,
-                ByProcess = byProcess,
-            };
+            if (Reading(adapters, byAdapterAndType, dedicatedByAdapter, sharedByAdapter, byProcess) is not { } metrics)
+                return ProviderResult<GpuMetrics>.NotAvailable("Windows has no GPU usage counters for this PC");
 
             if (!_primed) { _primed = true; return ProviderResult<GpuMetrics>.Approximate(metrics, "priming"); }
             return ProviderResult<GpuMetrics>.Ok(metrics);
@@ -172,6 +134,62 @@ public sealed class GpuMetricsProvider : IDisposable
             _log.LogWarning(ex, "GPU sample failed");
             return ProviderResult<GpuMetrics>.NotAvailable(ex.Message);
         }
+    }
+
+    /// <summary>
+    /// One tick's figures, or null when there is not one engine counter: a driver without them (an
+    /// old one, or many virtual machines) read as a GPU at 0%. An adapter with no counter of any
+    /// kind is left out for the same reason; one that has only memory counters is idle.
+    /// </summary>
+    internal static GpuMetrics? Reading(IReadOnlyList<GpuAdapter> adapters,
+        IReadOnlyDictionary<long, Dictionary<string, double>> byAdapterAndType,
+        IReadOnlyDictionary<long, ulong> dedicatedByAdapter, IReadOnlyDictionary<long, ulong> sharedByAdapter,
+        GpuProcessUsage? byProcess)
+    {
+        if (byAdapterAndType.Count == 0) return null;
+
+        var perAdapter = new List<GpuAdapterUsage>(adapters.Count);
+        foreach (var a in adapters)
+        {
+            if (a.Luid == 0) continue;
+            if (!byAdapterAndType.ContainsKey(a.Luid) && !dedicatedByAdapter.ContainsKey(a.Luid)
+                && !sharedByAdapter.ContainsKey(a.Luid)) continue;
+            var engines = ToEngineLoads(byAdapterAndType.GetValueOrDefault(a.Luid));
+            perAdapter.Add(new GpuAdapterUsage
+            {
+                Luid = a.Luid,
+                Name = a.Name,
+                UtilizationPercent = engines.Count > 0 ? engines[0].Percent : 0,
+                Engines = engines,
+                DedicatedMemoryUsed = dedicatedByAdapter.GetValueOrDefault(a.Luid),
+                DedicatedMemoryTotal = a.DedicatedMemoryTotal,
+                SharedMemoryUsed = sharedByAdapter.GetValueOrDefault(a.Luid),
+            });
+        }
+
+        // Combined view across every adapter — what the Home tile and the GPU page's hero
+        // gauge show. The busiest adapter's engine of each type, not a sum: two GPUs each
+        // 60% busy are not one GPU at 100%.
+        var blendedByType = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var byType in byAdapterAndType.Values)
+            foreach (var (type, value) in byType)
+                blendedByType[type] = Math.Max(blendedByType.GetValueOrDefault(type), value);
+        var blendedEngines = ToEngineLoads(blendedByType);
+
+        ulong dedicatedTotal = 0, sharedTotal = 0;
+        foreach (ulong v in dedicatedByAdapter.Values) dedicatedTotal += v;
+        foreach (ulong v in sharedByAdapter.Values) sharedTotal += v;
+
+        return new GpuMetrics
+        {
+            UtilizationPercent = blendedEngines.Count > 0 ? blendedEngines[0].Percent : 0,
+            Engines = blendedEngines,
+            DedicatedMemoryUsed = dedicatedTotal,
+            SharedMemoryUsed = sharedTotal,
+            Timestamp = DateTimeOffset.UtcNow,
+            Adapters = perAdapter,
+            ByProcess = byProcess,
+        };
     }
 
     internal readonly record struct EngineKey(long Luid, int Phys, int Engine);

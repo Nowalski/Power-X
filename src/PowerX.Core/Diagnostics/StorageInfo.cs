@@ -32,7 +32,9 @@ public static class StorageInfo
         var list = new List<VolumeInfo>();
         foreach (var d in DriveInfo.GetDrives())
         {
-            if (!d.IsReady || d.DriveType != DriveType.Fixed) continue;
+            // The type first: asking a mapped network drive whose server is gone if it is ready can
+            // hold this up for many seconds, for a drive that is not listed anyway.
+            if (d.DriveType != DriveType.Fixed || !d.IsReady) continue;
             try
             {
                 list.Add(new VolumeInfo
@@ -78,8 +80,9 @@ public static class StorageInfo
                 });
             }
         }
-        catch (ManagementException) { /* Storage namespace unavailable */ }
-        catch (UnauthorizedAccessException) { }
+        // Also COMException, which a stopped WMI service gives: it took the volumes the caller lists
+        // next to the disks with it.
+        catch (Exception) { /* Storage namespace unavailable; the disks read so far are kept */ }
         return list;
     }
 
@@ -100,15 +103,16 @@ public static class StorageInfo
                 return (temp, wear);
             }
         }
-        catch (ManagementException) { }
+        catch (Exception) { /* no counters for this disk */ }
         return (0, -1);
     }
 
-    private static string BusName(int b) => b switch
+    /// <summary>The STORAGE_BUS_TYPE values (ntddstor.h).</summary>
+    internal static string BusName(int b) => b switch
     {
         1 => "SCSI", 2 => "ATAPI", 3 => "ATA", 4 => "1394", 5 => "SSA", 6 => "Fibre Channel",
         7 => "USB", 8 => "RAID", 9 => "iSCSI", 10 => "SAS", 11 => "SATA", 12 => "SD", 13 => "MMC",
-        17 => "NVMe", _ => "Unknown",
+        14 => "Virtual", 15 => "File-backed virtual", 16 => "Storage Spaces", 17 => "NVMe", 19 => "UFS", _ => "Unknown",
     };
 
     /// <summary>MSFT_PhysicalDisk.HealthStatus in words. 0 is "Healthy", so a disk that reports no
