@@ -40,7 +40,7 @@ Recommended, Privacy, Potato mode (low-spec), Gaming (evidence-backed only), and
 Piracy, activation bypass, licence circumvention. Detection-evasion tooling. "Disable Defender for FPS" as a recommendation.
 
 ## Status
-Version [0.1.39](releases/0.1.39.md) includes `PowerX.Core`, the `powerx` CLI and the WinUI app. This release fixes mistakes that came in with 0.1.37 and 0.1.38, keeps the window responsive while Windows changes a startup entry or a scheduled task, and makes `powerx profile apply` work on Windows 10 again.
+Version [0.1.39](releases/0.1.39.md) includes `PowerX.Core`, the `powerx` CLI and the WinUI app. This release fixes mistakes that came in with 0.1.37 and 0.1.38, saves your firewall rules before a reset, warns before an online-only file is deleted from the cloud, keeps the window responsive while Windows makes a change, and makes `powerx profile apply` work on Windows 10 again.
 
 Added since 0.1.0: a health check that ranks what is worth doing most impactful first; per-adapter GPU metrics on multi-GPU machines; a temperatures page (ACPI thermal zones and per-disk sensors); a network view with listening ports and per-process connections; scheduled tasks, drivers and firewall rules; an event log browser; a Security page; a storage explorer; a system report; an append-only change history; and a config import and export format (`powerx.config/1`, via Settings or `powerx config export|import`) that lists which tweaks are applied and which curated apps were removed, carries no machine or user detail, and shows the full plan before it applies anything.
 

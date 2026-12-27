@@ -23,7 +23,7 @@
 
 **PowerX** is a native Windows control center: Task Manager, System Informer, Autoruns, a debloater and a tweak engine, unified into one WinUI 3 app. It treats deep system monitoring, *safe* configuration, and premium Windows-native design as equally important, and stays useful even if you never remove a single app.
 
-> **Status: 0.1.39, an early milestone build.** This update fixes mistakes that came in with 0.1.37 and 0.1.38, keeps the window responsive while Windows changes a startup entry or a scheduled task, and makes `powerx profile apply` work on Windows 10 again. [Read the release notes](docs/releases/0.1.39.md).
+> **Status: 0.1.39, an early milestone build.** This update fixes mistakes that came in with 0.1.37 and 0.1.38, saves your firewall rules before a reset, warns before an online-only file is deleted from the cloud, keeps the window responsive while Windows makes a change, and makes `powerx profile apply` work on Windows 10 again. [Read the release notes](docs/releases/0.1.39.md).
 
 <p align="center">
   <img src="site/assets/shot-home.png" width="49%" alt="Home: live CPU, memory and GPU with a top-processes list and recommendations" />
