@@ -818,8 +818,8 @@ internal static partial class DemoData
             new() { Device = "Intel Wi-Fi 6E AX211 160MHz", Version = "23.60.1.2", Date = Ago(5), Provider = "Intel", DeviceClass = "Net", Signed = true },
             new() { Device = "Samsung NVMe SSD Controller", Version = "3.3.0.2003", Date = Ago(41), Provider = "Samsung", DeviceClass = "SCSIAdapter", Signed = true },
             new() { Device = "Realtek High Definition Audio", Version = "6.0.9502.1", Date = Ago(19), Provider = "Realtek Semiconductor Corp.", DeviceClass = "MEDIA", Signed = true },
-            new() { Device = "Logitech G HUB Mouse Filter", Version = "1.2.4.0", Date = Ago(63), Provider = "Logitech", DeviceClass = "HIDClass", Signed = false },
-            new() { Device = "AMD SMBus", Version = "5.12.0.38", Date = Ago(37), Provider = "Advanced Micro Devices, Inc", DeviceClass = "System", Signed = true },
+            new() { Device = "Logitech G HUB Mouse Filter", Version = "1.2.4.0", Date = Ago(63), Provider = "Logitech", DeviceClass = "HIDClass", Signed = true },
+            new() { Device = "AMD SMBus", Version = "5.12.0.38", Date = Ago(68), Provider = "Advanced Micro Devices, Inc", DeviceClass = "System", Signed = true },
             new() { Device = "Standard NVM Express Controller", Version = "10.0.26100.1", Date = Ago(6), Provider = "Microsoft", DeviceClass = "SCSIAdapter", Signed = true },
             new() { Device = "USB Composite Device", Version = "10.0.26100.1", Date = Ago(6), Provider = "Microsoft", DeviceClass = "USB", Signed = true },
         ];
