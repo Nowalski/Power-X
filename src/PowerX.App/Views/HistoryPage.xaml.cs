@@ -20,6 +20,25 @@ public sealed partial class HistoryPage : Page
         _ = LoadAsync();
     }
 
+    /// <summary>A tweak can also change while this page is open (Ctrl+K, a profile still being
+    /// applied): show it when it is done.</summary>
+    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        TweakSession.Changed += Session_Changed;
+    }
+
+    protected override void OnNavigatedFrom(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e) =>
+        TweakSession.Changed -= Session_Changed;
+
+    private void Session_Changed(object? sender, EventArgs e)
+    {
+        if (!TweakSession.Busy && !_undoing) _ = LoadAsync();
+    }
+
+    /// <summary>This page's own Undo reloads by itself, and only when something was changed.</summary>
+    private bool _undoing;
+
     private List<ChangeRecord> _newest = [];
     private HashSet<ChangeRecord> _undoable = new(ReferenceEqualityComparer.Instance);
     private int _loadGen;
@@ -134,6 +153,7 @@ public sealed partial class HistoryPage : Page
             return;
         }
         button.IsEnabled = false;
+        _undoing = true;
         ChangeRecord? result = null;
         try
         {
@@ -149,6 +169,7 @@ public sealed partial class HistoryPage : Page
         finally
         {
             TweakSession.End();
+            _undoing = false;
             button.IsEnabled = true;
         }
         if (result is null) return;
