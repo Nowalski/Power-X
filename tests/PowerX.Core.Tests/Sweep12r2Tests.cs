@@ -86,4 +86,52 @@ public class Sweep12r2Tests
             [SystemReport.CapNote("System")], TimeSpan.FromDays(7));
         text.Should().Contain("4000x").And.Contain("newest 4,000");
     }
+
+    // ---- files in use
+
+    [Fact]
+    public void A_folder_that_cannot_be_opened_is_counted()
+    {
+        string dir = Directory.CreateTempSubdirectory("powerx-r2").FullName, shut = Path.Combine(dir, "shut");
+        Directory.CreateDirectory(shut);
+        File.WriteAllText(Path.Combine(dir, "a"), "");
+        File.WriteAllText(Path.Combine(shut, "b"), "");
+        Action open = Shut(shut);
+        try
+        {
+            bool closed;
+            try { closed = Directory.GetFiles(shut) is null; } catch (UnauthorizedAccessException) { closed = true; }
+            if (!closed) return;   // root on Linux opens everything
+
+            var (files, capped) = FileLocks.FilesIn(dir, 10, out int notOpened);
+            files.Should().Equal(Path.Combine(dir, "a"));
+            capped.Should().BeFalse();
+            notOpened.Should().Be(1);
+            FileLocks.FilesIn(shut, 10, out notOpened).Files.Should().BeEmpty();
+            notOpened.Should().Be(1);
+        }
+        finally { open(); Directory.Delete(dir, true); }
+    }
+
+    /// <summary>Takes the right to list a folder of this test away; the result gives it back.</summary>
+    private static Action Shut(string folder)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(folder, UnixFileMode.None);
+            return () => File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        var info = new DirectoryInfo(folder);
+        var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(me,
+            System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+        void Set(bool on)
+        {
+            var acl = info.GetAccessControl();
+            if (on) acl.AddAccessRule(deny); else acl.RemoveAccessRule(deny);
+            info.SetAccessControl(acl);
+        }
+        Set(true);
+        return () => Set(false);
+    }
 }

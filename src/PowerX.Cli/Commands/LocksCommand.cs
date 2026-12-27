@@ -41,6 +41,7 @@ internal static class LocksCommand
         }
         string note = (report.IsFolder ? $"{report.Checked:N0} file{(report.Checked == 1 ? "" : "s")} checked. " : "")
             + (report.Capped ? $"The folder holds more than {FileLocks.MaxFiles:N0} files, and the rest were not checked. " : "")
+            + (report.FoldersNotOpened > 0 ? $"{report.FoldersNotOpened:N0} folder{(report.FoldersNotOpened == 1 ? "" : "s")} inside could not be opened, and nothing in {(report.FoldersNotOpened == 1 ? "it" : "them")} was checked. " : "")
             + (report.NotChecked > 0 ? $"Windows gave no answer for {report.NotChecked:N0} file{(report.NotChecked == 1 ? "" : "s")}. " : "")
             + "A program that only has a folder open, and drivers, are not listed.";
         AnsiConsole.MarkupLineInterpolated($"[grey]{note}[/]");

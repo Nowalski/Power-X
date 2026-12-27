@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO.Enumeration;
 using PowerX.Core.Interop;
 using PowerX.Core.Processes;
 using PowerX.Core.Telemetry;
@@ -15,7 +16,11 @@ public sealed record FileLockHolder(int Pid, long StartedAt, string Name, string
 /// <param name="Checked">How many files were asked about.</param>
 /// <param name="Capped">The folder holds more files than were asked about.</param>
 /// <param name="NotChecked">Files Windows would not answer for.</param>
-public sealed record FileLockReport(string Path, bool IsFolder, int Checked, bool Capped, int NotChecked, IReadOnlyList<FileLockHolder> Holders);
+public sealed record FileLockReport(string Path, bool IsFolder, int Checked, bool Capped, int NotChecked, IReadOnlyList<FileLockHolder> Holders)
+{
+    /// <summary>Folders inside this one that could not be opened, so nothing in them was checked.</summary>
+    public int FoldersNotOpened { get; init; }
+}
 
 /// <summary>
 /// "What is using this file?", asked of Windows' Restart Manager. Read-only. It knows about programs
@@ -61,14 +66,17 @@ public static class FileLocks
             if (item.LinkTarget is { } target)
                 return ProviderResult<FileLockReport>.NotAvailable($"This is a link. Check what it points to instead: {target}");
 
-            var (files, capped) = folder ? FilesIn(path, MaxFiles) : ([path], false);
+            int closed = 0;
+            var (files, capped) = folder ? FilesIn(path, MaxFiles, out closed) : ([path], false);
+            if (files.Count == 0 && closed > 0)
+                return ProviderResult<FileLockReport>.NotAvailable("The files in this folder could not be listed, so nothing was checked. PowerX may not be allowed to open it.");
             var found = new Dictionary<(int, long), FileLockHolder>();
             int failed = 0;
             foreach (var batch in files.Chunk(Batch)) failed += Ask(batch, found, ct);
             if (files.Count > 0 && failed == files.Count)
                 return ProviderResult<FileLockReport>.NotAvailable("Windows could not say who is using this.");
             var holders = found.Values.OrderBy(h => h.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(h => h.Pid).ToList();
-            return ProviderResult<FileLockReport>.Ok(new FileLockReport(path, folder, files.Count - failed, capped, failed, holders));
+            return ProviderResult<FileLockReport>.Ok(new FileLockReport(path, folder, files.Count - failed, capped, failed, holders) { FoldersNotOpened = closed });
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { return ProviderResult<FileLockReport>.NotAvailable(ex.Message); }
@@ -76,15 +84,34 @@ public static class FileLocks
 
     /// <summary>The files in a folder and below it, without following links out of it. Restart
     /// Manager answers for files only, so a folder is asked about through what is in it.</summary>
-    internal static (IReadOnlyList<string> Files, bool Capped) FilesIn(string folder, int max)
+    internal static (IReadOnlyList<string> Files, bool Capped) FilesIn(string folder, int max) => FilesIn(folder, max, out _);
+
+    internal static (IReadOnlyList<string> Files, bool Capped) FilesIn(string folder, int max, out int foldersNotOpened)
     {
-        var files = Directory.EnumerateFiles(folder, "*", new EnumerationOptions
+        using var walk = new FileWalk(folder);
+        var files = new List<string>();
+        bool capped = false;
+        while (walk.MoveNext())
         {
-            RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint,
-        }).Take(max + 1).ToList();
-        if (files.Count <= max) return (files, false);
-        files.RemoveAt(max);
-        return (files, true);
+            if (files.Count == max) { capped = true; break; }
+            files.Add(walk.Current);
+        }
+        foldersNotOpened = walk.NotOpened;
+        return (files, capped);
+    }
+
+    /// <summary>Every file below a folder. A folder that cannot be opened is passed over like
+    /// IgnoreInaccessible does, but counted: the answer used to read as if it had been checked.</summary>
+    private sealed class FileWalk(string folder) : FileSystemEnumerator<string>(folder, new EnumerationOptions
+    {
+        RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint,
+    })
+    {
+        public int NotOpened { get; private set; }
+
+        protected override bool ShouldIncludeEntry(ref FileSystemEntry entry) => !entry.IsDirectory;
+        protected override string TransformEntry(ref FileSystemEntry entry) => entry.ToFullPath();
+        protected override bool ContinueOnError(int error) { NotOpened++; return true; }
     }
 
     /// <summary>Asks about several files at once. One file Windows chokes on fails the whole question,
