@@ -238,7 +238,11 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
     }
 
     private sealed record Facts(
-        ProcessAccess Access, ProcessDetails Details, string? CommandLine, string? User, ProcessPriority? Priority);
+        ProcessAccess Access, ProcessDetails Details, string? CommandLine, string? User, ProcessPriority? Priority)
+    {
+        /// <summary>Asked off the UI thread: a file on a share that is gone takes many seconds.</summary>
+        public bool FileExists { get; init; }
+    }
 
     private async Task LoadAsync(int version, int pid, long? startedAt, ProcessInfo? info)
     {
@@ -248,7 +252,7 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         Facts facts;
         try
         {
-            facts = await Task.Run(() => demo ? DemoFacts(pid, name, knownPath, info) : Gather(pid, startedAt, knownPath));
+            facts = await Task.Run(() => demo ? DemoFacts(pid, name, knownPath, info) : WithFile(Gather(pid, startedAt, knownPath)));
         }
         catch (Exception ex)
         {
@@ -296,6 +300,8 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         ModuleStatus.Text = Na + ".";
         ShowNotice(InfoBarSeverity.Warning, "Could not read this process", ex.Message);
     }
+
+    private static Facts WithFile(Facts f) => f with { FileExists = File.Exists(f.Details.ImagePath) };
 
     private static Facts Gather(int pid, long? startedAt, string? knownPath)
     {
@@ -357,7 +363,7 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         ValVersion.Text = d.Version ?? (fileKnown ? "None" : na);
         ValSignature.Text = fileKnown ? "Checking…" : na;
         CopyPathButton.IsEnabled = fileKnown;
-        OpenLocationButton.IsEnabled = fileKnown && !DemoData.Active && File.Exists(_path);
+        OpenLocationButton.IsEnabled = fileKnown && f.FileExists;
 
         _commandLine = f.CommandLine;
         ValCommandLine.Text = f.CommandLine is null ? na : f.CommandLine.Length == 0 ? "(empty)" : f.CommandLine;
@@ -439,8 +445,11 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         _cpu.Add(info.CpuPercent);
         _mem.Add(info.WorkingSetBytes / 1024.0 / 1024.0);
         CpuChart.SetData(_cpu.ToArray(), 100);
-        MemChart.MaxLabel = Fmt.Bytes(_mem.Max() * 1024 * 1024);
-        MemChart.SetData(_mem.ToArray(), Math.Max(_mem.Max() * 1.15, 1));
+        // The label is the top of the axis, a little above the highest sample. It gave that
+        // sample's value, so a steady line sat below the very number it stood for.
+        double top = Math.Max(_mem.Max() * 1.15, 1);
+        MemChart.MaxLabel = Fmt.Bytes(top * 1024 * 1024);
+        MemChart.SetData(_mem.ToArray(), top);
     }
 
     private void OnTick(object? sender, EventArgs e)
@@ -469,7 +478,6 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         ShowNotice(InfoBarSeverity.Warning, "This process has exited",
             StatMem.Text == "—" ? "It was gone before PowerX could read it." : "What is shown is from when it was running.");
         AddBadge("Exited", ChipTone.Bad);
-        OpenLocationButton.IsEnabled = _path is not null && File.Exists(_path);
     }
 
     private void ShowNotice(InfoBarSeverity severity, string title, string message)
@@ -623,9 +631,11 @@ public sealed partial class ProcessInspector : UserControl, IDisposable
         label.Text = normal;
     }
 
-    private void OpenLocation_Click(object sender, RoutedEventArgs e)
+    private async void OpenLocation_Click(object sender, RoutedEventArgs e)
     {
-        var result = ProcessActions.OpenFileLocation(_path);
+        string? path = _path;
+        var result = await Task.Run(() => ProcessActions.OpenFileLocation(path));
+        if (_disposed) return;
         // A second ContentDialog cannot open over this one: report it in place.
         if (!result.Success)
             ShowNotice(InfoBarSeverity.Error, "Could not open the file location", result.Message ?? "Unknown error.");

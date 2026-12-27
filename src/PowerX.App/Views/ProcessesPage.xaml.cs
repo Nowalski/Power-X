@@ -321,6 +321,7 @@ public sealed partial class ProcessesPage : Page
             return;
         }
         string state = FreezeButton.IsChecked == true ? " · frozen"
+            : MapShown ? (MapHeld ? " · map held while you use it" : "")
             : HoldOrder ? " · order held while you use the list" : "";
         Summary.Text = $"{snap.TotalProcesses:N0} processes · {snap.TotalThreads:N0} threads{state}";
     }
@@ -1285,11 +1286,12 @@ public sealed partial class ProcessesPage : Page
         return true;
     }
 
-    private void OpenLocation_Click(object sender, RoutedEventArgs e)
+    // In the background: looking for a file on a share that is gone takes many seconds.
+    private async void OpenLocation_Click(object sender, RoutedEventArgs e)
     {
         if (DemoData.RefuseChanges()) return;
         if (_menuTarget is not { } r) return;
-        Report(ProcessActions.OpenFileLocation(PathFor(r)), "Open file location");
+        Report(await Task.Run(() => ProcessActions.OpenFileLocation(PathFor(r))), "Open file location");
     }
 
     private void CopyPath_Click(object sender, RoutedEventArgs e)

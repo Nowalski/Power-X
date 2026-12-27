@@ -278,7 +278,7 @@
         <TextBlock x:Name="EmptyText" Grid.Row="4" Style="{StaticResource MutedStyle}" TextWrapping="Wrap"
                    VerticalAlignment="Top" Margin="2,4,0,0" Visibility="Collapsed" />
 
-        <ListView Grid.Row="4" Grid.ColumnSpan="2" Padding="0,0,16,0" x:Name="List" SelectionMode="None"
+        <ListView Grid.Row="4" Grid.ColumnSpan="2" Padding="0,0,16,0" x:Name="List" AutomationProperties.Name="Processes" SelectionMode="None"
                   IsItemClickEnabled="True" ItemClick="List_ItemClick" GotFocus="List_GotFocus"
                   ShowsScrollingPlaceholders="False"
                   ContainerContentChanging="List_ContainerContentChanging"

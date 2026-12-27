@@ -46,12 +46,26 @@ public sealed partial class ProcessesPage
         if (_shownSnap is { } snap) RenderMap(snap, force: true);
     }
 
-    private void Map_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => _pointerOverMap = true;
-    private void Map_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => _pointerOverMap = false;
+    private void Map_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => PointerOverMap(true);
+    private void Map_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => PointerOverMap(false);
+
+    private void PointerOverMap(bool over)
+    {
+        _pointerOverMap = over;
+        if (MapShown && _shownSnap is { } snap) UpdateSummary(snap);
+    }
+
+    private bool MapHeld => _pointerOverMap || Map.HasKeyboardFocus;
 
     private void RenderMap(ProcessSnapshot snap, bool force)
     {
-        if (!force && (_pointerOverMap || Map.HasKeyboardFocus || System.Diagnostics.Stopwatch.GetElapsedTime(_mapDrawnAt) < MapEvery)) return;
+        if (!force && MapHeld)
+        {
+            // Said at the top, since the tiles go on: "65% idle" stood under a CPU tile at 40%.
+            UpdateSummary(snap);
+            return;
+        }
+        if (!force && System.Diagnostics.Stopwatch.GetElapsedTime(_mapDrawnAt) < MapEvery) return;
         _mapDrawnAt = System.Diagnostics.Stopwatch.GetTimestamp();
         Take(snap);
         UpdateSummary(snap);
