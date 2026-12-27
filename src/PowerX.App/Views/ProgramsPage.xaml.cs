@@ -1,11 +1,13 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using PowerX.Core.Programs;
 
 namespace PowerX.App.Views;
 
-public sealed class ProgramVm
+/// <summary>A record: rows for the same entry are equal, so a refresh leaves them alone.</summary>
+public sealed record ProgramVm
 {
     public required InstalledProgram Program { get; init; }
     public string Name => Program.Name;
@@ -63,12 +65,67 @@ public sealed partial class ProgramsPage : Page
             RefreshButton.IsEnabled = true;
             return;
         }
+        RefreshButton.IsEnabled = true;
+        _loaded = true;
+        Show(progs);
+        Render();
+    }
+
+    private void Show(IReadOnlyList<InstalledProgram> progs)
+    {
         _all = progs.Select(p => new ProgramVm { Program = p }).ToList();
         long totalSize = _all.Sum(p => p.Program.EstimatedSizeBytes);
         Summary.Text = $"{_all.Count} program{Fmt.S(_all.Count)} · {Fmt.Bytes((ulong)totalSize)} on disk (reported)";
-        RefreshButton.IsEnabled = true;
-        _loaded = true;
-        Render();
+    }
+
+    /// <summary>Set while the page is on screen; leaving it ends the wait for an uninstaller.</summary>
+    private CancellationTokenSource? _visit;
+
+    /// <summary>The page is cached, so without this it kept the list of its first visit.</summary>
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        _visit = new CancellationTokenSource();
+        if (_loaded) _ = UpdateAsync(_visit.Token);
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        _visit?.Cancel();
+    }
+
+    /// <summary>Read the list again and change only the rows that differ, keeping the place.</summary>
+    private async Task UpdateAsync(CancellationToken ct)
+    {
+        if (Services.DemoData.Active) return;
+        try
+        {
+            var progs = await Task.Run(() => InstalledPrograms.Enumerate(), ct);
+            // A Rescan pressed meanwhile shows its own result.
+            if (ct.IsCancellationRequested || !RefreshButton.IsEnabled || progs.SequenceEqual(_all.Select(p => p.Program))) return;
+            Show(progs);
+            Render(keepRows: true);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { App.Log("Programs.Update", ex); }   // the list on screen stays
+    }
+
+    /// <summary>Take the program out of the list once its uninstaller has removed its entry.</summary>
+    private async Task WatchUninstallAsync(InstalledProgram program, CancellationToken ct)
+    {
+        try
+        {
+            // Long enough for a big suite; a cancelled uninstaller just lets this run out.
+            for (int i = 0; i < 600; i++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+                if (await Task.Run(() => InstalledPrograms.IsListed(program), ct)) continue;
+                await UpdateAsync(ct);
+                return;
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)
@@ -85,7 +142,7 @@ public sealed partial class ProgramsPage : Page
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
 
-    private void Render()
+    private void Render(bool keepRows = false)
     {
         IEnumerable<ProgramVm> shown = _all;
         if (_filter.Length > 0)
@@ -100,7 +157,19 @@ public sealed partial class ProgramsPage : Page
             _ => shown.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
         };
 
-        _view.Clear();
+        if (keepRows)
+        {
+            // The same order and search as before: take out what is gone, put in what is new.
+            var want = shown.ToList();
+            var keep = want.ToHashSet();
+            for (int i = _view.Count - 1; i >= 0; i--)
+                if (!keep.Contains(_view[i])) _view.RemoveAt(i);
+            for (int i = 0; i < want.Count; i++)
+                if (i >= _view.Count || _view[i] != want[i]) _view.Insert(i, want[i]);
+            while (_view.Count > want.Count) _view.RemoveAt(_view.Count - 1);
+            shown = [];
+        }
+        else _view.Clear();
         // No cap: the list is a virtualizing ListView (in a star row), so only the rows on screen
         // are realized. The 1000 it used to stop at hid the rest of a big machine's programs.
         foreach (var p in shown) _view.Add(p);
@@ -167,5 +236,7 @@ public sealed partial class ProgramsPage : Page
                 Content = result.Message ?? "Unknown error.",
                 CloseButtonText = "OK", XamlRoot = XamlRoot,
             });
+        else if (_visit is { IsCancellationRequested: false } visit)
+            _ = WatchUninstallAsync(vm.Program, visit.Token);
     }
 }

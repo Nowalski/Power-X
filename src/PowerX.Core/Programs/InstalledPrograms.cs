@@ -17,6 +17,9 @@ public sealed record InstalledProgram
     public bool IsMsi { get; init; }
     public string Scope { get; init; } = "";   // "machine" / "machine (32-bit)" / "user"
 
+    /// <summary>The name of its key under <c>Uninstall</c>, which its uninstaller removes.</summary>
+    public string KeyName { get; init; } = "";
+
     /// <summary>
     /// True for an entry under HKCU. Any program the user runs can write those, so its
     /// uninstall command is not trusted with PowerX's administrator rights.
@@ -53,6 +56,49 @@ public static class InstalledPrograms
         .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
         .ToList();
 
+    /// <summary>
+    /// Whether the program's own registry entry is still there. Its uninstaller takes the entry
+    /// away when it is done, often after starting a copy of itself and ending, so waiting for the
+    /// started process says little. True when it cannot be told.
+    /// </summary>
+    public static bool IsListed(InstalledProgram program)
+    {
+        if (program.KeyName.Length == 0) return true;
+        var (hive, sub) = program.Scope switch
+        {
+            "user" => (Registry.CurrentUser, UninstallSub),
+            "machine (32-bit)" => (Registry.LocalMachine, UninstallSub32),
+            _ => (Registry.LocalMachine, UninstallSub),
+        };
+        return IsListed(hive, sub, program.KeyName);
+    }
+
+    internal static bool IsListed(RegistryKey hive, string sub, string keyName)
+    {
+        try
+        {
+            using var key = hive.OpenSubKey(sub + "\\" + keyName);
+            return key is not null;
+        }
+        catch (Exception ex) when (IsUnreadable(ex)) { return true; }
+    }
+
+    /// <summary>
+    /// The arguments that make Windows Installer uninstall. Many MSI entries register
+    /// "MsiExec.exe /I{product}", which opens the setup again (change or repair, or its files
+    /// installed once more). Settings ignores that switch for an MSI and asks for a removal, which
+    /// is /X. Only the bare "/I{product}" is changed; anything with more to it runs as written.
+    /// </summary>
+    internal static string UninstallArguments(string file, string args)
+    {
+        string name = file[(file.LastIndexOfAny(['\\', '/']) + 1)..];
+        if (!name.Equals("msiexec.exe", StringComparison.OrdinalIgnoreCase) && !name.Equals("msiexec", StringComparison.OrdinalIgnoreCase))
+            return args;
+        string a = args.Trim();
+        return a.StartsWith("/I", StringComparison.OrdinalIgnoreCase) && Guid.TryParseExact(a[2..].Trim(), "B", out _)
+            ? "/X" + a[2..].Trim() : args;
+    }
+
     public static ActionResult Uninstall(InstalledProgram program, bool quiet)
     {
         string command = (quiet ? program.QuietUninstallCommand : null) ?? program.UninstallCommand;
@@ -61,6 +107,7 @@ public static class InstalledPrograms
         try
         {
             var (file, args) = SplitCommand(command);
+            args = UninstallArguments(file, args);
 
             // A per-user entry runs with the user's own rights, like Settings does it. If the
             // uninstaller needs elevation it asks through the normal UAC prompt.
@@ -140,6 +187,7 @@ public static class InstalledPrograms
             QuietUninstallCommand = quiet.Length > 0 ? quiet : null,
             IsMsi = uninstall.Contains("msiexec", StringComparison.OrdinalIgnoreCase),
             Scope = scope,
+            KeyName = name,
         });
     }
 
