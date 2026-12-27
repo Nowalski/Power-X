@@ -44,6 +44,10 @@ internal static class StartupCommand
             return 0;
         }
 
+        // PowerX switches a delayed entry off and starts it from a task, so "off" alone is not true.
+        var delays = StartupDelay.ReadDelayed(all);
+        var delayed = delays.Value?.Select(e => (e.Source, e.Name)).ToHashSet() ?? [];
+
         var table = new Table().Border(TableBorder.Rounded);
         table.AddColumn("State");
         table.AddColumn("Name");
@@ -57,7 +61,8 @@ internal static class StartupCommand
                 ? $"{Colour(b.Impact)} +{b.DegradationMs / 1000.0:0.0}s"
                 : "";
             string note = e.Broken ? "[red]program missing[/]"
-                : e.Unavailable ? "[yellow]drive or share not connected[/]" : "";
+                : e.Unavailable ? "[yellow]drive or share not connected[/]"
+                : delayed.Contains((e.Source, e.Name)) ? "[grey]delayed by PowerX, starts after sign-in[/]" : "";
             table.AddRow(state, Markup.Escape(Trunc(e.Name, 36)), Markup.Escape(e.SourceLabel), impact, note);
         }
         AnsiConsole.Write(table);
@@ -65,6 +70,8 @@ internal static class StartupCommand
         int broken = all.Count(e => e.Broken);
         AnsiConsole.MarkupLine($"[grey]{all.Count} entries, {all.Count(e => e.Enabled)} on, {broken} pointing at a missing program."
             + " Switch one off, delay it or remove a broken one from the Startup page; switching off is reversible.[/]");
+        if (!delays.HasValue)
+            AnsiConsole.MarkupLine("[yellow]Startup delays could not be checked, so an entry shown as off may still start later.[/]");
         if (boot is null)
             AnsiConsole.MarkupLine("[grey]Boot times and per-entry impact come from a log that needs administrator rights.[/]");
         return 0;
