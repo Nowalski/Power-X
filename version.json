@@ -1,10 +1,10 @@
 {
-  "version": "0.1.38",
-  "published": "2026-12-26",
-  "notes": "PowerX checks settings and processes again before making changes, scans startup entries more efficiently and makes it easier to explore storage with the keyboard.",
+  "version": "0.1.39",
+  "published": "2026-12-27",
+  "notes": "PowerX fixes mistakes from the last two versions, saves your firewall rules before a reset, makes removing programs and files safer and stays responsive while Windows makes a change.",
   "url": "https://github.com/Nowalski/Power-X/releases",
   "minimumWindowsBuild": 19041,
-  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.38/PowerX-Setup-0.1.38-win-x64.msi",
-  "installerSha256": "e6bb3c2c4fbd9ccbacf6ab5f48a6d15a26119ee34f7234de016a31d5293a6c3e",
+  "installerUrl": "https://github.com/Nowalski/Power-X/releases/download/v0.1.39/PowerX-Setup-0.1.39-win-x64.msi",
+  "installerSha256": "ee040308ed01146466ac01529aa965498db536d1c8c94dae223c7001f8969255",
   "installerBytes": 71704700
 }
