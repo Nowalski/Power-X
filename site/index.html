@@ -61,11 +61,12 @@
   <div class="wrap bar">
     <a class="brand" href="#main"><img src="assets/mark-180.png" alt="" width="46" height="46" />PowerX</a>
     <nav id="sections" aria-label="Main">
-      <a href="#playground">Live demo</a>
-      <a href="#pages">Features</a>
-      <a href="#new">What's new</a>
-      <a href="#safety">Safety</a>
-      <a href="#cli">CLI</a>
+      <!-- Keep links in the tab order when WebKit defaults to form controls only. -->
+      <a href="#playground" tabindex="0">Live demo</a>
+      <a href="#pages" tabindex="0">Features</a>
+      <a href="#new" tabindex="0">What's new</a>
+      <a href="#safety" tabindex="0">Safety</a>
+      <a href="#cli" tabindex="0">CLI</a>
     </nav>
     <div class="utilities">
       <a class="source" href="https://github.com/Nowalski/Power-X" aria-label="PowerX on GitHub">
