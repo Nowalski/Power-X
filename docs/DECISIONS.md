@@ -4,6 +4,19 @@ Running record of significant choices. Newest first. Each entry: context → dec
 
 ---
 
+## D-059 - Optional Blood animation on the homepage
+**Date** 2026-12-28
+
+The homepage experiment uses Blood 0.0.26 to calculate motion in a small WebAssembly
+module. The site keeps its HTML, demo, release lookup and download links independent of
+that module. The compiler is pre-alpha, so the module has no browser imports and handles
+only animation. Its source, tests and compiled output travel together. GitHub Pages can
+still serve the folder directly. Rebuild steps are in `site/README.md`.
+
+Checked the module and its tests locally. Browser checks covered desktop and phone
+layouts, keyboard navigation, reduced motion, a blocked module request and the download
+fallbacks. Physical touch devices and a live Pages deployment were not tested.
+
 ## D-058 - Review of 0.1.38
 **Date** 2026-12-27
 

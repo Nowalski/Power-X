@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" href="assets/favicon.png" />
 <link rel="apple-touch-icon" href="assets/mark-180.png" />
 <link rel="preconnect" href="https://api.github.com" crossorigin />
-<meta name="theme-color" content="#0d0e10" />
+<meta name="theme-color" content="#05070c" />
 <meta name="color-scheme" content="dark" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="PowerX" />
@@ -46,265 +46,9 @@
   "license": "https://github.com/Nowalski/Power-X/blob/main/LICENSE"
 }
 </script>
-<style>
-  /* Neutral graphite, so the logo and the app carry the colour. One theme: the mark is drawn for dark. */
-  :root{
-    color-scheme:dark;
-    --bg:#0d0e10; --soft:#131517; --card:#191b1e; --card-2:#212428; --line:#2a2e33; --line-2:#3a3f46;
-    --ink:#f3f4f6; --ink-2:#b0b6bf; --ink-3:#8b929c;
-    --blue:#1b7dff; --cyan:#3fe0f0; --link:#6cb4ff; --ok:#5fd08a;
-    --font:"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
-    --display:"Segoe UI Variable Display","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
-    --mono:"Cascadia Code",ui-monospace,"SF Mono",Consolas,monospace;
-  }
-  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;min-width:0}
-  html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:80px;background:var(--bg)}
-  body{background:var(--bg);color:var(--ink);font:1rem/1.6 var(--font);overflow-x:clip;-webkit-font-smoothing:antialiased}
-  img{display:block;max-width:100%;height:auto}
-  a{color:var(--link);text-underline-offset:3px}
-  code,pre{font-family:var(--mono);font-size:.9em}
-  code{overflow-wrap:anywhere}
-  h1,h2,h3{font-family:var(--display);line-height:1.12;text-wrap:balance}
-  h1{font-size:clamp(2.3rem,4.8vw,3.6rem);font-weight:650;letter-spacing:-.025em}
-  h2{font-size:clamp(1.75rem,3.2vw,2.4rem);font-weight:650;letter-spacing:-.02em}
-  h3{font-size:1.15rem;font-weight:600;letter-spacing:-.005em}
-  p{text-wrap:pretty}
-  :focus-visible{outline:2px solid var(--link);outline-offset:3px;border-radius:4px}
-  [hidden]{display:none!important}
-  .wrap{width:min(1200px,100%);margin-inline:auto;padding-inline:clamp(16px,4vw,40px)}
-  .band{padding-block:clamp(56px,8vw,104px)}
-  .soft{background:var(--soft)}
-  .lead{font-size:1.1rem;color:var(--ink-2);max-width:62ch;margin-top:14px}
-  .skip{position:absolute;left:12px;top:-60px;z-index:100;background:#fff;color:#0d0e10;padding:10px 16px;border-radius:8px}
-  .skip:focus{top:12px}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:12px 22px;border-radius:8px;font-weight:600;text-decoration:none;
-    border:1px solid var(--line-2);background:var(--card);color:var(--ink);transition:background .15s,border-color .15s}
-  .btn:hover{background:var(--card-2)}
-  .btn svg{width:18px;height:18px;flex:none}
-  .btn.main{background:#f3f4f6;border-color:#f3f4f6;color:#0d0e10}
-  .btn.main:hover{background:#fff;border-color:#fff}
-
-  header{position:sticky;top:0;z-index:40;background:var(--bg);border-bottom:1px solid var(--line)}
-  .bar{display:flex;align-items:center;gap:28px;height:68px}
-  .brand{display:flex;align-items:center;gap:12px;min-height:44px;font:650 1.2rem/1 var(--display);color:var(--ink);text-decoration:none;margin-right:auto}
-  header .brand img{width:40px;height:40px}
-  header nav{display:flex;align-items:center;gap:4px}
-  header nav a{color:var(--ink-2);text-decoration:none;font-size:.95rem;padding:11px 12px;border-radius:6px;white-space:nowrap}
-  header nav a:hover{color:var(--ink);background:var(--card)}
-  @media(max-width:760px){.bar{gap:8px} header nav .opt{display:none}}
-  @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
-
-  /* the full mark, without the empty margin of its file */
-  #top .brand img{width:54px;height:54px;margin:-7px -7px -7px -9px}
-
-  /* hero: the logo carries the colour, the app window stands below it */
-  .hero{overflow-x:clip;padding-block:clamp(28px,4.4vw,60px) 0}
-  .intro{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:clamp(32px,5vw,72px);align-items:center}
-  .hero .lead{max-width:52ch;font-size:clamp(1.05rem,1.5vw,1.2rem);margin-top:20px}
-  .hero .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
-  .hero .fine{font-size:.9rem;color:var(--ink-3);margin-top:20px;max-width:58ch}
-  /* mark.png has an empty margin: the box is the drawing itself, so it lines up with the page edge */
-  .mark{--m:360px;position:relative;width:var(--m);aspect-ratio:360/388;margin-right:12px}
-  .mark::before{content:"";position:absolute;inset:-22%;background:radial-gradient(closest-side,rgba(38,130,255,.13),rgba(38,130,255,.05) 55%,transparent)}
-  .mark img{position:absolute;width:142.2%;max-width:none;left:-24.6%;top:-15.2%}
-  @media(max-width:1100px){.mark{--m:290px;margin-right:0}}
-  @media(max-width:900px){.mark{--m:220px}}
-  @media(max-width:760px){
-    .intro{grid-template-columns:minmax(0,1fr);gap:24px}
-    .mark{--m:132px;order:-1}
-  }
-  .screen{position:relative;margin-top:clamp(36px,4.4vw,60px)}
-  .screen,.shot{border-radius:9px;overflow:hidden;background:#202020;box-shadow:0 0 0 1px var(--line-2),0 28px 56px -24px rgba(0,0,0,.8)}
-  .screen img,.shot img{width:100%}
-  @media(max-width:480px){.hero .btn{flex:1 1 100%}}
-
-  /* facts: each dot is one of the things counted */
-  .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:40px clamp(24px,4vw,56px);list-style:none;margin-top:clamp(48px,6vw,80px)}
-  .facts svg{display:block;width:100%;height:auto;border-bottom:1px solid var(--line-2);padding-bottom:6px}
-  .facts path{fill:none;stroke:var(--ink-3);stroke-width:4;stroke-linecap:round;stroke-dasharray:.01 8}
-  .facts b{display:block;margin-top:16px;font:650 clamp(1.9rem,3vw,2.5rem)/1.1 var(--display);letter-spacing:-.025em;font-variant-numeric:tabular-nums}
-  .facts span{display:block;margin-top:4px;color:var(--ink-2);font-size:.98rem;line-height:1.45}
-  @media(max-width:760px){.facts{grid-template-columns:1fr 1fr}}
-
-  /* the page browser: laid out like the app, its navigation pane on the left */
-  .tour{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px}
-  .theme{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
-  .theme button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px 0 13px;border-radius:5px;color:var(--ink-2);font-size:.95rem;cursor:pointer}
-  .theme button:hover{color:var(--ink)}
-  .theme button[aria-pressed=true]{background:var(--card-2);color:var(--ink);box-shadow:0 0 0 1px var(--line-2)}
-  .theme button:focus-visible{outline:2px solid var(--link);outline-offset:1px}
-  .theme svg,.rail svg{width:18px;height:18px;flex:none}
-  .browser{margin-top:36px;display:grid;gap:64px}
-  .group,.pages{display:grid;gap:64px}
-  .page{display:grid;gap:20px}
-  .say h3{font-size:clamp(1.3rem,2vw,1.55rem);line-height:1.2}
-  .say p{color:var(--ink-2);max-width:68ch;margin-top:8px}
-  .rail{display:none}
-  .js .browser{grid-template-columns:196px minmax(0,1fr);gap:clamp(20px,2.6vw,36px);align-items:start}
-  .js .rail{display:block;margin-left:-10px}
-  .js .pages{display:block}
-  .js .group{display:contents}
-  .js .page{display:none}
-  .js .page.on{display:grid;gap:26px}
-  .js .say{order:1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:8px 32px}
-  .js .say p{margin-top:2px}
-  .rail p{font-size:.86rem;font-weight:600;color:var(--ink-3);line-height:20px;padding:12px 10px 4px}
-  .rail button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;min-height:33px;padding:4px 10px;border-radius:5px;cursor:pointer;font-size:.95rem;line-height:1.35;color:var(--ink-2);transition:background .12s,color .12s}
-  .rail button:hover{background:var(--card);color:var(--ink)}
-  .rail button:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
-  .rail button[aria-selected=true]{background:var(--card-2);color:var(--ink);font-weight:600}
-  .rail button[aria-selected=true] svg{color:var(--link)}
-  @media(pointer:coarse){.rail button{min-height:44px}}
-  @media(max-width:900px){
-    .js .browser{grid-template-columns:minmax(0,1fr);gap:16px}
-    .js .rail{position:relative;display:flex;overflow-x:auto;gap:4px;margin-inline:calc(-1*clamp(16px,4vw,40px));padding:4px clamp(16px,4vw,40px);scrollbar-width:none}
-    .rail::-webkit-scrollbar{display:none}
-    .rail p{display:none}
-    .rail button{flex:none;width:auto;min-height:44px;padding:4px 14px 4px 11px;gap:9px;white-space:nowrap}
-  }
-  @media(max-width:760px){.js .say{grid-template-columns:minmax(0,1fr)} .js .page.on{gap:20px}}
-
-  /* new in this version: real pieces of the app, close to their own size */
-  .notes{display:grid;grid-template-columns:1fr 1fr;gap:clamp(44px,5vw,64px) clamp(24px,3vw,40px);margin-top:44px}
-  .note.wide{grid-column:1/-1;display:grid;grid-template-columns:subgrid}
-  .note.wide .pair{grid-column:1/-1}
-  .note h3{font-size:1.3rem;margin-top:24px}
-  .note p{color:var(--ink-2);margin-top:8px;max-width:64ch}
-  .note.wide p{margin-top:25px}
-  .pair{display:grid;grid-template-columns:1fr 1fr;border-radius:9px;overflow:hidden;box-shadow:0 0 0 1px var(--line-2)}
-  /* a window onto part of a screenshot (--iw wide): x, y, w and h are in its pixels */
-  .crop{position:relative;overflow:hidden;aspect-ratio:var(--w)/var(--h);background:#282828}
-  .crop img{position:absolute;max-width:none;width:calc(var(--iw,1584)/var(--w)*100%);left:calc(var(--x)/var(--w)*-100%);top:calc(var(--y)/var(--h)*-100%)}
-  .note>.crop{border-radius:9px;box-shadow:0 0 0 1px var(--line-2)}
-  .pair.one{grid-template-columns:minmax(0,1fr)}
-  .c1{--x:232;--y:288;--w:1326;--h:408}
-  .c2{--x:1008;--y:304;--w:548;--h:246}
-  .c3{--x:236;--y:674;--w:548;--h:246}
-  .more{margin-top:44px}
-  .more a{display:inline-flex;align-items:center;min-height:44px}
-  @media(max-width:760px){
-    .notes,.pair{grid-template-columns:minmax(0,1fr)}
-    .note.wide{display:block}
-    .note.wide p{margin-top:8px}
-    .c1{--x:232;--w:663;--h:408}
-  }
-
-  /* safety: two promises first, four rules under them */
-  .vows{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 clamp(24px,3vw,44px);margin-top:clamp(36px,4.5vw,60px)}
-  .vows li{border-top:1px solid var(--line);padding-top:24px;color:var(--ink-2);font-size:.97rem}
-  .vows svg{display:block;width:24px;height:24px;color:var(--ink-3)}
-  .vows h3{color:var(--ink);font-size:1.05rem;margin:16px 0 8px}
-  .vows li:nth-child(-n+2){grid-column:span 2;padding:32px 0 clamp(36px,4.5vw,56px);font-size:1.1rem}
-  .vows li:nth-child(-n+2) svg{width:36px;height:36px;color:var(--ink);stroke-width:1.5}
-  .vows li:nth-child(-n+2) h3{font-size:clamp(1.4rem,2.3vw,1.75rem);letter-spacing:-.015em;margin:20px 0 10px}
-  .vows li:nth-child(-n+2) p{max-width:46ch}
-  @media(max-width:1000px){.vows{grid-template-columns:repeat(2,minmax(0,1fr))} .vows li:nth-child(-n+2){grid-column:auto} .vows li:nth-child(n+3){padding-bottom:32px}}
-  @media(max-width:620px){
-    .vows{grid-template-columns:minmax(0,1fr)}
-    .vows li:nth-child(-n+2){padding:24px 0 28px;font-size:1.05rem}
-    .vows li:nth-child(n+3){display:grid;grid-template-columns:24px minmax(0,1fr);gap:4px 16px;padding:20px 0}
-    .vows li:nth-child(n+3) h3{margin:0}
-    .vows li:nth-child(n+3) p{grid-column:2}
-  }
-
-  /* command line */
-  .cli{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(32px,5vw,80px);align-items:center}
-  .cli-note{margin-top:16px;color:var(--ink-3)}
-  .term{border:1px solid var(--line-2);border-radius:10px;overflow:hidden;background:#0b0c0d;box-shadow:0 24px 48px -24px rgba(0,0,0,.7)}
-  .term-bar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;height:52px;padding:0 6px 0 8px;background:var(--card-2)}
-  .term-tab{display:flex;align-items:center;gap:10px;height:42px;padding:0 20px 0 14px;border-radius:8px 8px 0 0;background:#0b0c0d;font-size:.88rem}
-  .term-tab svg{width:16px;height:16px;color:var(--ink-3)}
-  .term-bar .copy{align-self:center;min-width:204px}
-  @media(max-width:420px){.term-bar{padding-inline:4px 0;gap:0} .term-tab{gap:8px;padding:0 12px 0 10px} .term-bar .copy{min-width:190px;padding:0 6px;font-size:.84rem}}
-  .term pre{padding:22px 24px 26px;overflow-x:auto;color:var(--ink-2);font-size:.88rem;line-height:1.8;tab-size:2}
-  .term pre:focus-visible{outline-offset:-3px}
-  .term pre i{font-style:normal;color:var(--ink);font-weight:600}
-  .term pre s{text-decoration:none;color:var(--ink-3)}
-  .term pre span{color:var(--ink)}
-
-  /* copy buttons are shown by the script, only where the browser can copy */
-  .copy{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;min-width:104px;min-height:44px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--ink-2);font:600 .88rem/1 var(--font);cursor:pointer;transition:background .15s,color .15s}
-  .copy:hover{background:rgba(255,255,255,.07);color:var(--ink)}
-  .copy svg{width:17px;height:17px;flex:none}
-  .copy.done{color:var(--ok)}
-  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-
-  /* download: one panel, the installer on top, the zip below on the same two columns */
-  .dl{margin-top:clamp(32px,4vw,48px);border:1px solid var(--line-2);border-radius:16px;overflow:hidden;background:var(--card)}
-  .dl-main,.dl-alt{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:32px clamp(32px,5vw,72px);padding:clamp(24px,3.6vw,48px)}
-  .dl-main{align-items:center;background:radial-gradient(520px 380px at 96px 72px,rgba(27,125,255,.09),transparent 72%)}
-  .dl-alt{background:var(--soft);border-top:1px solid var(--line);padding-block:clamp(24px,3vw,36px);align-items:center}
-  .dl-mark{width:148px;height:148px;margin:-24px 0 6px -26px}
-  .dl-offer p{color:var(--ink-2);margin-top:12px;max-width:46ch}
-  .dl-main h3{font-size:clamp(1.8rem,3vw,2.3rem);font-weight:650;letter-spacing:-.02em}
-  .dl-alt h3{font-size:1.25rem}
-  .dl-alt p{margin-top:8px}
-  .dl-btn{margin-top:20px;width:min(100%,360px);padding-inline:18px;justify-content:flex-start}
-  .dl-main .dl-btn{margin-top:28px;min-height:60px;font-size:1.08rem;width:min(100%,400px);padding-inline:22px}
-  .dl-main .dl-btn svg{width:22px;height:22px}
-  .dl-btn small{margin-left:auto;font-size:.9rem;font-weight:500;white-space:nowrap;color:var(--ink-2)}
-  .dl-btn.main small{color:#4b5159}
-  .spec>div{display:grid;grid-template-columns:84px minmax(0,1fr);gap:4px 20px;padding:14px 0;border-top:1px solid var(--line)}
-  .spec>div:first-child{border-top:0}
-  .spec dt{color:var(--ink-3);font-size:.95rem}
-  .spec dd{font-size:.95rem;color:var(--ink);text-wrap:balance}
-  .dl-alt .spec dd{color:var(--ink-2)}
-  .spec code{font-size:.86rem}
-  .spec .sum dd{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
-  .spec .sum .copy{margin-right:-16px}
-  .spec .sum dt{line-height:44px}
-  .spec .hash code{display:block;line-height:1.6;white-space:nowrap}
-  .dl-links{display:flex;flex-wrap:wrap;gap:0 28px;margin-top:16px}
-  .dl-links a{display:block;padding-block:10px;min-height:44px}
-  @media(max-width:900px){
-    .dl-main,.dl-alt{grid-template-columns:minmax(0,1fr)}
-    .dl-main .spec{border-top:1px solid var(--line)}
-    .dl-btn,.dl-main .dl-btn{width:100%}
-  }
-  @media(max-width:520px){
-    .dl-main .dl-btn{font-size:1rem;padding-inline:16px;gap:8px}
-    .dl-mark{width:116px;height:116px;margin:-16px 0 4px -20px}
-    .spec>div{grid-template-columns:minmax(0,1fr);gap:2px}
-    .spec .sum{position:relative}
-    .spec .sum dd{min-height:44px;align-items:flex-start}
-    .spec .sum .copy{position:absolute;right:0;top:14px}
-  }
-  /* half a hash must fit on one line, or the panel cuts its end off on a small phone */
-  @media(max-width:400px){.spec .hash code{font-size:min(.8rem,3.5vw)}}
-  @media(max-width:380px){.dl-main .dl-btn{font-size:.95rem} .dl-main .dl-btn small{font-size:.84rem}}
-
-  /* check and install, the second half of the same section */
-  .setup{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,80px);margin-top:clamp(56px,7vw,88px)}
-  .steps{list-style:none;counter-reset:s}
-  .steps li{counter-increment:s;position:relative;padding:0 0 36px 56px;color:var(--ink-2)}
-  .steps li:last-child{padding-bottom:0}
-  .steps li::before{content:counter(s);position:absolute;left:0;top:-3px;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:1px solid var(--line-2);background:var(--card);color:var(--ink);font:600 .95rem/1 var(--display)}
-  .steps li:not(:last-child)::after{content:"";position:absolute;left:16px;top:37px;bottom:11px;width:1px;background:var(--line)}
-  .steps h3{color:var(--ink);line-height:1.4;margin-bottom:6px}
-  .steps b{color:var(--ink);font-weight:600}
-  .cmd{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:54px;margin-block:12px;padding:4px 6px 4px 16px;border-radius:8px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
-  .cmd code{padding-block:9px;font-size:.86rem;line-height:1.6}
-  .keep{white-space:nowrap}
-  @media(max-width:900px){.cli,.setup{grid-template-columns:minmax(0,1fr)}}
-  @media(max-width:520px){.steps li{padding-left:48px} .cmd{flex-direction:column;align-items:stretch;gap:0;padding-right:16px} .cmd .copy{align-self:flex-end;margin-right:-10px}}
-
-  footer{padding-block:32px 40px;border-top:1px solid var(--line);background:var(--soft);color:var(--ink-2);font-size:.95rem}
-  .foot{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center;justify-content:space-between}
-  .foot .brand{margin:0 0 0 -7px}
-  .foot nav{display:flex;flex-wrap:wrap;gap:0 28px}
-  .foot nav a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:none}
-  .foot nav a:hover{color:var(--ink);text-decoration:underline}
-  .legal{margin-top:20px;font-size:.88rem;color:var(--ink-3)}
-  @media(max-width:520px){.foot nav{display:grid;grid-template-columns:auto auto;width:100%}}
-
-  .zoom{all:unset;box-sizing:border-box;display:block;width:100%;cursor:zoom-in}
-  .zoom:focus-visible{outline:3px solid var(--link);outline-offset:-3px}
-  dialog{margin:auto;padding:0;border:0;background:none;max-width:96vw;max-height:96dvh}
-  dialog::backdrop{background:rgba(5,6,7,.9)}
-  dialog img{max-width:96vw;max-height:calc(96dvh - 60px);width:auto;border-radius:8px}
-  dialog button{display:block;margin:12px auto 0;min-height:44px;padding:8px 24px;border-radius:8px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);font:600 1rem/1 var(--font);cursor:pointer}
-  dialog button:hover{background:var(--card-2)}
-</style>
+<link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="assets/home.css" />
+<script defer src="assets/home.js"></script>
 <link rel="stylesheet" href="assets/playground.css" />
 <script>document.documentElement.classList.add("js", "pg");</script>
 <script defer src="assets/playground-data.js"></script>
@@ -315,45 +59,64 @@
 
 <header id="top">
   <div class="wrap bar">
-    <a class="brand" href="#top"><img src="assets/mark.png" alt="" width="40" height="40" />PowerX</a>
-    <nav aria-label="Main">
-      <a class="opt" href="#playground">Try it</a>
-      <a class="opt" href="#pages">Pages</a>
-      <a class="opt" href="#new">What's new</a>
-      <a class="opt" href="#safety">Safety</a>
-      <a class="opt" href="#cli">Command line</a>
-      <a href="#download">Download</a>
-      <a href="https://github.com/Nowalski/Power-X">GitHub</a>
+    <a class="brand" href="#main"><img src="assets/mark-180.png" alt="" width="46" height="46" />PowerX</a>
+    <nav id="sections" aria-label="Main">
+      <a href="#playground">Live demo</a>
+      <a href="#pages">Features</a>
+      <a href="#new">What's new</a>
+      <a href="#safety">Safety</a>
+      <a href="#cli">CLI</a>
     </nav>
+    <div class="utilities">
+      <a class="source" href="https://github.com/Nowalski/Power-X" aria-label="PowerX on GitHub">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.72 1.27 3.38.97.1-.75.4-1.26.74-1.55-2.57-.29-5.28-1.29-5.28-5.73 0-1.26.46-2.3 1.2-3.11-.12-.29-.51-1.47.12-3.07 0 0 .97-.31 3.19 1.19a11.1 11.1 0 0 1 5.8 0c2.22-1.5 3.19-1.19 3.19-1.19.63 1.6.24 2.78.12 3.07.75.81 1.2 1.85 1.2 3.11 0 4.46-2.72 5.43-5.3 5.72.42.36.79 1.06.79 2.14v3.19c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>
+        <span>GitHub</span>
+      </a>
+      <a class="btn nav-dl" href="#download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Download</a>
+      <button type="button" id="sectionToggle" aria-controls="sections" aria-expanded="false" aria-label="Navigation menu" hidden>
+        <svg viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-width="2" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg>
+      </button>
+    </div>
   </div>
 </header>
 
 <main id="main">
-  <section class="hero">
-    <div class="wrap">
-      <div class="intro">
-        <div class="words">
-          <h1>The Windows control center that respects your machine</h1>
-          <p class="lead">Monitor, diagnose, optimize, clean and repair Windows from one native app. Nothing changes until you say so, and it tells you honestly what cannot be undone.</p>
-          <div class="actions">
-            <a class="btn main" href="#download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>Download for Windows</a>
-            <a class="btn" href="https://github.com/Nowalski/Power-X">View on GitHub</a>
-          </div>
-          <p class="fine">Version <span data-version>0.1.39</span>, an early milestone build. Free and open source, for 64-bit Windows 10 (build 19041 or newer) and Windows 11.</p>
+  <section class="hero" aria-labelledby="headline">
+    <div class="wrap intro">
+      <div class="words">
+        <a class="update" href="#new"><span class="version">v0.1.39</span> What's new <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a>
+        <h1 id="headline">Windows,<br /><span>under control.</span></h1>
+        <p class="lead">Monitor performance, diagnose issues, and fine-tune your PC with one native Windows app.</p>
+        <div class="actions">
+          <a class="btn main" href="#download"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M0 0h9.3v9.3H0zm10.7 0H20v9.3h-9.3zM0 10.7h9.3V20H0zm10.7 0H20V20h-9.3z"/></svg>Download for Windows</a>
+          <a class="btn try" href="#playground"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 3.5a1 1 0 0 1 1.5-.86l11 6.5a1 1 0 0 1 0 1.72l-11 6.5a1 1 0 0 1-1.5-.86Z"/></svg><span>Try <span class="live">live </span>demo</span></a>
         </div>
-        <div class="mark"><img src="assets/mark.png" srcset="assets/mark.png 1x, assets/mark-1024.webp 2x" alt="The PowerX logo" width="512" height="512" /></div>
+        <ul class="fine"><li>Windows 10 &amp; 11</li><li>Free &amp; open source</li><li>No telemetry</li></ul>
       </div>
-      <figure class="screen" id="playground"><picture><img src="assets/home-dark.webp" data-page="home" width="1584" height="991" fetchpriority="high" alt="The PowerX Home page: a CPU gauge and history chart, memory and GPU tiles, quick actions, the busiest programs and open recommendations." /></picture></figure>
-      <p class="pg-try" id="pgTry" hidden>A demo of the app with sample data. It runs in this page: nothing on your PC is read or changed.</p>
+      <div class="scene" aria-hidden="true">
+        <img src="assets/crystal.webp" alt="" width="1536" height="1024" fetchpriority="high" draggable="false" />
+        <canvas hidden></canvas>
+      </div>
+      <button type="button" class="motion" hidden aria-label="Pause animation" title="Pause animation">
+        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 4h3.5v12H5zm6.5 0H15v12h-3.5z"/></svg>
+        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 3v14l12-7z"/></svg>
+      </button>
     </div>
   </section>
 
+  <div class="wrap demo-area">
+    <div class="demo-frame">
+      <figure class="screen" id="playground"><picture><img src="assets/home-dark.webp" data-page="home" width="1584" height="991" alt="The PowerX Home page with CPU history, memory, GPU, quick actions and the busiest programs." /></picture></figure>
+    </div>
+    <p class="pg-try" id="pgTry" hidden>Interactive demo with sample data. Nothing on your PC is read or changed.</p>
+  </div>
+
   <div class="wrap">
     <ul class="facts">
-      <li><svg viewBox="0 0 200 48" aria-hidden="true"><path d="M3 36h16.01M3 44h192.01"/></svg><b>28</b><span>pages in one app</span></li>
-      <li><svg viewBox="0 0 200 48" aria-hidden="true"><path d="M3 28h48.01M3 36h192.01M3 44h192.01"/></svg><b>57</b><span>tweaks, each with its evidence</span></li>
-      <li><svg viewBox="0 0 200 48" aria-hidden="true"><path d="M3 4h192.01M3 12h192.01M3 20h192.01M3 28h192.01M3 36h192.01M3 44h192.01"/></svg><b>~150</b><span>curated debloat entries</span></li>
-      <li><svg viewBox="0 0 200 48" aria-hidden="true"></svg><b>0</b><span>telemetry, ever</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><b>28</b><span>pages in one app</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg><b>57</b><span>documented tweaks</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg><b>~150</b><span>curated debloat entries</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 3v6q0 7-9 11-9-4-9-11V5zM8 12l3 3 5-6"/></svg><b>0</b><span>telemetry</span></li>
     </ul>
   </div>
 
@@ -361,8 +124,9 @@
     <div class="wrap">
       <div class="tour">
         <div>
-          <h2>Look around the app</h2>
-          <p class="lead">The menu follows the way you look after a PC. Pick a page to see it.</p>
+          <p class="kicker">Features</p>
+          <h2>Inside PowerX</h2>
+          <p class="lead">Pick a tool to see it in light or dark mode.</p>
         </div>
         <div class="theme" id="theme" role="group" aria-label="App theme in the screenshots" hidden>
           <button type="button" data-theme="dark" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg>Dark</button>
@@ -491,14 +255,15 @@
 
   <section class="band soft" id="new">
     <div class="wrap">
-      <h2>New in 0.1.39</h2>
-      <p class="lead">It fixes mistakes from the last two versions, makes removing and repairing safer, and keeps the window responsive while Windows makes a change.</p>
+      <p class="kicker">What's new</p>
+      <h2>PowerX 0.1.39</h2>
+      <p class="lead">Safer repairs, more reliable process controls and a smoother startup manager.</p>
       <div class="notes">
         <div class="note wide">
           <div class="pair one">
             <figure class="crop c1"><img src="assets/startup-dark.webp" width="1584" height="991" loading="lazy" decoding="async" alt="Startup showing the impact of Discord, Epic Games Launcher and OneDrive at sign-in" /></figure>
           </div>
-          <h3>No waiting on Startup and Scheduled tasks</h3>
+          <h3>Keep working while Windows makes changes</h3>
           <p>Switching an entry or adding a delay no longer holds up the window while Windows makes the change. Ending a process tree runs in the background too.</p>
         </div>
         <div class="note">
@@ -508,7 +273,7 @@
         </div>
         <div class="note">
           <figure class="crop c3"><img src="assets/processes-dark.webp" width="1584" height="991" loading="lazy" decoding="async" alt="Processes sorted by what is using the PC most" /></figure>
-          <h3>Delete ends the process you clicked</h3>
+          <h3>Delete targets the process you picked</h3>
           <p>The Delete key works again after the list changes order, and searches in Processes, Services and Firewall start at the top.</p>
         </div>
       </div>
@@ -518,8 +283,14 @@
 
   <section class="band" id="safety">
     <div class="wrap">
-      <h2>Safer than the debloater you are thinking of</h2>
-      <p class="lead">These rules are written into the spec, enforced in the code and checked by tests.</p>
+      <div class="safety-intro">
+        <div>
+          <p class="kicker">Safety</p>
+          <h2>You decide what changes.</h2>
+          <p class="lead">Preview each tweak, see the trade-offs and check what you can undo before you apply it.</p>
+        </div>
+        <img src="assets/shield.webp" width="1536" height="1024" alt="" loading="lazy" />
+      </div>
       <ul class="vows">
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 5.8v5.4c0 4.4 2.9 7.9 7 9.8 4.1-1.9 7-5.4 7-9.8V5.8z"/><path d="m9 12 2.2 2.2L15.2 10"/></svg><h3>Your protection stays on</h3><p>Anything that weakens Defender, SmartScreen, UAC or VBS is never recommended and never in a default profile.</p></li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5v5h5"/><path d="M4.6 9.5A8 8 0 1 1 4 13"/><path d="M12 8.5V13l3 1.8"/></svg><h3>Every change can be found again</h3><p>Applied tweaks go into an append-only history and can be undone one by one.</p></li>
@@ -534,7 +305,8 @@
   <section class="band soft" id="cli">
     <div class="wrap cli">
       <div>
-        <h2>The same engine in your terminal</h2>
+        <p class="kicker">Command line</p>
+        <h2>PowerX in your terminal.</h2>
         <p class="lead">The <code>powerx</code> command line and the app share one core, so they detect, apply and undo in exactly the same way. Many commands can print JSON for scripts.</p>
         <p class="cli-note">For now you build it from source with the .NET 10 SDK.</p>
       </div>
@@ -564,8 +336,9 @@ powerx <i>config export</i> my-setup.json</pre>
 
   <section class="band" id="download">
     <div class="wrap">
+      <p class="kicker">Windows 10 &amp; 11 · x64</p>
       <h2>Download PowerX</h2>
-      <p class="lead">PowerX runs as administrator because it manages system settings, and it does nothing until you ask.</p>
+      <p class="lead">This early release runs as administrator to manage system settings. Check the file before you install it.</p>
 
       <div class="dl">
         <div class="dl-main">
@@ -609,7 +382,7 @@ powerx <i>config export</i> my-setup.json</pre>
           <li><h3>Check the SHA-256</h3>
             <p>Open PowerShell in the folder you saved the installer to and run:</p>
             <div class="cmd"><code id="dlCheck">Get-FileHash .\<span id="dlHashName">PowerX-Setup-0.1.39-win-x64.msi</span> <span class="keep">-Algorithm SHA256</span></code><button type="button" class="copy" data-copy="dlCheck" aria-label="Copy the check command" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 5.5V5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5v8.5A1.5 1.5 0 0 0 5.5 15"/></svg><span>Copy</span></button></div>
-            <p>The result must match the SHA-256 shown above for that file; if none is shown, see <a class="dl-sums" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.39/SHA256SUMS.txt">SHA256SUMS.txt</a>. If it does not match, delete the file.</p></li>
+            <p>The result must match the SHA-256 shown above for that file. If none is shown, see <a class="dl-sums" href="https://github.com/Nowalski/Power-X/releases/download/v0.1.39/SHA256SUMS.txt">SHA256SUMS.txt</a>. If it does not match, delete the file.</p></li>
           <li><h3>Run the installer</h3>
             <p>If SmartScreen says "Windows protected your PC", choose <b>More info</b>, then <b>Run anyway</b>. Only do that for a file whose hash matched.</p></li>
           <li><h3>Approve the administrator prompt</h3>
@@ -650,7 +423,10 @@ powerx <i>config export</i> my-setup.json</pre>
       t.b.tabIndex = on ? 0 : -1;
       t.p.classList.toggle("on", on);
     });
-    if (focus) { tabs[i].b.focus({ preventScroll: true }); }
+    if (focus) {
+      tabs[i].b.focus({ preventScroll: true });
+      tabs[i].b.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    }
     /* on a phone the menu is a sideways strip: keep the chosen page in sight, without moving the window */
     var b = tabs[i].b;
     if (rail.scrollWidth > rail.clientWidth) rail.scrollLeft = b.offsetLeft - (rail.clientWidth - b.offsetWidth) / 2;

@@ -1,0 +1,83 @@
+namespace crystal
+
+// The scene uses the artwork's 1536 x 1024 coordinate space. All motion
+// depends on elapsed seconds, so pausing doesn't require a simulation step.
+priv fn cycle(t: f64) -> f64 {
+    t - t.floor()
+}
+
+priv fn envelope(x: f64) -> f64 {
+    let v = std.num.clamp(x, 0.0, 1.0)
+    4.0 * v * (1.0 - v)
+}
+
+// Project a tilted orbit onto the glass. Each strand moves at its own
+// speed. The renderer hides the far half of the orbit behind the emblem.
+@export("orbit")
+pub fn orbit(t: f64, strand: f64, tail: f64) -> f64 {
+    t * (1.36 + 0.17 * strand) + strand * 2.4 - tail * 2.1
+}
+
+@export("height")
+pub fn height(angle: f64, t: f64, tilt: f64, strand: f64) -> f64 {
+    let (depth, side) = angle.sin_cos()
+    let slope = -205.0 + 0.09 * tilt + 36.0 * (t * 0.58).sin()
+    let spread = 127.0 + 18.0 * strand + 30.0 * (0.86 * t).cos()
+    500.0 + slope * side + spread * depth + 11.0 * (3.0 * angle + t).sin()
+}
+
+// A travelling wave along the floor. Keep the horizon still near the X
+// and fan the light out as it gets farther from the base.
+@export("beam")
+pub fn beam(x: f64, t: f64, strand: f64) -> f64 {
+    let u = (x - 820.0) / 800.0
+    let wave = (3.0 * u - 1.25 * t + 0.22 * strand).sin()
+    820.0 - 105.0 * u + 7.0 * strand + u * u * (wave * 54.0 - 145.0 * u)
+}
+
+// Fade in and out once per pass, with a narrow peak for a bright glint.
+@export("flare")
+pub fn flare(t: f64, seed: f64) -> f64 {
+    let pulse = envelope(cycle(t * (0.16 + seed * 0.18) + seed * 13.0))
+    let peak = pulse * pulse * pulse
+    peak * peak
+}
+
+@export("dust")
+pub fn dust(t: f64, seed: f64) -> f64 {
+    cycle(seed * 37.0 + t * (0.024 + 0.07 * seed * seed))
+}
+
+// A click sends a pressure wave from its origin. Limit the duration
+// and the displacement so a rapid series of clicks never adds energy.
+@export("impulse")
+pub fn impulse(age: f64, distance: f64) -> f64 {
+    let local = (age - distance / 1250.0) / 0.55
+    105.0 * envelope(local) * (1.0 - std.num.clamp(age / 1.6, 0.0, 1.0))
+}
+
+test "wavefront reaches distant points later and decays" {
+    assert impulse(0.0, 0.0) == 0.0
+    assert impulse(0.2, 0.0) > 75.0
+    assert impulse(0.2, 600.0) == 0.0
+    assert impulse(0.7, 600.0) > 40.0
+    assert impulse(1.6, 1500.0) == 0.0
+}
+
+test "projected orbit turns behind the X and closes" {
+    let a = orbit(0.0, 0.0, 0.0)
+    assert height(a, 0.0, 0.0, 0.0) == 295.0
+    assert height(a + 3.14, 0.0, 0.0, 0.0) > 700.0
+    assert (height(a + 6.2831853, 0.0, 0.0, 0.0) - 295.0).abs() < 0.001
+    assert beam(820.0, 2.0, 0.0) == 820.0
+}
+
+test "dust wraps and glints stay within the opacity range" {
+    for i in 0..100 {
+        let s = i.to_f64() / 100.0
+        assert dust(1245.0, s) >= 0.0
+        assert dust(1245.0, s) < 1.0
+        assert flare(123.0, s) >= 0.0
+        assert flare(123.0, s) <= 1.0
+    }
+}

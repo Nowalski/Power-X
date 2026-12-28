@@ -1,0 +1,5 @@
+Package {
+    name: "crystal"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["orbit", "height", "beam", "flare", "dust", "impulse"] }
+}
